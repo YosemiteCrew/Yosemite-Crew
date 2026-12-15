@@ -63,7 +63,12 @@ type Story = StoryObj<typeof meta>;
 export const Published: Story = {
   beforeEach: () => stub(200),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(SITE.headline);
+    /* Found by name, not by level alone: the preview decorator gives every story
+       canvas an sr-only h1 with the story title, so an unnamed level-1 query
+       resolves to that before the site has loaded. */
+    await expect(
+      await canvas.findByRole('heading', { level: 1, name: SITE.headline })
+    ).toBeInTheDocument();
   },
 };
 

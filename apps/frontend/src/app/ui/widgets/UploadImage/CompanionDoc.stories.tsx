@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
-import axios, { AxiosError } from 'axios';
+import { AxiosError } from 'axios';
 import type { AxiosAdapter, AxiosResponse } from 'axios';
 
 import api from '@/app/services/axios';
@@ -9,8 +9,6 @@ import CompanionDoc from './CompanionDoc';
 const COMPANION_ID = 'companion-bruno-7f2a';
 const API_URL = '/v1/document/pms/upload-url';
 const PLACEHOLDER = 'Upload vaccination certificate';
-const UPLOAD_URL =
-  'https://uploads.yosemitecrew.example/companions/companion-bruno-7f2a/rabies.pdf?signature=stub';
 const S3_KEY = 'companions/companion-bruno-7f2a/rabies-vaccination-2026.pdf';
 
 /** Built inside a render or a play so no `File` is constructed while the CSF module is analysed. */
@@ -22,23 +20,31 @@ const recorded: Recorded[] = [];
 const ok = (config: Parameters<AxiosAdapter>[0], data: unknown) =>
   Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config } as AxiosResponse);
 
+/** A multipart body as plain data, with each `File` reduced to its name. */
+const describeBody = (data: unknown): unknown => {
+  if (!(data instanceof FormData)) {
+    return typeof data === 'string' ? JSON.parse(data) : data;
+  }
+  return Object.fromEntries(
+    [...data.entries()].map(([field, value]) => [
+      field,
+      value instanceof File ? `File(${value.name})` : value,
+    ])
+  );
+};
+
 /**
- * The two hops of a real upload, answered offline. The signer POST goes through
- * the shared `api` instance; the PUT to the signed URL goes through the GLOBAL
- * axios export in `PdfDocUploader`, which was created with its own defaults, so
- * both adapters have to be swapped for the whole path to run.
+ * The upload, answered offline. The file goes to `apiUrl` as ONE multipart POST
+ * through the shared `api` instance - the backend stores it and answers with the
+ * S3 key - so that adapter is the only one that has to be swapped.
  */
-const signAndAccept: AxiosAdapter = (config) => {
+const storeUpload: AxiosAdapter = (config) => {
   const method = String(config.method ?? 'get').toUpperCase();
   const url = String(config.url ?? '');
-  const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
-  recorded.push({ method, url, body: body instanceof File ? `File(${body.name})` : body });
+  recorded.push({ method, url, body: describeBody(config.data) });
 
   if (method === 'POST' && url === API_URL) {
-    return ok(config, { url: UPLOAD_URL, key: S3_KEY });
-  }
-  if (method === 'PUT' && url === UPLOAD_URL) {
-    return ok(config, null);
+    return ok(config, { s3Key: S3_KEY });
   }
   return Promise.reject(
     new AxiosError(`Unstubbed request: ${url}`, 'ERR_BAD_REQUEST', config, undefined, {
@@ -51,15 +57,12 @@ const signAndAccept: AxiosAdapter = (config) => {
   );
 };
 
-const withSignedUpload = () => {
+const withUpload = () => {
   recorded.length = 0;
   const previousApi = api.defaults.adapter;
-  const previousGlobal = axios.defaults.adapter;
-  api.defaults.adapter = signAndAccept;
-  axios.defaults.adapter = signAndAccept;
+  api.defaults.adapter = storeUpload;
   return () => {
     api.defaults.adapter = previousApi;
-    axios.defaults.adapter = previousGlobal;
   };
 };
 
@@ -72,9 +75,9 @@ const meta = {
       description: {
         component:
           'The companion-record flavour of the PDF upload well. It is `PdfDocUploader` with the ' +
-          'signer filled in: when a file is picked it POSTs `{ mimeType, patientId }` to ' +
-          '`apiUrl`, takes the `url` and `key` that come back, PUTs the file to that URL, and ' +
-          'reports the S3 key (plus type and size) through `onChange`. The selected file is the ' +
+          'upload filled in: when a file is picked it POSTs the file and `patientId` as one ' +
+          'multipart body to `apiUrl`, and reports the `s3Key` that comes back (plus type and ' +
+          'size) through `onChange`. The selected file is the ' +
           "caller's state, so the preview card is driven by the `file` prop.\n\n" +
           'Two things the well does quietly: a file that is not a PDF, or is over 20 MB, is ' +
           "dropped without a message (the caller's form is expected to say so), and the `error` " +
@@ -148,8 +151,8 @@ export const FileSelected: Story = {
 };
 
 export const SignedUpload: Story = {
-  name: 'Pick a file (signed upload)',
-  beforeEach: withSignedUpload,
+  name: 'Pick a file (upload)',
+  beforeEach: withUpload,
   play: async ({ args, canvasElement }) => {
     const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error('file input not rendered');
@@ -158,7 +161,7 @@ export const SignedUpload: Story = {
     await userEvent.upload(input, pdf);
     await expect(args.setFile).toHaveBeenCalledWith(pdf);
 
-    // Sign, PUT, report - the key from the signer is what the form stores.
+    // Upload, report - the key the backend answers with is what the form stores.
     await waitFor(() =>
       expect(args.onChange).toHaveBeenCalledWith(S3_KEY, 'application/pdf', pdf.size)
     );
@@ -166,19 +169,17 @@ export const SignedUpload: Story = {
       {
         method: 'POST',
         url: API_URL,
-        body: { mimeType: 'application/pdf', patientId: COMPANION_ID },
+        body: { file: 'File(rabies-vaccination-2026.pdf)', patientId: COMPANION_ID },
       },
-      { method: 'PUT', url: UPLOAD_URL, body: 'File(rabies-vaccination-2026.pdf)' },
     ]);
   },
   parameters: {
     docs: {
       description: {
         story:
-          'The whole path, with both network hops answered by a stubbed adapter. The signer is ' +
-          'asked with the companion id as `patientId`, the file is PUT to exactly the URL it ' +
-          'returned, and `onChange` receives the S3 key rather than the URL - the key is what the ' +
-          'record keeps.',
+          'The whole path, with the upload answered by a stubbed adapter. The file and the ' +
+          'companion id (as `patientId`) go up in one multipart POST, and `onChange` receives ' +
+          'the S3 key the backend returns - the key is what the record keeps.',
       },
     },
   },
@@ -186,7 +187,7 @@ export const SignedUpload: Story = {
 
 export const RejectedFile: Story = {
   name: 'Non-PDF dropped (ignored)',
-  beforeEach: withSignedUpload,
+  beforeEach: withUpload,
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const png = new File(['fixture'], 'bruno-portrait.png', { type: 'image/png' });
@@ -209,7 +210,7 @@ export const RejectedFile: Story = {
     docs: {
       description: {
         story:
-          'A PNG dropped onto the well. Nothing happens: no selection, no signer call, no ' +
+          'A PNG dropped onto the well. Nothing happens: no selection, no upload call, no ' +
           'message. The same silence covers a PDF over 20 MB. The form around the well is where ' +
           'the reader is told, which is why this is pinned rather than fixed here.',
       },

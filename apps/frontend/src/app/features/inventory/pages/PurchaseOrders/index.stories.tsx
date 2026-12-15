@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import api, { clearInFlightGetRequests } from '@/app/services/axios';
 import { PurchaseOrdersContent } from './index';
 import { useAuthStore } from '@/app/stores/authStore';
@@ -156,7 +156,11 @@ export const OpenOrder: Story = {
     await expect(canvas.queryByText('Keep refrigerated on arrival.')).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Review' }));
     const page = within(document.body);
-    await expect(await page.findByRole('heading', { name: 'Review PO-2026-041' })).toBeVisible();
+    /* The heading is in the DOM as soon as the order is set, a beat before the
+       <dialog> is shown and faded in, so visibility is waited for rather than
+       read on the first match. */
+    const title = await page.findByRole('heading', { name: 'Review PO-2026-041' });
+    await waitFor(() => expect(title).toBeVisible());
     await expect(page.getByText('10 ordered · 4 received · 6 outstanding')).toBeVisible();
     await expect(
       page.getByText('Review the supplier, quantities, and total for this order.')

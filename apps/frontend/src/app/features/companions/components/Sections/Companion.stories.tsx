@@ -238,9 +238,20 @@ const rowValue = (canvasElement: HTMLElement, label: string): string => {
   return (row.lastElementChild as HTMLElement).textContent ?? '';
 };
 
+const nextFrame = () => new Promise((resolve) => globalThis.requestAnimationFrame(resolve));
+
 /** `LabelDropdown` portals its menu to <body>, so it is outside `canvasElement`. */
 const openMenu = async (canvasElement: HTMLElement, triggerName: string) => {
-  await userEvent.click(within(canvasElement).getByRole('button', { name: triggerName }));
+  const trigger = within(canvasElement).getByRole('button', { name: triggerName });
+  /* The Status editor opens at the foot of the canvas. Any page scroll that
+     lands after the menu opens is an outside scroll to the positioning hook,
+     which closes the menu - and scroll events are dispatched a frame late. So
+     the trigger is brought up first, the way a reader would before opening it,
+     and the scroll is let land before the click. */
+  trigger.scrollIntoView({ block: 'center' });
+  await nextFrame();
+  await nextFrame();
+  await userEvent.click(trigger);
   return waitFor(() => {
     const panels = canvasElement.ownerDocument.body.querySelectorAll('[data-portal-dropdown]');
     expect(panels.length).toBeGreaterThan(0);
