@@ -5,7 +5,8 @@ import '../src/app/globals.css';
 import { installOfflineGuard } from './offline-guard';
 
 /**
- * Module mocks for the auth stories and the feature flags. The static build
+ * Module mocks for the auth stories, the feature flags and the local auth-guard
+ * bypass (`NEXT_PUBLIC_DISABLE_AUTH_GUARD`). The static build
  * compiles `process.env` to a separate empty object in every module, so a story
  * that assigns to `process.env` never reaches the module that reads it - the
  * story passes under `storybook dev` and renders nothing in the published build.
@@ -16,6 +17,7 @@ import { installOfflineGuard } from './offline-guard';
 sb.mock(import('../src/app/features/auth/lib/githubOAuth.ts'), { spy: true });
 sb.mock(import('../src/app/lib/authClient.ts'), { spy: true });
 sb.mock(import('../src/app/lib/featureFlags.ts'), { spy: true });
+sb.mock(import('../src/app/lib/localGuardBypass.ts'), { spy: true });
 
 /**
  * Installed here, at preview module scope, rather than from a decorator or a

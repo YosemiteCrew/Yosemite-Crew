@@ -72,15 +72,15 @@ const meta = {
     docs: {
       description: {
         component:
-          'Template gallery for the not-yet-built clinic website builder.\n\n' +
+          'Template gallery for the clinic website builder.\n\n' +
           'Every template card carries a hand-drawn `TemplateSkeleton` - a stack of plain spans ' +
           'with inline widths and heights standing in for a page layout. There is no screenshot ' +
           'and no image asset, so the three layouts (**editorial** with its tile row, **compact** ' +
           'with two full-bleed text blocks, **imagery** with a single tall band) exist only as ' +
           'CSS. Nothing else in the app renders them, which makes these stories the only place a ' +
           'change to that artwork is visible before it ships.\n\n' +
-          'The page is a preview: the cards are inert, and the header link out to `/contact-us` ' +
-          'is the only thing on it a reader can follow.',
+          'The page is a preview: the cards are inert, and the header link into the practice ' +
+          "app's `/website-builder` is the only thing on it a reader can follow.",
       },
     },
   },
@@ -96,10 +96,11 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    // The one real action on the page. Everything in the grid only looks like one.
+    /* The one real action on the page. Everything in the grid only looks like one.
+       It opens the builder practices publish from, not a contact form. */
     await expect(canvas.getByRole('link', { name: /Open builder/ })).toHaveAttribute(
       'href',
-      '/contact-us'
+      '/website-builder'
     );
 
     const cards = all(canvasElement, '.dev-wb-card');

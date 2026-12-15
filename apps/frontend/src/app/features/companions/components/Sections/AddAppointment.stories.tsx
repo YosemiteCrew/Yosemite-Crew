@@ -19,6 +19,8 @@ const findSelectPanel = (label: string) =>
     return panel;
   });
 
+const nextFrame = () => new Promise((resolve) => globalThis.requestAnimationFrame(resolve));
+
 const findMultiSelectPanel = () =>
   waitFor(() => {
     const panel = globalThis.document.querySelector<HTMLElement>(
@@ -157,9 +159,13 @@ export const StaffDetails: Story = {
        The portalled panel opens below it and does not flip up, so its lower rows
        start off-screen, and a click there scrolls the page - which the positioning
        hook treats as an outside scroll and closes the panel. Bring the field up
-       first, the way a reader would before opening it. */
+       first, the way a reader would before opening it - and let that scroll land
+       before the click: scroll events are dispatched a frame late, so clicking
+       straight away opened the panel just in time for its own scroll to close it. */
     const support = canvas.getByRole('button', { name: 'Support' });
     support.scrollIntoView({ block: 'center' });
+    await nextFrame();
+    await nextFrame();
     await userEvent.click(support);
     const supportPanel = await findMultiSelectPanel();
     await expect(within(supportPanel).getAllByRole('option')).toHaveLength(SupportOptions.length);

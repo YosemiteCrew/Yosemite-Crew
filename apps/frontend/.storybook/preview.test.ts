@@ -3,6 +3,7 @@ import { sb } from 'storybook/test';
 import * as githubOAuth from '../src/app/features/auth/lib/githubOAuth';
 import * as authClient from '../src/app/lib/authClient';
 import * as featureFlags from '../src/app/lib/featureFlags';
+import * as localGuardBypass from '../src/app/lib/localGuardBypass';
 
 jest.mock('storybook/test', () => ({ sb: { mock: jest.fn() } }));
 jest.mock('./offline-guard', () => ({ installOfflineGuard: jest.fn() }));
@@ -33,6 +34,7 @@ describe('Storybook preview module mocks', () => {
     ['the GitHub sign-in flag', githubOAuth.isGithubSignInEnabled],
     ['the auth client', authClient.initAuthClient],
     ['the companion revamp flag', featureFlags.isCompanionRevampEnabled],
+    ['the local auth-guard bypass', localGuardBypass.useLocalGuardBypass],
   ])('spies the module behind %s', (_label, exported) => {
     expect(modules.some((module) => Object.values(module).includes(exported))).toBe(true);
   });

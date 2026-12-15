@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, mocked, waitFor, within } from 'storybook/test';
 import api, { API_CLIENT_DEFAULTS } from '@/app/services/axios';
 import type { Organisation, UserOrganization } from '@yosemite-crew/types';
 
 import type { AnimalTerminologyPreference, UserProfile } from '@/app/features/users/types/profile';
 import { getJsonStorageItem, setJsonStorageItem } from '@/app/lib/browserStorage';
+import { useLocalGuardBypass } from '@/app/lib/localGuardBypass';
 import { resetSidebarPreference } from '@/app/lib/sidebarPreference';
 import { useAuthStore } from '@/app/stores/authStore';
 import { useAvailabilityStore } from '@/app/stores/availabilityStore';
@@ -111,7 +112,13 @@ type ShellFixture = {
   org?: boolean;
   /** The org's stored companion noun, as it arrives on the primary-org profile. */
   terminology?: AnimalTerminologyPreference;
-  /** Flips `NEXT_PUBLIC_DISABLE_AUTH_GUARD`, which the shell reads through `isLocalGuardBypassEnabled`. */
+  /**
+   * Resolves the local auth-guard bypass as on. The shell reads it through
+   * `useLocalGuardBypass`, which is spied in `.storybook/preview.ts`: the static
+   * build compiles `process.env` to a separate empty object per module, so
+   * assigning `NEXT_PUBLIC_DISABLE_AUTH_GUARD` here would only ever reach
+   * `storybook dev`, never the build the test runner and Chromatic load.
+   */
   guardBypass?: boolean;
   /** Seeded so the terminology story can prove the rewriter reaches `<head>`. */
   documentTitle?: string;
@@ -180,9 +187,8 @@ const withShell =
     // only have come from the profile preference this run.
     setJsonStorageItem('local', TERMINOLOGY_STORAGE_KEY, {});
 
-    const env = process.env as Record<string, string | undefined>;
     if (guardBypass) {
-      env.NEXT_PUBLIC_DISABLE_AUTH_GUARD = 'true';
+      mocked(useLocalGuardBypass).mockReturnValue(true);
     }
 
     if (documentTitle) {
@@ -190,7 +196,6 @@ const withShell =
     }
 
     return () => {
-      delete env.NEXT_PUBLIC_DISABLE_AUTH_GUARD;
       globalThis.document.title = previousTitle;
       setJsonStorageItem('local', TERMINOLOGY_STORAGE_KEY, storedTerminology ?? {});
       useAuthStore.setState(authSnapshot);
