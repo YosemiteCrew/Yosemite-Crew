@@ -18,7 +18,7 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^26.6.3",
     "express": "4.21.2",
-    "multer": "2.4.0",
+    "multer": "2.5.0",
     "typescript": "5.9.3"
   },
   "dependencies": {
