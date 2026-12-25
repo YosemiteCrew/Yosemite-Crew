@@ -735,6 +735,26 @@ type ReceiptSummary = {
   entries: Movement[];
   direct: boolean;
 };
+const indexReceiptPayments = (invoices: readonly StatementInvoice[]) => {
+  const receiptPayments = new Map<
+    string,
+    Array<{ invoiceId: string; currency: string; payment: StatementPayment }>
+  >();
+  for (const invoice of invoices) {
+    for (const payment of invoice.payments) {
+      if (!payment.receiptId) continue;
+      const payments = receiptPayments.get(payment.receiptId) ?? [];
+      payments.push({
+        invoiceId: invoice.id,
+        currency: invoice.currency,
+        payment,
+      });
+      receiptPayments.set(payment.receiptId, payments);
+    }
+  }
+  return receiptPayments;
+};
+
 const prepareReceipts = (input: {
   invoices: readonly StatementInvoice[];
   receipts?: readonly StatementReceipt[];
@@ -747,22 +767,7 @@ const prepareReceipts = (input: {
       invoiceOwnershipPredicate(invoice),
     ]),
   );
-  const receiptPayments = new Map<
-    string,
-    Array<{ invoiceId: string; currency: string; payment: StatementPayment }>
-  >();
-  for (const invoice of input.invoices) {
-    for (const payment of invoice.payments) {
-      if (!payment.receiptId) continue;
-      const payments = receiptPayments.get(payment.receiptId) ?? [];
-      payments.push({
-        invoiceId: invoice.id,
-        currency: invoice.currency,
-        payment,
-      });
-      receiptPayments.set(payment.receiptId, payments);
-    }
-  }
+  const receiptPayments = indexReceiptPayments(input.invoices);
   for (const receipt of input.receipts ?? []) {
     const belongs = ownership.get(receipt.invoiceId);
     if (belongs && !belongs(receipt.capturedAt)) continue;
