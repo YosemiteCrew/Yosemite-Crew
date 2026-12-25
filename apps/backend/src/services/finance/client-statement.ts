@@ -169,6 +169,12 @@ type CurrencyAccumulator = {
   invoices: Map<string, { dueAt: Date; balance: number }>;
 };
 
+const emptyCurrency = (currency: string): CurrencyAccumulator => ({
+  currency,
+  movements: [],
+  invoices: new Map(),
+});
+
 export class ClientStatementError extends Error {
   constructor(
     message: string,
@@ -659,11 +665,7 @@ const appendReceiptMovements = (
   for (const receipt of input.receipts ?? []) {
     const currency = currencyKey(receipt.currency);
     const payments = receiptPayments.get(receipt.id) ?? [];
-    const bucket: CurrencyAccumulator = byCurrency.get(currency) ?? {
-      currency,
-      movements: [],
-      invoices: new Map(),
-    };
+    const bucket = byCurrency.get(currency) ?? emptyCurrency(currency);
     const belongs = ownership.get(receipt.invoiceId);
     if (belongs && !belongs(receipt.capturedAt)) continue;
     // Reconcile the full allocation total before selecting the account's entries.
@@ -707,11 +709,7 @@ export const buildClientStatementSnapshot = (input: {
       const movements = invoiceSummary.movements.filter(
         (entry) => entry.currency === currency,
       );
-      const bucket: CurrencyAccumulator = byCurrency.get(currency) ?? {
-        currency,
-        movements: [],
-        invoices: new Map(),
-      };
+      const bucket = byCurrency.get(currency) ?? emptyCurrency(currency);
       bucket.movements.push(...movements);
       const balanceAtPeriodEnd = movements
         .filter((entry) => entry.at <= input.periodEnd)
