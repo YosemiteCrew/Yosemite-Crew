@@ -1543,6 +1543,82 @@ const writeRefundUnderLock = (params: {
   });
 };
 
+type WebhookRefundInput = {
+  invoiceId?: string | null;
+  paymentIntentId?: string | null;
+  chargeId?: string | null;
+  amount: number;
+  currency: string;
+  reason?: string;
+  occurredAt?: Date;
+  refunds?: Array<{ id: string; amount: number; occurredAt: Date }>;
+};
+const recordPaymentRefunds = async (
+  tx: PaymentTxClient,
+  invoiceId: string,
+  input: WebhookRefundInput,
+  replay: boolean,
+) => {
+  const payment = await tx.payment.findFirst({
+    where: {
+      invoiceId: invoiceId,
+      ...(input.paymentIntentId
+        ? { providerPaymentId: input.paymentIntentId }
+        : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!payment) return false;
+  const history = input.refunds?.length ? input.refunds : undefined;
+  const prior = history
+    ? await tx.refund.findMany({
+        where: { paymentId: payment.id, status: "SUCCEEDED" },
+        select: { providerRefundId: true },
+      })
+    : [];
+  const seen = new Set(prior.map((row) => row.providerRefundId));
+  // Older deliveries used the charge reference for the entire refund.
+  if (input.chargeId && seen.has(input.chargeId)) {
+    return true;
+  }
+  const events = history ?? [
+    {
+      id: input.chargeId ?? null,
+      amount: input.amount,
+      occurredAt: input.occurredAt,
+    },
+  ];
+  for (const refund of events) {
+    if (seen.has(refund.id)) continue;
+    seen.add(refund.id);
+    await tx.refund.create({
+      data: {
+        paymentId: payment.id,
+        provider: payment.provider,
+        providerRefundId: refund.id,
+        amount: refund.amount,
+        currency: input.currency,
+        status: "SUCCEEDED",
+        reason: input.reason ?? undefined,
+        ...(refund.occurredAt ? { createdAt: refund.occurredAt } : {}),
+        rawProviderPayload: {
+          source: "finance.markInvoiceRefundedFromWebhook",
+          invoiceId: invoiceId,
+          paymentIntentId: input.paymentIntentId ?? null,
+          chargeId: input.chargeId ?? null,
+        },
+      },
+    });
+  }
+  if (!replay) {
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: { status: "REFUNDED" },
+    });
+  }
+  return false;
+};
 export const FinancePaymentService = {
   async createPaymentAttempt(invoiceId: string, input: PaymentAttemptInput) {
     const invoice = await prisma.invoice.findUnique({
@@ -2593,16 +2669,7 @@ export const FinancePaymentService = {
     return { action: "PAID" as const, ...applied };
   },
 
-  async markInvoiceRefundedFromWebhook(input: {
-    invoiceId?: string | null;
-    paymentIntentId?: string | null;
-    chargeId?: string | null;
-    amount: number;
-    currency: string;
-    reason?: string;
-    occurredAt?: Date;
-    refunds?: Array<{ id: string; amount: number; occurredAt: Date }>;
-  }) {
+  async markInvoiceRefundedFromWebhook(input: WebhookRefundInput) {
     const invoice = await findInvoiceForPaymentEvent(input);
 
     if (!invoice) {
@@ -2640,69 +2707,13 @@ export const FinancePaymentService = {
         return { action: "ALREADY_REFUNDED" as const, invoice: lockedInvoice };
       }
 
-      const payment = await tx.payment.findFirst({
-        where: {
-          invoiceId: lockedInvoice.id,
-          ...(input.paymentIntentId
-            ? { providerPaymentId: input.paymentIntentId }
-            : {}),
-        },
-        orderBy: { createdAt: "desc" },
-      });
-
-      if (payment) {
-        const history = input.refunds?.length ? input.refunds : undefined;
-        const prior = history
-          ? await tx.refund.findMany({
-              where: { paymentId: payment.id, status: "SUCCEEDED" },
-              select: { providerRefundId: true },
-            })
-          : [];
-        const seen = new Set(prior.map((row) => row.providerRefundId));
-        // Older deliveries used the charge reference for the entire refund.
-        if (input.chargeId && seen.has(input.chargeId)) {
-          return {
-            action: "ALREADY_REFUNDED" as const,
-            invoice: lockedInvoice,
-          };
-        }
-        const events = history ?? [
-          {
-            id: input.chargeId ?? null,
-            amount: input.amount,
-            occurredAt: input.occurredAt,
-          },
-        ];
-        for (const refund of events) {
-          if (seen.has(refund.id)) continue;
-          seen.add(refund.id);
-          await tx.refund.create({
-            data: {
-              paymentId: payment.id,
-              provider: payment.provider,
-              providerRefundId: refund.id,
-              amount: refund.amount,
-              currency: input.currency,
-              status: "SUCCEEDED",
-              reason: input.reason ?? undefined,
-              ...(refund.occurredAt ? { createdAt: refund.occurredAt } : {}),
-              rawProviderPayload: {
-                source: "finance.markInvoiceRefundedFromWebhook",
-                invoiceId: lockedInvoice.id,
-                paymentIntentId: input.paymentIntentId ?? null,
-                chargeId: input.chargeId ?? null,
-              },
-            },
-          });
-        }
-        if (!replay) {
-          await tx.payment.update({
-            where: { id: payment.id },
-            data: { status: "REFUNDED" },
-          });
-        }
-      }
-      if (replay)
+      const alreadyRecorded = await recordPaymentRefunds(
+        tx,
+        lockedInvoice.id,
+        input,
+        replay,
+      );
+      if (replay || alreadyRecorded)
         return { action: "ALREADY_REFUNDED" as const, invoice: lockedInvoice };
       const updated = await tx.invoice.update({
         where: { id: lockedInvoice.id },

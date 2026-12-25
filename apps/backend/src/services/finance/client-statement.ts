@@ -627,51 +627,13 @@ const addAgedBalance = (
   aging.totalOutstanding = add(currency, aging.totalOutstanding, balance);
 };
 
-export const buildClientStatementSnapshot = (input: {
-  client: ClientStatementSnapshot["client"];
-  periodStart: Date;
-  periodEnd: Date;
-  generatedAt: Date;
-  timeZone?: string;
-  invoices: readonly StatementInvoice[];
-  receipts?: readonly StatementReceipt[];
-}): ClientStatementSnapshot => {
-  const byCurrency = new Map<string, CurrencyAccumulator>();
-  for (const invoice of input.invoices) {
-    const invoiceSummary = buildInvoiceMovements(
-      invoice,
-      input.periodStart,
-      input.periodEnd,
-    );
-    const currencies = new Set([
-      ...invoiceSummary.dueDates.keys(),
-      ...invoiceSummary.movements.map((entry) => entry.currency),
-    ]);
-    for (const currency of currencies) {
-      const movements = invoiceSummary.movements.filter(
-        (entry) => entry.currency === currency,
-      );
-      const bucket = byCurrency.get(currency) ?? {
-        currency,
-        movements: [],
-        invoices: [],
-      };
-      bucket.movements.push(...movements);
-      const balanceAtPeriodEnd = movements
-        .filter((entry) => entry.at <= input.periodEnd)
-        .reduce(
-          (balance, entry) => add(currency, balance, entry.signedAmount),
-          0,
-        );
-      bucket.invoices.push({
-        id: invoice.id,
-        dueAt: invoiceSummary.dueDates.get(currency) ?? input.periodEnd,
-        balance: Math.max(0, balanceAtPeriodEnd),
-      });
-      byCurrency.set(currency, bucket);
-    }
-  }
-
+const appendReceiptMovements = (
+  input: {
+    invoices: readonly StatementInvoice[];
+    receipts?: readonly StatementReceipt[];
+  },
+  byCurrency: Map<string, CurrencyAccumulator>,
+) => {
   const ownership = new Map(
     input.invoices.map((invoice) => [
       invoice.id,
@@ -721,7 +683,54 @@ export const buildClientStatementSnapshot = (input: {
     }
     byCurrency.set(currency, bucket);
   }
+};
 
+export const buildClientStatementSnapshot = (input: {
+  client: ClientStatementSnapshot["client"];
+  periodStart: Date;
+  periodEnd: Date;
+  generatedAt: Date;
+  timeZone?: string;
+  invoices: readonly StatementInvoice[];
+  receipts?: readonly StatementReceipt[];
+}): ClientStatementSnapshot => {
+  const byCurrency = new Map<string, CurrencyAccumulator>();
+  for (const invoice of input.invoices) {
+    const invoiceSummary = buildInvoiceMovements(
+      invoice,
+      input.periodStart,
+      input.periodEnd,
+    );
+    const currencies = new Set([
+      ...invoiceSummary.dueDates.keys(),
+      ...invoiceSummary.movements.map((entry) => entry.currency),
+    ]);
+    for (const currency of currencies) {
+      const movements = invoiceSummary.movements.filter(
+        (entry) => entry.currency === currency,
+      );
+      const bucket = byCurrency.get(currency) ?? {
+        currency,
+        movements: [],
+        invoices: [],
+      };
+      bucket.movements.push(...movements);
+      const balanceAtPeriodEnd = movements
+        .filter((entry) => entry.at <= input.periodEnd)
+        .reduce(
+          (balance, entry) => add(currency, balance, entry.signedAmount),
+          0,
+        );
+      bucket.invoices.push({
+        id: invoice.id,
+        dueAt: invoiceSummary.dueDates.get(currency) ?? input.periodEnd,
+        balance: Math.max(0, balanceAtPeriodEnd),
+      });
+      byCurrency.set(currency, bucket);
+    }
+  }
+
+  appendReceiptMovements(input, byCurrency);
   const currencies = [...byCurrency.values()]
     .map((bucket): ClientStatementCurrency => {
       const included = bucket.movements
@@ -1184,7 +1193,7 @@ export const ClientStatementService = {
         }
         const currentIds = new Set(rows.map((row) => row.id));
         for (const [id, versions] of revisions) {
-          versions.sort(chronological).reverse();
+          versions.sort((a, b) => chronological(b, a));
           if (currentIds.has(id)) continue;
           const latest = versions[0];
           rows.push({
