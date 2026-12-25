@@ -15,7 +15,7 @@ configurations.all {
 }
 
 // Patched versions for transitive Maven coordinates flagged by the supply-chain scan.
-def pinnedNettyVersion = "4.1.137.Final"
+def pinnedNettyVersion = "4.1.142.Final"
 def pinnedProtobufVersion = "3.25.9"
 def pinnedPlayServicesBasementVersion = "18.5.0"
 def pinnedOkioVersion = "3.9.1"
