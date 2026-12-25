@@ -78,6 +78,9 @@ jobs:
 
       - name: Run Chromatic
         uses: chromaui/action@a18e9f57b71eb05f941848c0b927aab2ee644e3e # v18.10.2
+        # The Storybook bundle outgrows Node's default heap on the hosted runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           workingDir: apps/frontend
