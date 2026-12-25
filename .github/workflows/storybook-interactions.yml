@@ -91,6 +91,9 @@ jobs:
           node "$pw_dir/cli.js" install chromium --with-deps
 
       - name: Build Storybook
+        # The bundle outgrows Node's default heap on the hosted runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm --filter frontend run storybook:build
 
       # concurrently + http-server + wait-on is the combination the test-runner
