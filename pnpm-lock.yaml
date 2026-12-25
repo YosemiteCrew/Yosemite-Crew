@@ -34,9 +34,9 @@ overrides:
   deepmerge-ts: 8.0.0
   minimatch@3: 3.1.5
   minimatch@5: 5.1.8
-  minimatch@8: 11.0.18
-  minimatch@9: 11.0.18
-  minimatch@10: 11.0.18
+  minimatch@8: 11.0.23
+  minimatch@9: 11.0.23
+  minimatch@10: 11.0.23
   flatted: 3.4.2
   follow-redirects: 1.16.3
   socket.io-parser: 4.2.7
@@ -161,7 +161,7 @@ overrides:
   semver@7: 7.8.6
   glob@9: 15.0.8
   glob@10: 15.0.8
-  minimatch@11: 11.0.18
+  minimatch@11: 11.0.23
 
 packageExtensionsChecksum: 4c79c1a231c1aef09e03f04a4492b400
 
@@ -3731,7 +3731,7 @@ packages:
       debug: 4.4.3(supports-color@5.5.0)
       dir-compare: 4.2.0
       fs-extra: 11.3.6
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       plist: 3.1.1
     transitivePeerDependencies:
       - supports-color
@@ -10945,7 +10945,7 @@ packages:
       debug: 4.4.3(supports-color@5.5.0)
       globby: 11.1.0
       is-glob: 4.0.3
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       semver: 7.8.6
       ts-api-utils: 1.4.3(typescript@5.9.3)
       typescript: 5.9.3
@@ -10964,7 +10964,7 @@ packages:
       '@typescript-eslint/types': 8.70.1
       '@typescript-eslint/visitor-keys': 8.70.1
       debug: 4.4.3(supports-color@5.5.0)
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -10984,7 +10984,7 @@ packages:
       '@typescript-eslint/types': 8.71.0
       '@typescript-eslint/visitor-keys': 8.71.0
       debug: 4.4.3(supports-color@5.5.0)
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -11602,7 +11602,7 @@ packages:
       js-yaml: 4.3.3
       json5: 2.2.3
       lazy-val: 1.0.5
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       pkijs: 3.4.0(patch_hash=qj55ritupy57lyya6xkelgvly4)
       plist: 3.1.0
       proper-lockfile: 4.1.2
@@ -13730,7 +13730,7 @@ packages:
     dependencies:
       '@oxc-project/types': 0.132.0
       fast-glob: 3.3.3
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       oxc-parser: 0.132.0
       oxc-resolver: 11.20.0
       typescript: 6.0.3
@@ -14886,7 +14886,7 @@ packages:
       globals: 17.12.0
       jsx-ast-utils-x: 0.1.0
       lodash.merge: 4.6.2
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       scslre: 0.3.0
       semver: 7.8.6
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -16116,7 +16116,7 @@ packages:
     resolution: {integrity: sha512-7VD35dP9lPgD6E8QIlQcFxUv28cu04HE7EsLOzb4fvbJmdy3NazgLGMd+SGrZWjob0ZPYubRz95Am9M7bH/RDQ==}
     engines: {node: 20 || >=22}
     dependencies:
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       path-scurry: 4.1.5
 
   /glob@6.0.4:
@@ -19950,8 +19950,8 @@ packages:
     engines: {node: '>=4'}
     dev: true
 
-  /minimatch@11.0.18:
-    resolution: {integrity: sha512-sL8R+gWZvASkF/qbV/71se5RXpyx5SkNvOZbJUVQX5fHHVnuMKJ5nm3l+pAyr+nlaYuKdRJLikWQDD4w324DvA==}
+  /minimatch@11.0.23:
+    resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
     engines: {node: 20 || >=22}
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.13
@@ -20329,7 +20329,7 @@ packages:
       chokidar: 3.6.0
       debug: 4.4.3(supports-color@5.5.0)
       ignore-by-default: 1.0.1
-      minimatch: 11.0.18
+      minimatch: 11.0.23
       pstree.remy: 1.1.8
       semver: 7.8.6
       simple-update-notifier: 2.0.0
@@ -24491,7 +24491,7 @@ packages:
     dependencies:
       '@istanbuljs/schema': 0.1.6
       glob: 15.0.8
-      minimatch: 11.0.18
+      minimatch: 11.0.23
     dev: true
 
   /text-decoder@1.2.3:

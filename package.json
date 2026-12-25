@@ -75,9 +75,9 @@
       "deepmerge-ts": "8.0.0",
       "minimatch@3": "3.1.5",
       "minimatch@5": "5.1.8",
-      "minimatch@8": "11.0.18",
-      "minimatch@9": "11.0.18",
-      "minimatch@10": "11.0.18",
+      "minimatch@8": "11.0.23",
+      "minimatch@9": "11.0.23",
+      "minimatch@10": "11.0.23",
       "flatted": "3.4.2",
       "follow-redirects": "1.16.3",
       "socket.io-parser": "4.2.7",
@@ -202,7 +202,7 @@
       "semver@7": "7.8.6",
       "glob@9": "15.0.8",
       "glob@10": "15.0.8",
-      "minimatch@11": "11.0.18"
+      "minimatch@11": "11.0.23"
     },
     "packageExtensions": {
       "react-native-bootsplash": {
