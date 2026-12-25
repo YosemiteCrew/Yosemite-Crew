@@ -129,6 +129,26 @@ const historical = (
   });
 
 describe("dated invoice revisions", () => {
+  it("reverses the pre-amendment charge when the refund arrives late", () => {
+    const result = historical([
+      revision(),
+      revision({
+        id: 2n,
+        totalAmount: 150,
+        recordedAt: new Date("2026-09-10"),
+      }),
+      revision({
+        id: 3n,
+        status: "REFUNDED",
+        totalAmount: 150,
+        recordedAt: new Date("2026-08-25"),
+      }),
+    ]);
+    expect(result.currencies[0]).toMatchObject({
+      openingBalance: 0,
+      closingBalance: 150,
+    });
+  });
   it("keeps recovered deposits in the currency at their occurrence", () => {
     const result = historical(
       [revision(), revision({ id: 2n, currency: "EUR", recordedAt: NOW })],
@@ -2259,6 +2279,22 @@ describe("ClientStatementService.generate", () => {
     expect(mockedPrisma.clientStatement.delete).not.toHaveBeenCalled();
   });
 
+  it("loads a retained charge after invoice deletion", async () => {
+    mockedPrisma.invoice.findMany.mockResolvedValue([]);
+    mockedPrisma.invoiceRevision.findMany.mockImplementation(
+      async ({ select, where }) =>
+        select
+          ? [{ invoiceId: "deleted" }]
+          : where.invoiceId.in.includes("deleted")
+            ? [{ ...revision(), invoiceId: "deleted" }]
+            : [],
+    );
+    await generate();
+    expect(
+      mockedPrisma.clientStatement.create.mock.calls[0][0].data.snapshot
+        .currencies[0].openingBalance,
+    ).toBe(100);
+  });
   it("does not reveal a global client with no invoices in this organisation", async () => {
     mockedPrisma.invoice.findMany.mockResolvedValue([]);
 
@@ -2352,6 +2388,33 @@ describe("receipt account movements", () => {
       receipts,
       invoices,
     }).currencies[0];
+  it("leaves residual credit with the owner at capture", () => {
+    const revisions = [
+      revision(),
+      revision({
+        id: 2n,
+        parentId: "next",
+        recordedAt: new Date("2026-09-11"),
+      }),
+    ];
+    const account = (statementParentId: string) =>
+      build(
+        [receipt()],
+        [
+          paidInvoice({
+            statementParentId,
+            statementOrganisationId: ORG,
+            revisions,
+          }),
+        ],
+      );
+    expect(account("next").entries.map((entry) => entry.kind)).toEqual([
+      "INVOICE",
+    ]);
+    expect(
+      account(PARENT).entries.filter((entry) => entry.kind === "RECEIPT"),
+    ).toHaveLength(1);
+  });
   it("includes excess captured credit once without changing paid invoice ageing", () => {
     expect(build()).toMatchObject({
       openingBalance: 100,

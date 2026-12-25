@@ -133,14 +133,18 @@ export type StatementInvoice = {
   }>;
 };
 
+type Revision = NonNullable<StatementInvoice["revisions"]>[number];
+const chronological = (a: Revision, b: Revision) =>
+  a.recordedAt.getTime() - b.recordedAt.getTime() || Number(a.id - b.id);
+
 const invoiceOwnershipPredicate = (
   invoice: StatementInvoice,
 ): ((at: Date) => boolean) => {
   if (!invoice.statementOrganisationId || !invoice.statementParentId)
     return () => true;
-  const revisions = [...(invoice.revisions ?? [])].sort((left, right) =>
-    left.id > right.id ? -1 : 1,
-  );
+  const revisions = [...(invoice.revisions ?? [])]
+    .sort(chronological)
+    .reverse();
   return (at) => {
     const owner = revisions.find((revision) => revision.recordedAt <= at);
     if (!owner) return false;
@@ -192,7 +196,8 @@ const currencyKey = (currency: string): string => currency.trim().toLowerCase();
 const invoiceCurrencyAt = (invoice: StatementInvoice, at: Date): string => {
   const revision = invoice.revisions
     ?.filter((version) => version.recordedAt <= at)
-    .sort((left, right) => (left.id > right.id ? -1 : 1))[0];
+    .sort(chronological)
+    .reverse()[0];
   return currencyKey(revision?.currency ?? invoice.currency);
 };
 
@@ -250,9 +255,7 @@ const invoiceRevisionsThrough = (
   periodStart: Date,
   periodEnd: Date,
 ) => {
-  const revisions = [...versions].sort((left, right) =>
-    left.id < right.id ? -1 : 1,
-  );
+  const revisions = [...versions].sort(chronological);
   const first = revisions[0];
   if (
     !first ||
@@ -669,6 +672,12 @@ export const buildClientStatementSnapshot = (input: {
     }
   }
 
+  const ownership = new Map(
+    input.invoices.map((invoice) => [
+      invoice.id,
+      invoiceOwnershipPredicate(invoice),
+    ]),
+  );
   const receiptPayments = new Map<
     string,
     Array<{ invoiceId: string; currency: string; payment: StatementPayment }>
@@ -693,7 +702,13 @@ export const buildClientStatementSnapshot = (input: {
       movements: [],
       invoices: [],
     };
-    bucket.movements.push(...receiptMovements(receipt, payments));
+    const belongs = ownership.get(receipt.invoiceId);
+    if (belongs && !belongs(receipt.capturedAt)) continue;
+    // Reconcile the full allocation total before selecting the account's entries.
+    const scoped = receiptMovements(receipt, payments).filter(
+      (entry) => ownership.get(entry.invoiceId)?.(entry.at) ?? true,
+    );
+    bucket.movements.push(...scoped);
     if (isDirectlyAllocated(receipt, payments.length)) {
       const invoice = bucket.invoices.find(
         (candidate) => candidate.id === receipt.invoiceId,
@@ -1138,7 +1153,14 @@ export const ClientStatementService = {
           },
         });
         const revisionWhere: Prisma.InvoiceRevisionWhereInput = {
-          invoiceId: { in: rows.map((invoice) => invoice.id) },
+          invoiceId: {
+            in: [
+              ...new Set([
+                ...rows.map((row) => row.id),
+                ...historicalInvoices.map((row) => row.invoiceId),
+              ]),
+            ],
+          },
           recordedAt: { lte: input.periodEnd },
         };
         let rowCount =
@@ -1159,6 +1181,24 @@ export const ClientStatementService = {
           const versions = revisions.get(revision.invoiceId) ?? [];
           versions.push(revision);
           revisions.set(revision.invoiceId, versions);
+        }
+        const currentIds = new Set(rows.map((row) => row.id));
+        for (const [id, versions] of revisions) {
+          versions.sort(chronological).reverse();
+          if (currentIds.has(id)) continue;
+          const latest = versions[0];
+          rows.push({
+            id,
+            currency: latest.currency,
+            totalAmount: latest.totalAmount,
+            finalizedAt: latest.finalizedAt,
+            dueAt: latest.dueAt,
+            createdAt: versions[versions.length - 1].recordedAt,
+            paidAt: null,
+            depositCollectedAmount: 0,
+            payments: [],
+            creditNotes: [],
+          });
         }
         rows = rows.filter((invoice) => {
           const versions = revisions.get(invoice.id) ?? [];

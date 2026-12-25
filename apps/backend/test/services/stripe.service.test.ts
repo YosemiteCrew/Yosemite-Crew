@@ -3659,6 +3659,14 @@ describe("provider receipt refund reversal", () => {
         },
       }),
     );
+    expect(
+      FinancePaymentService.markInvoiceRefundedFromWebhook,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        occurredAt: new Date(1789900000 * 1000),
+        refunds: [...reversed()[0].refunds].reverse(),
+      }),
+    );
     expect(reversed()[0].refunds).toEqual([
       { id: "later", amount: 30, occurredAt: new Date(1790000000 * 1000) },
       { id: "earlier", amount: 20, occurredAt: new Date(1789900000 * 1000) },

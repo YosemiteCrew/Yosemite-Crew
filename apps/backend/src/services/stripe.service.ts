@@ -1327,7 +1327,7 @@ export const StripeService = {
       refundedMinorUnits ?? charge.amount,
       charge.currency,
     );
-    let refundOccurredAt: Date | undefined;
+    let refunds: Awaited<ReturnType<typeof reverseJournalledCapture>>;
 
     if (refundedMinorUnits === null) {
       // Malformed for a refund event. The invoice path keeps the behaviour it
@@ -1337,19 +1337,24 @@ export const StripeService = {
         `Refund on charge ${charge.id} states no refunded amount; no journal reversal was recorded`,
       );
     } else {
-      const refunds = await reverseJournalledCapture(
+      refunds = await reverseJournalledCapture(
         charge,
         connectedAccountId,
         paymentIntentId,
         amount,
         notification,
       );
-      refundOccurredAt = refunds?.reduce<Date | undefined>(
-        (latest, refund) =>
-          !latest || refund.occurredAt > latest ? refund.occurredAt : latest,
-        undefined,
-      );
     }
+    const history =
+      refunds?.length &&
+      refunds.reduce(
+        (total, row) => total + toStripeMinorUnits(row.amount, charge.currency),
+        0,
+      ) === refundedMinorUnits
+        ? refunds
+            .slice()
+            .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+        : undefined;
 
     const result = await FinancePaymentService.markInvoiceRefundedFromWebhook({
       invoiceId,
@@ -1358,7 +1363,8 @@ export const StripeService = {
       amount,
       currency: charge.currency,
       reason: charge.refunded ? "Refunded via Stripe" : undefined,
-      occurredAt: refundOccurredAt,
+      occurredAt: history?.[0]?.occurredAt,
+      ...(history?.length ? { refunds: history } : {}),
     });
 
     if (result.action === "NO_INVOICE") {
