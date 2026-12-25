@@ -2388,6 +2388,17 @@ describe("receipt account movements", () => {
       receipts,
       invoices,
     }).currencies[0];
+  it("applies direct receipts to their own invoices in reverse order", () => {
+    const result = build(
+      [
+        receipt({ id: "second", invoiceId: "invoice-2", amount: 100 }),
+        receipt({ amount: 20, allocatedAmount: 20 }),
+      ],
+      [invoice({ totalAmount: 20 }), invoice({ id: "invoice-2" })],
+    );
+    expect(result.aging.totalOutstanding).toBe(0);
+    expect(result.closingBalance).toBe(0);
+  });
   it("leaves residual credit with the owner at capture", () => {
     const revisions = [
       revision(),

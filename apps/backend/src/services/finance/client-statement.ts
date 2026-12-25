@@ -166,7 +166,7 @@ type Movement = ClientStatementEntry & {
 type CurrencyAccumulator = {
   currency: string;
   movements: Movement[];
-  invoices: Array<{ id: string; dueAt: Date; balance: number }>;
+  invoices: Map<string, { dueAt: Date; balance: number }>;
 };
 
 export class ClientStatementError extends Error {
@@ -659,10 +659,10 @@ const appendReceiptMovements = (
   for (const receipt of input.receipts ?? []) {
     const currency = currencyKey(receipt.currency);
     const payments = receiptPayments.get(receipt.id) ?? [];
-    const bucket = byCurrency.get(currency) ?? {
+    const bucket: CurrencyAccumulator = byCurrency.get(currency) ?? {
       currency,
       movements: [],
-      invoices: [],
+      invoices: new Map(),
     };
     const belongs = ownership.get(receipt.invoiceId);
     if (belongs && !belongs(receipt.capturedAt)) continue;
@@ -672,9 +672,7 @@ const appendReceiptMovements = (
     );
     bucket.movements.push(...scoped);
     if (isDirectlyAllocated(receipt, payments.length)) {
-      const invoice = bucket.invoices.find(
-        (candidate) => candidate.id === receipt.invoiceId,
-      );
+      const invoice = bucket.invoices.get(receipt.invoiceId);
       if (!invoice) throw incompleteReceiptHistory();
       invoice.balance = Math.max(
         0,
@@ -709,10 +707,10 @@ export const buildClientStatementSnapshot = (input: {
       const movements = invoiceSummary.movements.filter(
         (entry) => entry.currency === currency,
       );
-      const bucket = byCurrency.get(currency) ?? {
+      const bucket: CurrencyAccumulator = byCurrency.get(currency) ?? {
         currency,
         movements: [],
-        invoices: [],
+        invoices: new Map(),
       };
       bucket.movements.push(...movements);
       const balanceAtPeriodEnd = movements
@@ -721,8 +719,7 @@ export const buildClientStatementSnapshot = (input: {
           (balance, entry) => add(currency, balance, entry.signedAmount),
           0,
         );
-      bucket.invoices.push({
-        id: invoice.id,
+      bucket.invoices.set(invoice.id, {
         dueAt: invoiceSummary.dueDates.get(currency) ?? input.periodEnd,
         balance: Math.max(0, balanceAtPeriodEnd),
       });
@@ -758,7 +755,7 @@ export const buildClientStatementSnapshot = (input: {
       }
 
       const aging = emptyAging();
-      for (const invoice of bucket.invoices) {
+      for (const invoice of bucket.invoices.values()) {
         addAgedBalance(
           aging,
           bucket.currency,
