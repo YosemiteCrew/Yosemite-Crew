@@ -2692,6 +2692,64 @@ describe("receipt account movements", () => {
       build([receipt({ amount: 100, allocatedAmount: 100 })], [invoice()]),
     ).toMatchObject({ closingBalance: 0, aging: { totalOutstanding: 0 } });
   });
+  it.each([false, true])(
+    "reverses dated booking refunds once with a linked payment = %s",
+    (linked) => {
+      const first = new Date("2026-09-10");
+      const last = new Date("2026-09-20");
+      const refunds = [
+        {
+          id: "rest",
+          amount: 70,
+          cumulativeAmount: 100,
+          currency: "GBP",
+          occurredAt: last,
+        },
+        {
+          id: "partial",
+          amount: 30,
+          cumulativeAmount: 30,
+          currency: "GBP",
+          occurredAt: first,
+        },
+      ];
+      const booking = receipt({ amount: 100, refundedAmount: 100, refunds });
+      const row = linked ? paidInvoice() : invoice();
+      row.revisions = [
+        revision({ status: "PAID" }),
+        revision({ id: 2n, status: "REFUNDED", recordedAt: first }),
+      ];
+      if (linked)
+        row.payments[0].refunds = refunds.map(({ id, amount, occurredAt }) => ({
+          id,
+          amount,
+          createdAt: occurredAt,
+        }));
+      const statement = (periodEnd: Date) =>
+        buildClientStatementSnapshot({
+          client,
+          periodStart: PERIOD_START,
+          periodEnd,
+          generatedAt: NOW,
+          receipts: [booking],
+          invoices: [row],
+        }).currencies[0];
+      const before = statement(new Date(first.getTime() - 1));
+      const partial = statement(first);
+      const complete = statement(last);
+      for (const result of [before, partial, complete]) {
+        expect(result.closingBalance).toBe(0);
+        expect(result.aging.totalOutstanding).toBe(0);
+      }
+      const credits = (result: typeof complete) =>
+        result.entries
+          .filter((entry) => entry.kind === "INVOICE")
+          .map((entry) => entry.amount);
+      expect(credits(before)).toEqual([]);
+      expect(credits(partial)).toEqual([30]);
+      expect(credits(complete)).toEqual([30, 70]);
+    },
+  );
   it("records successive partial refunds as deltas even when delivered out of order", () => {
     const result = build([
       receipt({

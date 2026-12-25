@@ -276,6 +276,13 @@ const invoiceRevisionsThrough = (
   return revisions.filter((revision) => revision.recordedAt <= periodEnd);
 };
 
+type ChargeRefund = {
+  id: string;
+  amount: number;
+  currency: string;
+  createdAt: Date;
+};
+
 type ChargeRevision = Revision & { refundId?: string };
 
 // One refunded status can cover multiple refunds with different statement dates.
@@ -283,6 +290,7 @@ const chargeRevisions = (
   invoice: StatementInvoice,
   revisions: Revision[],
   periodEnd: Date,
+  directRefunds: ChargeRefund[],
 ): ChargeRevision[] => {
   const refunds = invoice.payments
     .flatMap((payment) =>
@@ -293,6 +301,7 @@ const chargeRevisions = (
         ),
       })),
     )
+    .concat(directRefunds)
     .filter((refund) => refund.createdAt <= periodEnd)
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   if (!refunds.length) return revisions;
@@ -440,6 +449,7 @@ const buildInvoiceMovements = (
   invoice: StatementInvoice,
   periodStart: Date,
   periodEnd: Date,
+  directRefunds: ChargeRefund[],
 ): { movements: Movement[]; dueDates: Map<string, Date> } => {
   const currency = currencyKey(invoice.currency);
   const belongsAt = invoiceOwnershipPredicate(invoice);
@@ -453,6 +463,7 @@ const buildInvoiceMovements = (
           periodEnd,
         ),
         periodEnd,
+        directRefunds,
       )
     : [];
   const { movements, dueDates } = buildInvoiceCharges(
@@ -719,13 +730,17 @@ const addAgedBalance = (
   aging.totalOutstanding = add(currency, aging.totalOutstanding, balance);
 };
 
-const appendReceiptMovements = (
-  input: {
-    invoices: readonly StatementInvoice[];
-    receipts?: readonly StatementReceipt[];
-  },
-  byCurrency: Map<string, CurrencyAccumulator>,
-) => {
+type ReceiptSummary = {
+  receipt: StatementReceipt;
+  entries: Movement[];
+  direct: boolean;
+};
+const prepareReceipts = (input: {
+  invoices: readonly StatementInvoice[];
+  receipts?: readonly StatementReceipt[];
+}) => {
+  const summaries: ReceiptSummary[] = [];
+  const directRefunds = new Map<string, ChargeRefund[]>();
   const ownership = new Map(
     input.invoices.map((invoice) => [
       invoice.id,
@@ -749,14 +764,37 @@ const appendReceiptMovements = (
     }
   }
   for (const receipt of input.receipts ?? []) {
-    const currency = currencyKey(receipt.currency);
-    const payments = receiptPayments.get(receipt.id) ?? [];
-    const bucket = byCurrency.get(currency) ?? emptyCurrency(currency);
     const belongs = ownership.get(receipt.invoiceId);
     if (belongs && !belongs(receipt.capturedAt)) continue;
-    // The capture owner retains the receipt credit and all of its reversals.
-    bucket.movements.push(...receiptMovements(receipt, payments));
-    if (isDirectlyAllocated(receipt, payments.length)) {
+    const payments = receiptPayments.get(receipt.id) ?? [];
+    const direct = isDirectlyAllocated(receipt, payments.length);
+    const entries = receiptMovements(receipt, payments);
+    summaries.push({ receipt, entries, direct });
+    if (!direct) continue;
+    const refunds = directRefunds.get(receipt.invoiceId) ?? [];
+    for (const entry of entries) {
+      if (entry.kind === "RECEIPT_REFUND")
+        refunds.push({
+          id: entry.id,
+          amount: entry.amount,
+          currency: entry.currency,
+          createdAt: entry.at,
+        });
+    }
+    directRefunds.set(receipt.invoiceId, refunds);
+  }
+  return { summaries, directRefunds };
+};
+
+const appendReceiptMovements = (
+  summaries: ReceiptSummary[],
+  byCurrency: Map<string, CurrencyAccumulator>,
+) => {
+  for (const { receipt, entries, direct } of summaries) {
+    const currency = currencyKey(receipt.currency);
+    const bucket = byCurrency.get(currency) ?? emptyCurrency(currency);
+    bucket.movements.push(...entries);
+    if (direct) {
       const invoice = bucket.invoices.get(receipt.invoiceId);
       if (!invoice) throw incompleteReceiptHistory();
       invoice.balance = Math.max(
@@ -778,11 +816,13 @@ export const buildClientStatementSnapshot = (input: {
   receipts?: readonly StatementReceipt[];
 }): ClientStatementSnapshot => {
   const byCurrency = new Map<string, CurrencyAccumulator>();
+  const { summaries, directRefunds } = prepareReceipts(input);
   for (const invoice of input.invoices) {
     const invoiceSummary = buildInvoiceMovements(
       invoice,
       input.periodStart,
       input.periodEnd,
+      directRefunds.get(invoice.id) ?? [],
     );
     const currencies = new Set([
       ...invoiceSummary.dueDates.keys(),
@@ -808,7 +848,7 @@ export const buildClientStatementSnapshot = (input: {
     }
   }
 
-  appendReceiptMovements(input, byCurrency);
+  appendReceiptMovements(summaries, byCurrency);
   const currencies = [...byCurrency.values()]
     .map((bucket): ClientStatementCurrency => {
       const included = bucket.movements
