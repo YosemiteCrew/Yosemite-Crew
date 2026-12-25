@@ -89,6 +89,22 @@ describe('createBackupService', () => {
     expect(result.path).toMatch(/\.zip$/);
   });
 
+  test('createBackup refuses a destination that leaves its own folder', async () => {
+    const deps = makeDeps();
+    const svc = createBackupService(deps);
+
+    await expect(
+      svc.createBackup({
+        sourcePaths: ['/data'],
+        destinationDir: '../elsewhere',
+        maxBackups: 5,
+      })
+    ).rejects.toThrow(/escapes its parent/);
+
+    expect(deps.createArchive).not.toHaveBeenCalled();
+    expect(deps.mkdirSync).not.toHaveBeenCalled();
+  });
+
   test('createBackup handles directory sources', async () => {
     const deps = makeDeps();
     const svc = createBackupService(deps);

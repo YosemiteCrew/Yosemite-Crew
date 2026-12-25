@@ -2,6 +2,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { containedPath } from '../compliance/durable-log';
 
 export interface BackupOptions {
   sourcePaths: string[];
@@ -160,7 +161,7 @@ export const createBackupService = (deps: BackupDeps = {}): BackupService => {
   const createBackup = async (options: BackupOptions): Promise<BackupResult> => {
     const id = generateBackupId();
     const timestamp = now();
-    const zipPath = path.join(options.destinationDir, `${id}.zip`);
+    const zipPath = containedPath(options.destinationDir, `${id}.zip`);
 
     try {
       mkdirSync(options.destinationDir, { recursive: true });
@@ -179,7 +180,7 @@ export const createBackupService = (deps: BackupDeps = {}): BackupService => {
         // base64 (not utf8) so the binary zip survives the string round-trip;
         // restore must base64-decode after decryptString.
         const encrypted = deps.encryptString(raw.toString('base64'));
-        const encPath = path.join(options.destinationDir, `${id}.enc`);
+        const encPath = containedPath(options.destinationDir, `${id}.enc`);
         writeFileSync(encPath, encrypted);
         unlinkSync(zipPath);
         finalPath = encPath;
