@@ -1553,6 +1553,22 @@ type WebhookRefundInput = {
   occurredAt?: Date;
   refunds?: Array<{ id: string; amount: number; occurredAt: Date }>;
 };
+const dateRefundRevision = async (
+  tx: PaymentTxClient,
+  invoiceId: string,
+  recordedAt: Date,
+) => {
+  const revision = await tx.invoiceRevision.findFirst({
+    where: { invoiceId, status: "REFUNDED" },
+    orderBy: { id: "desc" },
+    select: { id: true },
+  });
+  if (revision)
+    await tx.invoiceRevision.update({
+      where: { id: revision.id },
+      data: { recordedAt },
+    });
+};
 const recordPaymentRefunds = async (
   tx: PaymentTxClient,
   invoiceId: string,
@@ -1574,13 +1590,26 @@ const recordPaymentRefunds = async (
   const prior = history
     ? await tx.refund.findMany({
         where: { paymentId: payment.id, status: "SUCCEEDED" },
-        select: { providerRefundId: true },
+        select: { id: true, providerRefundId: true, amount: true },
       })
     : [];
   const seen = new Set(prior.map((row) => row.providerRefundId));
-  // Older deliveries used the charge reference for the entire refund.
-  if (input.chargeId && seen.has(input.chargeId)) {
-    return true;
+  const aggregate = prior.find(
+    (row) => row.providerRefundId === input.chargeId,
+  );
+  if (aggregate && history) {
+    if (aggregate.amount > input.amount) return true;
+    const first = history[0];
+    await tx.refund.update({
+      where: { id: aggregate.id },
+      data: {
+        providerRefundId: first.id,
+        amount: first.amount,
+        createdAt: first.occurredAt,
+      },
+    });
+    seen.add(first.id);
+    await dateRefundRevision(tx, invoiceId, first.occurredAt);
   }
   const events = history ?? [
     {
@@ -2433,6 +2462,14 @@ export const FinancePaymentService = {
         invoiceId,
         paymentId: payment.id,
         provider: input.provider,
+        depositAppliedAmount: Math.max(
+          0,
+          roundMoney(
+            (updatedInvoice.depositCollectedAmount ?? 0) -
+              (invoice.depositCollectedAmount ?? 0),
+            invoice.currency,
+          ),
+        ),
         amount: appliedAmount,
         currency: input.currency ?? invoice.currency,
         settlementChannel: input.settlementChannel ?? null,
@@ -2730,20 +2767,8 @@ export const FinancePaymentService = {
         },
       });
 
-      if (input.occurredAt) {
-        const revision = await tx.invoiceRevision.findFirst({
-          where: { invoiceId: lockedInvoice.id },
-          orderBy: { id: "desc" },
-          select: { id: true },
-        });
-        if (revision) {
-          await tx.invoiceRevision.update({
-            where: { id: revision.id },
-            data: { recordedAt: input.occurredAt },
-          });
-        }
-      }
-
+      if (input.occurredAt)
+        await dateRefundRevision(tx, lockedInvoice.id, input.occurredAt);
       return { action: "REFUNDED" as const, invoice: updated };
     });
   },

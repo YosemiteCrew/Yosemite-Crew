@@ -390,9 +390,8 @@ const buildInvoiceMovements = (
         currency: paymentCurrency,
       }),
     );
-    for (const refund of payment.refunds.filter((candidate) =>
-      belongsAt(candidate.createdAt),
-    )) {
+    // A refund reverses the original payer's movement even after reassignment.
+    for (const refund of payment.refunds) {
       movements.push(
         movement({
           id: `refund:${refund.id}`,
@@ -668,11 +667,8 @@ const appendReceiptMovements = (
     const bucket = byCurrency.get(currency) ?? emptyCurrency(currency);
     const belongs = ownership.get(receipt.invoiceId);
     if (belongs && !belongs(receipt.capturedAt)) continue;
-    // Reconcile the full allocation total before selecting the account's entries.
-    const scoped = receiptMovements(receipt, payments).filter(
-      (entry) => ownership.get(entry.invoiceId)?.(entry.at) ?? true,
-    );
-    bucket.movements.push(...scoped);
+    // The capture owner retains the receipt credit and all of its reversals.
+    bucket.movements.push(...receiptMovements(receipt, payments));
     if (isDirectlyAllocated(receipt, payments.length)) {
       const invoice = bucket.invoices.get(receipt.invoiceId);
       if (!invoice) throw incompleteReceiptHistory();
@@ -887,6 +883,8 @@ const paymentEventSchema = z.object({
     paymentId: z.string().min(1),
     amount: z.number().positive(),
     currency: z.string().trim().min(1),
+    settlementChannel: z.string().nullish(),
+    depositAppliedAmount: z.number().nonnegative().optional(),
   }),
 });
 
@@ -933,16 +931,21 @@ const loadDepositHistory = async (
     const parsed = paymentEventSchema.safeParse(event);
     if (!parsed.success) throw incompleteDepositHistory();
     const { entityId, occurredAt, payload } = parsed.data;
+    const amount =
+      payload.depositAppliedAmount ??
+      (payload.settlementChannel === "DEPOSIT" ? payload.amount : 0);
+    if (!amount) continue;
     const account = missing.get(payload.invoiceId);
     if (
       !account ||
+      amount > payload.amount ||
       entityId !== payload.paymentId ||
       currencyKey(payload.currency) !==
         invoiceCurrencyAt(account.invoice, occurredAt)
     ) {
       throw incompleteDepositHistory();
     }
-    const deposit = { id: entityId, amount: payload.amount, occurredAt };
+    const deposit = { id: entityId, amount, occurredAt };
     const previous = account.deposits.get(entityId);
     if (
       previous &&
@@ -1112,7 +1115,7 @@ export const ClientStatementService = {
             422,
           );
         }
-        let rows = await tx.invoice.findMany({
+        const rows = await tx.invoice.findMany({
           where,
           select: {
             id: true,
@@ -1204,24 +1207,6 @@ export const ClientStatementService = {
             creditNotes: [],
           });
         }
-        rows = rows.filter((invoice) => {
-          const versions = revisions.get(invoice.id) ?? [];
-          if (versions.length === 0) return true;
-          const ownedAtStart = versions.find(
-            (revision) => revision.recordedAt <= input.periodStart,
-          );
-          return (
-            (ownedAtStart?.organisationId === input.organisationId &&
-              ownedAtStart.parentId === input.parentId) ||
-            versions.some(
-              (revision) =>
-                revision.recordedAt >= input.periodStart &&
-                revision.recordedAt <= input.periodEnd &&
-                revision.organisationId === input.organisationId &&
-                revision.parentId === input.parentId,
-            )
-          );
-        });
         const allocationWhere: Prisma.ProviderReceiptAllocationWhereInput = {
           receipt: { organisationId: input.organisationId },
           invoiceId: { in: rows.map((invoice) => invoice.id) },
@@ -1346,7 +1331,43 @@ export const ClientStatementService = {
             refunds: refundsByReceipt.get(receipt.id) ?? [],
           };
         });
-        return { invoices, receipts };
+        const captures = new Map<string, Date[]>();
+        for (const receipt of receipts) {
+          const dates = captures.get(receipt.invoiceId) ?? [];
+          dates.push(receipt.capturedAt);
+          captures.set(receipt.invoiceId, dates);
+        }
+        const eligible = invoices.filter((invoice) => {
+          const versions = revisions.get(invoice.id) ?? [];
+          if (versions.length === 0) return true;
+          const belongs = invoiceOwnershipPredicate(invoice);
+          if (
+            invoice.payments.some((payment) =>
+              belongs(payment.paidAt ?? payment.createdAt),
+            ) ||
+            (captures.get(invoice.id) ?? []).some(belongs)
+          )
+            return true;
+          const ownedAtStart = versions.find(
+            (revision) => revision.recordedAt <= input.periodStart,
+          );
+          return (
+            (ownedAtStart?.organisationId === input.organisationId &&
+              ownedAtStart.parentId === input.parentId) ||
+            versions.some(
+              (revision) =>
+                revision.recordedAt >= input.periodStart &&
+                revision.recordedAt <= input.periodEnd &&
+                revision.organisationId === input.organisationId &&
+                revision.parentId === input.parentId,
+            )
+          );
+        });
+        const ids = new Set(eligible.map((row) => row.id));
+        return {
+          invoices: eligible,
+          receipts: receipts.filter((receipt) => ids.has(receipt.invoiceId)),
+        };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,

@@ -715,6 +715,45 @@ describe("dated invoice revisions", () => {
     expect(mockedPrisma.clientStatement.create).not.toHaveBeenCalled();
   });
 
+  it("retains a former payer when the transfer precedes the statement period", async () => {
+    mockedPrisma.invoice.findMany.mockResolvedValue([
+      invoice({
+        payments: [
+          {
+            id: "former",
+            amount: 40,
+            createdAt: new Date("2026-08-05"),
+            paidAt: new Date("2026-08-05"),
+            refunds: [
+              { id: "later", amount: 40, createdAt: new Date("2026-09-10") },
+            ],
+          },
+        ],
+      }),
+    ]);
+    mockedPrisma.invoiceRevision.findMany.mockImplementation(
+      async ({ select }) =>
+        select
+          ? [{ invoiceId: "invoice-1" }]
+          : [
+              revision(),
+              revision({
+                id: 2n,
+                parentId: "next",
+                recordedAt: new Date("2026-08-20"),
+              }),
+            ].map((row) => ({ ...row, invoiceId: "invoice-1" })),
+    );
+    await generate();
+    expect(
+      mockedPrisma.clientStatement.create.mock.calls[0][0].data.snapshot
+        .currencies[0],
+    ).toMatchObject({
+      openingBalance: -40,
+      closingBalance: 0,
+      entries: [expect.objectContaining({ kind: "REFUND", amount: 40 })],
+    });
+  });
   it("loads intervening ownership revisions when an invoice returns to the account", async () => {
     const versions = [
       { ...revision(), invoiceId: "invoice-1" },
@@ -869,13 +908,19 @@ const generate = (over: Partial<Record<string, unknown>> = {}) =>
 const depositEvent = (over: Partial<Record<string, unknown>> = {}) => ({
   entityId: "deposit-payment",
   occurredAt: new Date("2026-09-05T12:00:00.000Z"),
-  payload: {
-    invoiceId: "invoice-1",
-    paymentId: "deposit-payment",
-    amount: 40,
-    currency: "GBP",
-  },
   ...over,
+  payload:
+    over.payload === null
+      ? null
+      : {
+          settlementChannel: "DEPOSIT",
+          ...(over.payload ?? {
+            invoiceId: "invoice-1",
+            paymentId: "deposit-payment",
+            amount: 40,
+            currency: "GBP",
+          }),
+        },
 });
 
 beforeEach(() => {
@@ -1565,6 +1610,37 @@ describe("ClientStatementService.generate", () => {
       ).not.toHaveBeenCalled();
     });
   });
+  it("rejects a missing deposit despite a larger ordinary settlement", async () => {
+    mockedPrisma.invoice.findMany.mockResolvedValue([
+      invoice({
+        depositCollectedAmount: 40,
+        payments: [
+          {
+            id: "regular",
+            amount: 60,
+            paidAt: PERIOD_START,
+            createdAt: PERIOD_START,
+            refunds: [],
+          },
+        ],
+      }),
+    ]);
+    mockedPrisma.financeEvent.findMany.mockResolvedValue([
+      {
+        entityId: "regular",
+        occurredAt: PERIOD_START,
+        payload: {
+          invoiceId: "invoice-1",
+          paymentId: "regular",
+          amount: 60,
+          currency: "GBP",
+          settlementChannel: "STRIPE",
+          collectionMode: null,
+        },
+      },
+    ]);
+    await expect(generate()).rejects.toMatchObject({ statusCode: 409 });
+  });
   it("includes a dated partial deposit when the invoice is not fully paid", async () => {
     mockedPrisma.invoice.findMany.mockResolvedValue([
       invoice({ depositCollectedAmount: 40, paidAt: null }),
@@ -1575,6 +1651,7 @@ describe("ClientStatementService.generate", () => {
         entityId: "deposit-payment",
         occurredAt: new Date("2026-09-05T12:00:00.000Z"),
         payload: {
+          depositAppliedAmount: 40,
           invoiceId: "invoice-1",
           paymentId: "deposit-payment",
           amount: 40,
@@ -2398,6 +2475,52 @@ describe("receipt account movements", () => {
     );
     expect(result.aging.totalOutstanding).toBe(0);
     expect(result.closingBalance).toBe(0);
+  });
+  it("keeps all refund legs with the original payer after reassignment", () => {
+    const occurredAt = new Date("2026-09-15");
+    const revisions = [
+      revision(),
+      revision({
+        id: 2n,
+        parentId: "next",
+        recordedAt: new Date("2026-09-11"),
+      }),
+    ];
+    const account = (statementParentId: string) => {
+      const row = paidInvoice({
+        statementParentId,
+        statementOrganisationId: ORG,
+        revisions,
+      });
+      row.payments[0].refunds = [
+        { id: "refund", amount: 20, createdAt: occurredAt },
+      ];
+      return build(
+        [
+          receipt({
+            refundedAmount: 20,
+            refunds: [
+              {
+                id: "refund",
+                currency: "gbp",
+                amount: 20,
+                cumulativeAmount: 20,
+                occurredAt,
+              },
+            ],
+          }),
+        ],
+        [row],
+      );
+    };
+    const previous = account(PARENT);
+    expect(previous.closingBalance).toBe(-130);
+    expect(
+      previous.entries.filter((entry) => entry.kind.includes("REFUND")),
+    ).toHaveLength(3);
+    const next = account("next");
+    expect(next.closingBalance).toBe(100);
+    expect(next.entries.map((entry) => entry.kind)).toEqual(["INVOICE"]);
   });
   it("leaves residual credit with the owner at capture", () => {
     const revisions = [

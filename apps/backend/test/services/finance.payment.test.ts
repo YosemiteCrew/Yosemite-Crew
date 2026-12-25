@@ -44,6 +44,7 @@ jest.mock("src/config/prisma", () => ({
       findUnique: jest.fn(),
     },
     refund: {
+      update: jest.fn(),
       findMany: jest.fn(),
       create: jest.fn(),
       findFirst: jest.fn(),
@@ -571,6 +572,7 @@ describe("FinancePaymentService", () => {
           eventType: "PAYMENT_SUCCEEDED",
           entityType: "PAYMENT",
           entityId: "pay_2",
+          payload: expect.objectContaining({ depositAppliedAmount: 0 }),
         }),
       }),
     );
@@ -628,6 +630,13 @@ describe("FinancePaymentService", () => {
         data: expect.objectContaining({
           billingCollectionMode: "DEPOSIT_THEN_SETTLE",
           depositCollectedAmount: 25,
+        }),
+      }),
+    );
+    expect(prisma.financeEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          payload: expect.objectContaining({ depositAppliedAmount: 25 }),
         }),
       }),
     );
@@ -6144,26 +6153,50 @@ describe("FinancePaymentService", () => {
         }),
       });
   });
-  it("does not duplicate a refund previously recorded against the charge", async () => {
-    const row = { id: "invoice", status: "REFUNDED" };
-    (prisma.invoice.findFirst as jest.Mock).mockResolvedValueOnce(row);
-    (prisma.invoice.findUnique as jest.Mock).mockResolvedValueOnce(row);
-    (prisma.payment.findFirst as jest.Mock).mockResolvedValueOnce({
-      id: "payment",
+  it("reconciles an aggregate delivery with complete history and a replay", async () => {
+    const refunds = [
+      { id: "first", amount: 20, occurredAt: new Date("2026-08-01") },
+      { id: "second", amount: 30, occurredAt: new Date("2026-08-03") },
+    ];
+    const aggregate = { id: "stored", providerRefundId: "charge", amount: 20 };
+    (prisma.refund.findMany as jest.Mock)
+      .mockResolvedValueOnce([aggregate])
+      .mockResolvedValueOnce(
+        refunds.map((row) => ({ providerRefundId: row.id })),
+      );
+    for (const step of [0, 1, 2]) {
+      const row = { id: "invoice", status: step ? "REFUNDED" : "PAID" };
+      (prisma.invoice.findFirst as jest.Mock).mockResolvedValueOnce(row);
+      (prisma.invoice.findUnique as jest.Mock).mockResolvedValueOnce(row);
+      (prisma.payment.findFirst as jest.Mock).mockResolvedValueOnce({
+        id: "payment",
+        provider: "STRIPE",
+      });
+      await FinancePaymentService.markInvoiceRefundedFromWebhook({
+        invoiceId: row.id,
+        chargeId: "charge",
+        amount: step ? 50 : 20,
+        currency: "usd",
+        refunds: step ? refunds : undefined,
+      });
+    }
+    expect(prisma.refund.update).toHaveBeenCalledTimes(1);
+    expect(prisma.refund.update).toHaveBeenCalledWith({
+      where: { id: "stored" },
+      data: {
+        providerRefundId: "first",
+        amount: 20,
+        createdAt: refunds[0].occurredAt,
+      },
     });
-    (prisma.refund.findMany as jest.Mock).mockResolvedValueOnce([
-      { providerRefundId: "charge" },
-    ]);
-    await FinancePaymentService.markInvoiceRefundedFromWebhook({
-      invoiceId: row.id,
-      chargeId: "charge",
-      amount: 10,
-      currency: "usd",
-      refunds: [
-        { id: "first", amount: 10, occurredAt: new Date("2026-08-01") },
-      ],
+    expect(prisma.refund.create).toHaveBeenCalledTimes(2);
+    expect(prisma.refund.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({
+        providerRefundId: "second",
+        amount: 30,
+        createdAt: refunds[1].occurredAt,
+      }),
     });
-    expect(prisma.refund.create).not.toHaveBeenCalled();
   });
   it("dates every stored refund movement from the provider occurrence", async () => {
     const occurredAt = new Date("2026-09-15T10:30:00.000Z");
