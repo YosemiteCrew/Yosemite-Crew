@@ -128,6 +128,126 @@ const historical = (
     ],
   });
 
+describe("opening activity and dated refunds", () => {
+  const paidAt = new Date("2026-08-05");
+  const owner = { statementOrganisationId: ORG, statementParentId: PARENT };
+  const baseline = revision({
+    baseline: true,
+    recordedAt: new Date("2026-08-20"),
+  });
+  const payment = {
+    id: "paid",
+    amount: 100,
+    paidAt,
+    createdAt: paidAt,
+    refunds: [],
+  };
+  const settled = {
+    openingBalance: 0,
+    closingBalance: 0,
+    aging: { totalOutstanding: 0 },
+    entries: [],
+  };
+  it.each([
+    ["payment", { payments: [payment] }],
+    [
+      "credit note",
+      { creditNotes: [{ id: "credit", amount: 100, createdAt: paidAt }] },
+    ],
+    [
+      "deposit",
+      {
+        depositCollectedAmount: 100,
+        deposits: [{ id: "deposit", amount: 100, occurredAt: paidAt }],
+      },
+    ],
+  ] as [string, Partial<StatementInvoice>][])(
+    "counts a %s before the baseline once",
+    (_, activity) => {
+      expect(
+        historical([baseline], { ...owner, ...activity }).currencies[0],
+      ).toMatchObject(settled);
+    },
+  );
+  it("applies a pre-baseline receipt to its original owner", () => {
+    const row = invoice({ ...owner, revisions: [baseline] });
+    const result = buildClientStatementSnapshot({
+      client,
+      periodStart: PERIOD_START,
+      periodEnd: PERIOD_END,
+      generatedAt: NOW,
+      invoices: [row],
+      receipts: [
+        {
+          id: "capture",
+          invoiceId: row.id,
+          amount: 100,
+          allocatedAmount: 100,
+          currency: "GBP",
+          capturedAt: paidAt,
+          refundedAmount: 0,
+          refunds: [],
+        },
+      ],
+    });
+    expect(result.currencies[0]).toMatchObject(settled);
+  });
+  it("does not give a later owner the baseline payment", () => {
+    const transfer = revision({
+      id: 2n,
+      parentId: "next",
+      recordedAt: PERIOD_START,
+    });
+    expect(
+      historical([baseline, transfer], {
+        ...owner,
+        statementParentId: "next",
+        payments: [payment],
+      }).currencies[0].closingBalance,
+    ).toBe(100);
+  });
+  const refundedAt = new Date("2026-09-10");
+  const refunded = (refunds: StatementInvoice["payments"][number]["refunds"]) =>
+    historical(
+      [
+        revision({ status: "PAID" }),
+        revision({ id: 2n, status: "REFUNDED", recordedAt: refundedAt }),
+      ],
+      { ...owner, payments: [{ ...payment, refunds }] },
+    ).currencies[0];
+  it.each([30, 100])(
+    "reverses exactly the refunded %i of a paid invoice",
+    (amount) => {
+      const result = refunded([{ id: "first", amount, createdAt: refundedAt }]);
+      expect(result).toMatchObject({
+        openingBalance: 0,
+        closingBalance: 0,
+        aging: { totalOutstanding: 0 },
+      });
+      expect(result.entries).toContainEqual(
+        expect.objectContaining({
+          kind: "INVOICE",
+          direction: "CREDIT",
+          amount,
+        }),
+      );
+    },
+  );
+  it("dates successive refunds separately and excludes later refunds", () => {
+    const result = refunded([
+      { id: "second", amount: 20, createdAt: new Date("2026-09-20") },
+      { id: "first", amount: 30, createdAt: refundedAt },
+      { id: "future", amount: 50, createdAt: NOW },
+    ]);
+    expect(
+      result.entries
+        .filter((row) => row.kind === "INVOICE")
+        .map((row) => row.amount),
+    ).toEqual([30, 20]);
+    expect(result.closingBalance).toBe(0);
+  });
+});
+
 describe("dated invoice revisions", () => {
   it("reverses the pre-amendment charge when the refund arrives late", () => {
     const result = historical([

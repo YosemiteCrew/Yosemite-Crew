@@ -145,8 +145,11 @@ const invoiceOwnershipPredicate = (
   const revisions = [...(invoice.revisions ?? [])]
     .sort(chronological)
     .reverse();
+  const earliest = revisions.at(-1);
+  const baseline = earliest?.baseline ? earliest : undefined;
   return (at) => {
-    const owner = revisions.find((revision) => revision.recordedAt <= at);
+    const owner =
+      revisions.find((revision) => revision.recordedAt <= at) ?? baseline;
     if (!owner) return false;
     return (
       owner.organisationId === (invoice.statementOrganisationId ?? null) &&
@@ -273,11 +276,92 @@ const invoiceRevisionsThrough = (
   return revisions.filter((revision) => revision.recordedAt <= periodEnd);
 };
 
+type ChargeRevision = Revision & { refundId?: string };
+
+// One refunded status can cover multiple refunds with different statement dates.
+const chargeRevisions = (
+  invoice: StatementInvoice,
+  revisions: Revision[],
+  periodEnd: Date,
+): ChargeRevision[] => {
+  const refunds = invoice.payments
+    .flatMap((payment) =>
+      payment.refunds.map((refund) => ({
+        ...refund,
+        currency: currencyKey(
+          refund.currency ?? payment.currency ?? invoice.currency,
+        ),
+      })),
+    )
+    .filter((refund) => refund.createdAt <= periodEnd)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  if (!refunds.length) return revisions;
+  const totals = new Map<string, number>();
+  const result: ChargeRevision[] = [];
+  let index = 0;
+  const applyRefund = (refund: (typeof refunds)[number]) => {
+    totals.set(
+      refund.currency,
+      add(refund.currency, totals.get(refund.currency) ?? 0, refund.amount),
+    );
+  };
+  for (const [position, revision] of revisions.entries()) {
+    while (
+      index < refunds.length &&
+      refunds[index].createdAt <= revision.recordedAt
+    )
+      applyRefund(refunds[index++]);
+    if (revision.status !== "REFUNDED") {
+      result.push(revision);
+      continue;
+    }
+    const currency = currencyKey(revision.currency);
+    result.push(refundedCharge(revision, totals.get(currency)));
+    const next = revisions[position + 1]?.recordedAt;
+    while (
+      index < refunds.length &&
+      (!next || refunds[index].createdAt < next)
+    ) {
+      const refund = refunds[index++];
+      applyRefund(refund);
+      if (refund.currency === currency)
+        result.push({
+          ...refundedCharge(revision, totals.get(currency)),
+          recordedAt: refund.createdAt,
+          baseline: false,
+          refundId: refund.id,
+        });
+    }
+  }
+  return result;
+};
+
+const refundedCharge = (
+  revision: Revision,
+  refunded: number | undefined,
+): Revision => {
+  if (refunded === undefined) return revision;
+  const remaining = add(
+    currencyKey(revision.currency),
+    revision.totalAmount,
+    -refunded,
+  );
+  return remaining > 0
+    ? { ...revision, totalAmount: remaining, status: "PARTIALLY_REFUNDED" }
+    : revision;
+};
+
+const isChargeRevision = (revision: Revision) =>
+  revision.finalizedAt !== null ||
+  revision.baseline ||
+  revision.status === "PAID" ||
+  revision.status === "PARTIALLY_REFUNDED" ||
+  TERMINAL_INVOICE_STATUSES.has(revision.status);
+
 const buildInvoiceCharges = (
   invoice: StatementInvoice,
-  periodStart: Date,
-  periodEnd: Date,
   belongsAt: (at: Date) => boolean,
+  revisions: ChargeRevision[],
 ): { movements: Movement[]; dueDates: Map<string, Date> } => {
   const currency = currencyKey(invoice.currency);
   const chargedAt = invoice.finalizedAt ?? invoice.createdAt;
@@ -297,25 +381,12 @@ const buildInvoiceCharges = (
       dueDates: new Map([[currency, invoice.dueAt ?? chargedAt]]),
     };
   }
-  const revisions = invoiceRevisionsThrough(
-    invoice.revisions,
-    invoice.createdAt,
-    periodStart,
-    periodEnd,
-  );
   const movements: Movement[] = [];
   const dueDates = new Map<string, Date>();
   let previousCurrency = currency;
   let previousAmount = 0;
   for (const revision of revisions) {
-    if (
-      revision.finalizedAt === null &&
-      !revision.baseline &&
-      revision.status !== "PAID" &&
-      !TERMINAL_INVOICE_STATUSES.has(revision.status)
-    ) {
-      continue;
-    }
+    if (!isChargeRevision(revision)) continue;
     const nextCurrency = currencyKey(revision.currency);
     if (nextCurrency !== previousCurrency && previousAmount !== 0) {
       movements.push(
@@ -341,7 +412,9 @@ const buildInvoiceCharges = (
     if (difference !== 0) {
       movements.push(
         movement({
-          id: `invoice:${invoice.id}:revision:${revision.id}`,
+          id: revision.refundId
+            ? `invoice:${invoice.id}:refund:${revision.refundId}`
+            : `invoice:${invoice.id}:revision:${revision.id}`,
           revisionId: revision.id,
           invoiceId: invoice.id,
           at: revision.recordedAt,
@@ -367,11 +440,22 @@ const buildInvoiceMovements = (
 ): { movements: Movement[]; dueDates: Map<string, Date> } => {
   const currency = currencyKey(invoice.currency);
   const belongsAt = invoiceOwnershipPredicate(invoice);
+  const revisions = invoice.revisions
+    ? chargeRevisions(
+        invoice,
+        invoiceRevisionsThrough(
+          invoice.revisions,
+          invoice.createdAt,
+          periodStart,
+          periodEnd,
+        ),
+        periodEnd,
+      )
+    : [];
   const { movements, dueDates } = buildInvoiceCharges(
     invoice,
-    periodStart,
-    periodEnd,
     belongsAt,
+    revisions,
   );
   const ownedPayments = invoice.payments.filter((payment) =>
     belongsAt(payment.paidAt ?? payment.createdAt),
@@ -432,7 +516,7 @@ const buildInvoiceMovements = (
     );
   }
 
-  const terminalDates = (invoice.revisions ?? [])
+  const terminalDates = revisions
     .filter((revision) => TERMINAL_INVOICE_STATUSES.has(revision.status))
     .map((revision) => revision.recordedAt)
     .sort((left, right) => left.getTime() - right.getTime());
