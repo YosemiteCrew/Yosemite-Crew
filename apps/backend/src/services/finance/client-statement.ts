@@ -358,6 +358,11 @@ const isChargeRevision = (revision: Revision) =>
   revision.status === "PARTIALLY_REFUNDED" ||
   TERMINAL_INVOICE_STATUSES.has(revision.status);
 
+const chargeEntryId = (invoiceId: string, revision: ChargeRevision) =>
+  revision.refundId
+    ? `invoice:${invoiceId}:refund:${revision.refundId}`
+    : `invoice:${invoiceId}:revision:${revision.id}`;
+
 const buildInvoiceCharges = (
   invoice: StatementInvoice,
   belongsAt: (at: Date) => boolean,
@@ -412,9 +417,7 @@ const buildInvoiceCharges = (
     if (difference !== 0) {
       movements.push(
         movement({
-          id: revision.refundId
-            ? `invoice:${invoice.id}:refund:${revision.refundId}`
-            : `invoice:${invoice.id}:revision:${revision.id}`,
+          id: chargeEntryId(invoice.id, revision),
           revisionId: revision.id,
           invoiceId: invoice.id,
           at: revision.recordedAt,
