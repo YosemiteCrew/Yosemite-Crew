@@ -1,6 +1,7 @@
 mod markup;
 pub mod navigation;
 mod ranking;
+pub mod rerank;
 
 pub use ranking::{Match, SearchDoc, SearchMode, rank};
 use serde::{Deserialize, Serialize};
@@ -28,8 +29,7 @@ fn section(file: &str) -> &'static str {
 }
 
 // String.slice counts UTF-16 code units. A split pair has to be escaped on the wire.
-fn excerpt(text: &str) -> serde_json::Result<Box<RawValue>> {
-    let mut remaining = 4000;
+fn excerpt(text: &str, mut remaining: usize) -> serde_json::Result<Box<RawValue>> {
     for (offset, ch) in text.char_indices() {
         if remaining == 0 {
             return to_raw_value(&text[..offset]);
@@ -60,7 +60,7 @@ pub fn build_index(pages: Vec<Page>) -> serde_json::Result<Vec<u8>> {
                 title: doc.title,
                 href: doc.href,
                 section: section(&doc.file),
-                text: excerpt(&markup::search_text(&doc.body))?,
+                text: excerpt(&markup::search_text(&doc.body), 4000)?,
             })
         })
         .collect::<serde_json::Result<Vec<_>>>()?;

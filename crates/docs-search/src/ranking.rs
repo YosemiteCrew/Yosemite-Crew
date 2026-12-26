@@ -12,7 +12,7 @@ pub struct SearchDoc {
 
 // Keep the legacy slice on the wire. A split final surrogate cannot match a
 // Unicode query, so search only the complete characters before that boundary.
-fn index_text<'de, D: Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+pub(crate) fn index_text<'de, D: Deserializer<'de>>(input: D) -> Result<String, D::Error> {
     let raw = Box::<RawValue>::deserialize(input)?;
     let json = raw.get();
     serde_json::from_str(json).or_else(|error| {
