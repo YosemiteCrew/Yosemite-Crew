@@ -1,5 +1,6 @@
 //! Catalog projections for R4 HealthcareService resources.
 mod input;
+pub mod operations;
 pub use input::catalog_input;
 
 use super::{PackageItemPricingMode, ProductKind};
