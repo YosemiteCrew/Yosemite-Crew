@@ -2,6 +2,8 @@
 //! Each test owns a private peer-authenticated socket and cluster.
 #[path = "statement_account/issuance.rs"]
 mod issuance;
+#[path = "statement_account/refund.rs"]
+mod refund;
 use jiff::Timestamp;
 use postgres::{Config, IsolationLevel, NoTls, Transaction};
 use std::{
