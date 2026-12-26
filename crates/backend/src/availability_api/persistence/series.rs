@@ -1,4 +1,5 @@
-//! Preview, move or cancel the remaining visits of one appointment series.
+//! Handle appointment requests and changes to recurring visits.
+mod decision;
 mod plan;
 mod reply;
 
@@ -14,6 +15,8 @@ type Outcome<T> = Result<T, Response>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Change {
+    Accept,
+    Reject,
     Preview,
     Move,
     Cancel,
@@ -27,6 +30,8 @@ pub(super) fn handle(
 ) -> Response {
     let parts: Vec<_> = path.trim_end_matches('/').split('/').collect();
     let (id, change) = match (request.method, parts.as_slice()) {
+        ("PATCH", [_, id, "accept"]) => (*id, Change::Accept),
+        ("PATCH", [_, id, "reject"]) => (*id, Change::Reject),
         ("POST", [_, id, "series", "reschedule-preview"]) => (*id, Change::Preview),
         ("PATCH", [_, id]) if request.query["scope"] == "following" => (*id, Change::Move),
         ("PATCH", [_, id, "cancel"]) if request.body["scope"] == "following" => {
@@ -102,6 +107,18 @@ fn perform(
         return Err(message(403, "Forbidden – insufficient permissions"));
     }
 
+    let at = request
+        .now
+        .0
+        .to_rfc3339()
+        .parse::<yc_shared::companion::Date>()
+        .map_err(|_| message(500, "Invalid appointment date"))?;
+    let now = || at.clone();
+    let clock = AppointmentClock::utc(&now);
+    if matches!(change, Change::Accept | Change::Reject) {
+        return decision::apply(auth, &org, id, change, request.body, &clock);
+    }
+
     let series = field::<Option<String>>(selected, "recurrenceSeriesId")?.unwrap_or_default();
     let index = field::<Option<i32>>(selected, "recurrenceSeriesIndex")?.unwrap_or_default();
     let zone = field::<Option<String>>(selected, "recurrenceTimeZone")?.unwrap_or_default();
@@ -128,14 +145,6 @@ fn perform(
         ));
     }
     let ids: Vec<_> = visits.iter().map(|v| v.id.clone()).collect();
-    let at = request
-        .now
-        .0
-        .to_rfc3339()
-        .parse::<yc_shared::companion::Date>()
-        .map_err(|_| message(500, "Invalid appointment date"))?;
-    let now = || at.clone();
-    let clock = AppointmentClock::utc(&now);
     if cancel {
         release(store, &org, &ids)?;
         store.write(
@@ -262,26 +271,31 @@ impl Window<'_> {
         Ok((!busy.is_empty()).then_some("Selected vet is not available for this slot."))
     }
 
-    fn save(&self, mut store: &Store<'_>, visit: &Visit, plan: &Plan, slot: &str) -> Outcome<()> {
+    fn reserve(&self, mut store: &Store<'_>, visit: &Visit) -> Outcome<()> {
+        if let Some(reason) = self.conflict(store, visit, None)? {
+            return Err(message(409, reason));
+        }
+        if let Some(user) = self.lead {
+            store.insert(
+                Scope {
+                    org: self.org,
+                    user,
+                },
+                vec![Occupancy {
+                    start_time: self.start,
+                    end_time: self.end,
+                    source_type: Source::Appointment,
+                    reference_id: Some(visit.id.clone()),
+                }],
+                false,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn save(&self, store: &Store<'_>, visit: &Visit, plan: &Plan, slot: &str) -> Outcome<()> {
         if visit.upcoming {
-            if let Some(reason) = self.conflict(store, visit, None)? {
-                return Err(message(409, reason));
-            }
-            if let Some(user) = self.lead {
-                store.insert(
-                    Scope {
-                        org: self.org,
-                        user,
-                    },
-                    vec![Occupancy {
-                        start_time: self.start,
-                        end_time: self.end,
-                        source_type: Source::Appointment,
-                        reference_id: Some(visit.id.clone()),
-                    }],
-                    false,
-                )?;
-            }
+            self.reserve(store, visit)?;
         }
         store.write(
             r#"UPDATE "Appointment" SET "startTime"=$3, "appointmentDate"=$3, "endTime"=$4,

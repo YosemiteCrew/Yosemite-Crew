@@ -26,7 +26,7 @@ fn instant(value: Timestamp) -> Outcome<Instant> {
     Instant::from_millisecond(value.millis()).map_err(|_| invalid_date())
 }
 
-fn stamp(value: Field<String>) -> Outcome<Timestamp> {
+pub(super) fn stamp(value: Field<String>) -> Outcome<Timestamp> {
     let Field::Present(Some(text)) = value else {
         return Err(invalid_date());
     };
@@ -65,6 +65,18 @@ fn check_practice(body: &Value, org: &str) -> Outcome<()> {
     Ok(())
 }
 
+pub(super) fn details(
+    body: &Value,
+    org: &str,
+    clock: &AppointmentClock<'_>,
+) -> Outcome<yc_shared::appointment::Appointment> {
+    let malformed = || message(400, "The appointment details are invalid.");
+    let dto: AppointmentRequestDto =
+        serde_json::from_value(body.clone()).map_err(|_| malformed())?;
+    check_practice(body, org)?;
+    from_appointment_request_dto(Some(&dto), clock).map_err(|_| malformed())
+}
+
 impl Plan {
     pub fn from_request(
         body: &Value,
@@ -73,11 +85,7 @@ impl Plan {
         previous: Timestamp,
         clock: &AppointmentClock<'_>,
     ) -> Outcome<Self> {
-        let malformed = || message(400, "The appointment details are invalid.");
-        let dto: AppointmentRequestDto =
-            serde_json::from_value(body.clone()).map_err(|_| malformed())?;
-        check_practice(body, org)?;
-        let input = from_appointment_request_dto(Some(&dto), clock).map_err(|_| malformed())?;
+        let input = details(body, org, clock)?;
         let zone = TimeZone::get(zone)
             .map_err(|_| message(409, "The appointment series time zone is invalid."))?;
         let selected = stamp(input.start_time)?;

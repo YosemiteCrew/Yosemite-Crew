@@ -1,6 +1,9 @@
 use super::{Client, Cluster, ORIGINAL, Value, json, thread};
 use std::sync::Barrier;
 
+#[path = "series/decision.rs"]
+mod decision;
+
 const ROOT: &str = "/fhir/v1/appointment/pms/a";
 const MOVE: &str = "/fhir/v1/appointment/pms/a/one?scope=following";
 const CANCEL: &str = "/fhir/v1/appointment/pms/a/one/cancel";

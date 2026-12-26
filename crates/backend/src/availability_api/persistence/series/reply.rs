@@ -1,5 +1,7 @@
 use super::{Outcome, Response, Store, Value, field, instant, json, message};
-use yc_shared::appointment::{Appointment, AppointmentClock, to_appointment_response_dto};
+use yc_shared::appointment::{
+    Appointment, AppointmentClock, AppointmentResponseDto, to_appointment_response_dto,
+};
 
 pub(super) fn finish(
     store: &Store<'_>,
@@ -8,6 +10,33 @@ pub(super) fn finish(
     clock: &AppointmentClock<'_>,
     label: &str,
 ) -> Outcome<Response> {
+    let results = visits(store, org, ids, clock)?;
+    Ok(Response {
+        status: 200,
+        body: json!({"message":label,"data":results}),
+    })
+}
+
+pub(super) fn one(
+    store: &Store<'_>,
+    org: &str,
+    id: String,
+    clock: &AppointmentClock<'_>,
+    label: &str,
+) -> Outcome<Response> {
+    let mut result = visits(store, org, &[id], clock)?;
+    Ok(Response {
+        status: 200,
+        body: json!({"message":label,"data":result.pop()}),
+    })
+}
+
+fn visits(
+    store: &Store<'_>,
+    org: &str,
+    ids: &[String],
+    clock: &AppointmentClock<'_>,
+) -> Outcome<Vec<AppointmentResponseDto>> {
     let rows = store.query(
         r#"SELECT to_jsonb(a) AS visit, a."startTime", a."endTime",
                COALESCE(b.paid, false) AS paid, COALESCE(b.collected, false) AS collected
@@ -52,8 +81,5 @@ pub(super) fn finish(
         let appointment: Appointment = serde_json::from_value(visit).map_err(|_| failed())?;
         results.push(to_appointment_response_dto(&appointment, clock).map_err(|_| failed())?);
     }
-    Ok(Response {
-        status: 200,
-        body: json!({"message":label,"data":results}),
-    })
+    Ok(results)
 }
