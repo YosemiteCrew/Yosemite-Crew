@@ -5,7 +5,10 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use tempfile::Builder;
+use tempfile::{Builder, NamedTempFile};
+
+#[cfg(all(test, unix))]
+mod tests;
 
 /// A snapshot for review. The queued changes are deliberately omitted from diagnostics.
 pub struct RecoveryPlan {
@@ -47,6 +50,12 @@ impl RecoveryPlan {
 
     pub fn backup_path(&self) -> &Path {
         &self.backup
+    }
+
+    fn commit(&self, path: &Path, next: NamedTempFile, directory: &File) -> io::Result<()> {
+        self.verify(path)?;
+        next.persist(path)?;
+        directory.sync_all()
     }
 }
 
@@ -109,14 +118,23 @@ fn snapshot(path: &Path, reviewed: Option<&File>, _private: bool) -> io::Result<
             return Err(io::Error::new(ErrorKind::InvalidData, "Queue file changed"));
         }
     }
+    let bytes = read_snapshot(&mut file, path, &opened)?;
+    Ok((file, bytes))
+}
+
+fn read_snapshot(
+    file: &mut File,
+    _path: &Path,
+    _opened: &std::fs::Metadata,
+) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let after = path.symlink_metadata()?;
-        if identity(&opened) != identity(&after)
-            || (opened.ctime(), opened.ctime_nsec()) != (after.ctime(), after.ctime_nsec())
+        let after = _path.symlink_metadata()?;
+        if identity(_opened) != identity(&after)
+            || (_opened.ctime(), _opened.ctime_nsec()) != (after.ctime(), after.ctime_nsec())
         {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
@@ -124,7 +142,19 @@ fn snapshot(path: &Path, reviewed: Option<&File>, _private: bool) -> io::Result<
             ));
         }
     }
-    Ok((file, bytes))
+    Ok(bytes)
+}
+
+fn save_backup(
+    mut copy: NamedTempFile,
+    directory: &File,
+    original: &[u8],
+) -> io::Result<(File, PathBuf)> {
+    copy.write_all(original)?;
+    copy.as_file().sync_all()?;
+    let backup = copy.keep()?;
+    directory.sync_all()?;
+    Ok(backup)
 }
 
 impl Queue {
@@ -192,15 +222,11 @@ impl Queue {
     fn backup(&self, original: &[u8]) -> io::Result<(File, PathBuf)> {
         // Require directory sync support before creating a recovery file.
         let directory = directory_handle(&self.directory)?;
-        let mut copy = Builder::new()
+        let copy = Builder::new()
             .prefix("sync-queue-")
             .suffix(".bak")
             .tempfile_in(&self.directory)?;
-        copy.write_all(original)?;
-        copy.as_file().sync_all()?;
-        let backup = copy.keep()?;
-        directory.sync_all()?;
-        Ok(backup)
+        save_backup(copy, &directory, original)
     }
 
     /// Approve replay of all retained changes, including those after rejected positions.
@@ -222,8 +248,6 @@ impl Queue {
         // write and sync, just before the atomic rename.
         plan.verify(&path)?;
         let next = queue.stage(&plan.replacement)?;
-        plan.verify(&path)?;
-        next.persist(path)?;
-        directory.sync_all()
+        plan.commit(&path, next, &directory)
     }
 }

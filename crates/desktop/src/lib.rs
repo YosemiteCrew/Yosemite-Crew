@@ -1,4 +1,7 @@
+#[cfg(unix)]
+pub mod cache;
 pub mod daemon;
+pub mod navigation;
 pub mod queue;
 pub mod store;
 pub mod upload;

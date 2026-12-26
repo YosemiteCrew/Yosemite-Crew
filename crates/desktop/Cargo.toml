@@ -16,4 +16,9 @@ tempfile = "3.27.0"
 yc-shared = { path = "../shared" }
 
 [target.'cfg(unix)'.dependencies]
+base64 = "=0.23.1"
 libc = "0.2"
+openssl = "=0.10.83"
+percent-encoding = "=2.3.2"
+rustix = { version = "=1.1.7", features = ["fs"] }
+url = "=2.5.9"

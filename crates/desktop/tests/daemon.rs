@@ -397,6 +397,26 @@ fn replay_stops_when_failure_cannot_be_recorded() {
 }
 
 #[test]
+fn a_reconnect_stops_at_a_mismatched_receipt_and_keeps_the_rest_in_order() {
+    let dir = tempdir().unwrap();
+    let queue = Queue::new(dir.path());
+    let first = queue.push(item("one"), 10).unwrap();
+    let second = queue.push(item("two"), 20).unwrap();
+    let last = queue.push(item("three"), 30).unwrap();
+    let mut daemon = Daemon::new(Queue::new(dir.path()), false);
+    daemon.start();
+    let mut sent = Vec::new();
+    let result = daemon.connection_changed(true, |id, _| {
+        sent.push(id.to_owned());
+        Delivery::Accepted(first.id.clone())
+    });
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(sent, [first.id, second.id.clone()]);
+    assert_eq!(queue.all().unwrap(), [second, last]);
+    assert_eq!(daemon.status().unwrap().pending_count, 2);
+}
+
+#[test]
 fn inspecting_a_new_profile_does_not_create_a_queue() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("new");

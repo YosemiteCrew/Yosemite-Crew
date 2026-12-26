@@ -64,11 +64,18 @@ impl Daemon {
         is_online: bool,
         mut send: impl FnMut(&str, &Change) -> Delivery,
     ) -> io::Result<Vec<(String, Delivery)>> {
-        let mut outcomes = Vec::new();
         if !self.running || !is_online {
-            return Ok(outcomes);
+            return Ok(Vec::new());
         }
+        self.deliver_batch(&mut send)
+    }
+
+    fn deliver_batch(
+        &self,
+        send: &mut dyn FnMut(&str, &Change) -> Delivery,
+    ) -> io::Result<Vec<(String, Delivery)>> {
         let (_delivery, batch) = self.queue.begin_delivery()?;
+        let mut outcomes = Vec::with_capacity(batch.len());
         for entry in batch {
             if !outcomes.is_empty() && !self.queue.all()?.contains(&entry) {
                 return Err(io::Error::new(
