@@ -1,6 +1,6 @@
 use super::configuration;
 use crate::guard::{Lease, Screen};
-use js_sys::{Function, JsString, Promise, Reflect};
+use js_sys::{Function, JsString, Reflect};
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -107,11 +107,7 @@ impl View {
 
 async fn copy(text: &str, caption: Element) -> Result<(), JsValue> {
     let window = web_sys::window().ok_or(JsValue::NULL)?;
-    let clipboard = Reflect::get(&window.navigator(), &"clipboard".into())?;
-    let write = Reflect::get(&clipboard, &"writeText".into())?.dyn_into::<Function>()?;
-    let promise = write
-        .call1(&clipboard, &JsValue::from_str(text))?
-        .dyn_into::<Promise>()?;
+    let promise = crate::guard::browser::write_text(text)?;
     JsFuture::from(promise).await?;
     if !caption.is_connected() {
         return Ok(());

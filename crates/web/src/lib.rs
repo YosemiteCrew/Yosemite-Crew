@@ -7,6 +7,9 @@ use url::Url;
 mod display;
 pub mod guard;
 pub mod mcp;
+#[cfg(target_arch = "wasm32")]
+mod playground;
+
 struct Field {
     name: &'static str,
     label: &'static str,

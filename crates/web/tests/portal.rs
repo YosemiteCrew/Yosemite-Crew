@@ -68,7 +68,7 @@ fn guarded_route() {
         "tabindex=\"0\"",
         "type=\"password\"",
         "aria-live=\"polite\"",
-        "disabled>Clear result",
+        "disabled><span>Clear result</span>",
         "None required",
     ] {
         assert!(h.contains(text), "{text}")
@@ -90,6 +90,31 @@ fn guarded_route() {
     assert!(p.example().unwrap().contains("get_usage"));
     assert!(p.render(0.).contains("MCP client config"));
 }
+#[test]
+fn result_actions_keep_their_keyboard_and_pointer_states() {
+    let mut p = ready();
+    let idle = p.render(0.);
+    assert!(idle.contains(r#"type="submit" aria-disabled="false""#));
+    assert!(idle.contains(r#"data-action="clear" aria-disabled="true""#));
+    assert!(idle.contains("pointer-events-none opacity-60"));
+    assert!(idle.contains("yc-primary-button"));
+    assert!(idle.contains(r#"height="18" width="18""#));
+    assert!(idle.contains(r#"aria-hidden="true" height="12" width="12""#));
+    begin(&mut p);
+    let busy = p.render(2.);
+    assert!(busy.contains(r#"type="submit" aria-disabled="true""#));
+    assert!(busy.contains("disabled><span>Running...</span>"));
+    assert!(busy.contains(r#"data-action="cancel" aria-disabled="false""#));
+    assert!(!busy.contains(r#"data-action="clear""#));
+    p.cancel();
+    let cancelled = p.render(3.);
+    assert!(cancelled.contains(r#"data-action="clear" aria-disabled="false""#));
+    assert!(cancelled.contains("<span>Run</span>"));
+    assert!(!cancelled.contains("pointer-events-none"));
+    p.clear();
+    assert_eq!(p.render(4.), idle);
+}
+
 #[test]
 fn pinned_origin() {
     for u in [

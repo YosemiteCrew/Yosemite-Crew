@@ -1,11 +1,20 @@
 use super::{Binding, Cleanup, Lease, REJECTION, SIGN_IN, Screen};
-use js_sys::Function;
+use js_sys::{Function, Promise, Reflect};
 use wasm_bindgen::{JsCast, prelude::*};
 use web_sys::{Element, Event};
 
 #[wasm_bindgen]
 pub struct Portal {
     _binding: Binding,
+}
+
+pub(crate) fn write_text(text: &str) -> Result<Promise, JsValue> {
+    let window = web_sys::window().ok_or(JsValue::NULL)?;
+    let clipboard = Reflect::get(&window.navigator(), &"clipboard".into())?;
+    let write = Reflect::get(&clipboard, &"writeText".into())?.dyn_into::<Function>()?;
+    write
+        .call1(&clipboard, &JsValue::from_str(text))?
+        .dyn_into()
 }
 
 fn rejected(root: Element, lease: Lease, sign_out: Function, push: Function) -> Cleanup {

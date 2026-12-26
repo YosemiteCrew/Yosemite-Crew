@@ -97,6 +97,33 @@ fn esc(s: &str) -> String {
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
 }
+const BACK_ICON: &str = r##"<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" height="18" width="18" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M244 400 100 256l144-144M120 256h292"></path></svg>"##;
+const COPY_ICON: &str = r##"<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" aria-hidden="true" height="12" width="12" xmlns="http://www.w3.org/2000/svg"><rect width="336" height="336" x="128" y="128" fill="none" stroke-linejoin="round" stroke-width="32" rx="57" ry="57"></rect><path fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="m383.5 128 .5-24a56.16 56.16 0 0 0-56-56H112a64.19 64.19 0 0 0-64 64v216a56.16 56.16 0 0 0 56 56h24"></path></svg>"##;
+
+fn button(action: Option<&'static str>, label: &'static str, inactive: bool) -> String {
+    let (purpose, class, style) = match action {
+        Some(name) => (
+            format!(r#"type="button" data-action="{name}""#),
+            "min-h-10 px-[18px] text-[13.5px] gap-[7px] flex items-center justify-center rounded-full! transition-all duration-200 ease-out font-semibold text-center font-satoshi border border-[var(--divider)]! text-[var(--ink-body)]! hover:text-[var(--blue-text)]! hover:border-[var(--blue)]!",
+            "",
+        ),
+        None => (
+            r#"type="submit""#.to_owned(),
+            "min-h-10 px-[18px] yc-primary-button gap-[7px] flex items-center justify-center rounded-full! transition-[background-color] duration-200 ease-out text-center",
+            r#" style="background-color:var(--cta)""#,
+        ),
+    };
+    let muted = if inactive {
+        " pointer-events-none opacity-60"
+    } else {
+        ""
+    };
+    format!(
+        r#"<button {purpose} aria-disabled="{inactive}" class="{class}{muted}"{style}{}><span>{label}</span></button>"#,
+        disabled(inactive)
+    )
+}
+
 fn disabled(b: bool) -> &'static str {
     if b { " disabled" } else { "" }
 }
@@ -182,7 +209,7 @@ impl Playground {
                 let status = if *status == 0 { "No response".into() } else { status.to_string() };
                 let mut s = format!(r#"<dl class="PlaygroundFacts"><div><dt>Status</dt><dd data-testid="playground-status">{status}</dd></div><div><dt>Elapsed</dt><dd>{elapsed} ms</dd></div><div><dt>Request id</dt><dd>{}</dd></div></dl>"#, esc(&self.scrub(correlation)));
                 if let Some(f) = failure { s += &format!(r#"<p class="PlaygroundError" role="alert">{}</p>"#, esc(&self.scrub(f)))}
-                if self.cursor().is_some() { s += r#"<button type="button" data-action="next">Load next page</button>"#}
+                if self.cursor().is_some() { s += &button(Some("next"), "Load next page", false); }
                 if *total > 100_000 { s += &format!(r#"<p class="PlaygroundHint">Showing the first 100,000 of {} characters.</p>"#, count(*total))}
                 if !body.is_empty() { s += &format!(r#"<pre class="PlaygroundPre" aria-label="Response body">{}</pre>"#, esc(&self.scrub(body)))}
                 s
@@ -199,7 +226,7 @@ impl Playground {
             .map(|s| s.split('/').nth(2).unwrap())
             .unwrap_or("the API");
         let mut html = format!(
-            r#"<section class="PlaygroundWrapper"><div class="PlaygroundHeader"><a href="/developers/documentation" class="PlaygroundBackLink text-body-4-emphasis"><span>Back to documentation</span></a></div>
+            r#"<section class="PlaygroundWrapper"><div class="PlaygroundHeader"><a href="/developers/documentation" class="PlaygroundBackLink text-body-4-emphasis">{BACK_ICON}<span>Back to documentation</span></a></div>
 <div class="PlaygroundShell"><div class="PlaygroundIntro"><h1 class="PlaygroundTitle">API playground</h1><p class="PlaygroundText">Run a read operation of the developer API with one of your keys and see the real response. Calls are made from this browser straight to <strong>{}</strong> and count toward the key&#39;s quota. They read live data from the practices your account belongs to; nothing is written.</p></div><form class="PlaygroundForm" novalidate>"#,
             esc(&self.scrub(host))
         );
@@ -234,12 +261,11 @@ impl Playground {
         }
         html += r#"<div class="PlaygroundActions">"#;
         if self.pending.is_some() {
-            html += r#"<button type="submit" disabled>Running...</button><button type="button" data-action="cancel">Cancel</button>"#
+            html += &button(None, "Running...", true);
+            html += &button(Some("cancel"), "Cancel", false);
         } else {
-            html += &format!(
-                r#"<button type="submit">Run</button><button type="button" data-action="clear"{}>Clear result</button>"#,
-                disabled(self.result.is_none())
-            )
+            html += &button(None, "Run", false);
+            html += &button(Some("clear"), "Clear result", self.result.is_none());
         }
         html += &format!(
             r#"</div></form><section class="PlaygroundResult" aria-label="Result" aria-live="polite">{}</section>
@@ -265,7 +291,7 @@ impl Playground {
             "Set <code>YC_API_KEY</code> in your environment before running it."
         };
         html + &format!(
-            r#"<button type="button" class="PlaygroundCopy" data-action="copy"{}>{copy}</button></div><pre class="PlaygroundPre" role="tabpanel" id="pg-panel" aria-labelledby="pg-tab-{}" tabindex="0">{}</pre><p class="PlaygroundHint">{hint} The example is generated from your inputs, not from the response above.</p></section></div></section>"#,
+            r#"<button type="button" class="PlaygroundCopy" data-action="copy"{}>{COPY_ICON}{copy}</button></div><pre class="PlaygroundPre" role="tabpanel" id="pg-panel" aria-labelledby="pg-tab-{}" tabindex="0">{}</pre><p class="PlaygroundHint">{hint} The example is generated from your inputs, not from the response above.</p></section></div></section>"#,
             disabled(text.is_none()),
             TABS[self.tab].0,
             esc(text
