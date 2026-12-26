@@ -2996,6 +2996,31 @@ describe("ClientStatementService.generate", () => {
         .currencies[0].openingBalance,
     ).toBe(100);
   });
+  it("charges nothing for a retained invoice that was never finalised", async () => {
+    mockedPrisma.invoice.findMany.mockResolvedValue([]);
+    mockedPrisma.invoiceRevision.findMany.mockImplementation(
+      async ({ select, where }) => {
+        if (select) return [{ invoiceId: "deleted" }];
+        if (!where.invoiceId.in.includes("deleted")) return [];
+        return [
+          {
+            ...revision({
+              id: 2n,
+              finalizedAt: null,
+              recordedAt: new Date("2026-09-10T00:00:00.000Z"),
+            }),
+            invoiceId: "deleted",
+          },
+          { ...revision({ finalizedAt: null }), invoiceId: "deleted" },
+        ];
+      },
+    );
+    await generate();
+    expect(
+      mockedPrisma.clientStatement.create.mock.calls[0][0].data.snapshot
+        .currencies,
+    ).toEqual([]);
+  });
   it("does not reveal a global client with no invoices in this organisation", async () => {
     mockedPrisma.invoice.findMany.mockResolvedValue([]);
 
