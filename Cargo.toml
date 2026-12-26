@@ -4,6 +4,7 @@ members = [
     "crates/desktop",
     "crates/docs-search",
     "crates/mcp-server",
+    "crates/mobile",
     "crates/route-report",
     "crates/shared",
 ]

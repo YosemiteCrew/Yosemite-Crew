@@ -1792,6 +1792,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "yc-mobile"
+version = "0.1.0"
+
+[[package]]
 name = "yc-route-report"
 version = "0.1.0"
 dependencies = [
