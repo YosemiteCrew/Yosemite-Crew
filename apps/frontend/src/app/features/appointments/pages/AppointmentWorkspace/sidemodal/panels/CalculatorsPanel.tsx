@@ -4,7 +4,6 @@ import type { Appointment, CompanionType } from '@yosemite-crew/types';
 import { Text } from '@/app/ui';
 import { useCompanionStore } from '@/app/stores/companionStore';
 import { getAppointmentCompanion } from '@/app/lib/appointments';
-import { lbsToKg } from '@/app/features/calculators/utils/units';
 import type { CalculatorSpecies } from '@/app/features/calculators/utils/shared';
 import CalculatorBrowser from '@/app/features/calculators/components/CalculatorBrowser';
 
@@ -29,16 +28,14 @@ const CalculatorsPanel = ({ appointment }: CalculatorsPanelProps) => {
   const species: CalculatorSpecies = companionType === 'cat' ? 'cat' : 'dog';
   const speciesLabel = companionType ? SPECIES_LABEL[companionType] : '';
 
-  // currentWeight is recorded in pounds in the workspace; convert for the calculators.
-  const weightLbs = companionRecord?.currentWeight;
-  const weightKg = weightLbs == null ? undefined : lbsToKg(weightLbs);
+  const weightKg = companionRecord?.currentWeight;
   const initialValues = weightKg == null ? undefined : { weightKg: String(weightKg) };
 
   const speciesSuffix = speciesSupported ? `, ${speciesLabel}` : '';
   const prefillNote =
     weightKg == null
       ? null
-      : `Pre-filled from ${companion.name}: ${weightLbs} lbs (${weightKg} kg)${speciesSuffix}. Edit any value as needed.`;
+      : `Pre-filled from ${companion.name}: ${weightKg} kg${speciesSuffix}. Edit any value as needed.`;
 
   const unsupportedNote =
     companionType != null && !speciesSupported
