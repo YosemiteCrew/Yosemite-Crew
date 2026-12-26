@@ -1,10 +1,8 @@
-use postgres::{Client, Config, NoTls};
+use postgres::Client;
 use serde_json::{Value, json};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use tempfile::TempDir;
 use yc_backend::availability_api::{
     Request, Response, StorageError, WebAuth, persistence::dispatch,
 };
@@ -13,6 +11,8 @@ use yc_backend::availability_api::{
 mod identity;
 #[path = "availability_postgres/series.rs"]
 mod series;
+#[path = "support/postgres.rs"]
+mod test_db;
 
 const ORIGINAL: &str = include_str!(
     "../../../packages/database/prisma/migrations/20260403050659_yc_term_migration/migration.sql"
@@ -21,50 +21,12 @@ const BLOCKS: &str = include_str!(
     "../../../packages/database/prisma/migrations/20260930150000_calendar_blocks/migration.sql"
 );
 
-struct Cluster {
-    folder: TempDir,
-    bin: PathBuf,
-    child: Child,
-}
+struct Cluster(Arc<test_db::Cluster>);
 
 impl Cluster {
     fn start() -> (Self, Client) {
-        let config = Command::new("pg_config").arg("--bindir").output().unwrap();
-        assert!(config.status.success());
-        let bin = PathBuf::from(String::from_utf8(config.stdout).unwrap().trim());
-        assert!(bin.is_absolute());
-        let folder = tempfile::tempdir().unwrap();
-        let data = folder.path().join("data");
-        let init = Command::new(bin.join("initdb"))
-            .env_clear()
-            .args([
-                "--auth-local=peer",
-                "--auth-host=reject",
-                "--encoding=UTF8",
-                "--no-locale",
-                "-D",
-            ])
-            .arg(&data)
-            .output()
-            .unwrap();
-        assert!(
-            init.status.success(),
-            "{}",
-            String::from_utf8_lossy(&init.stderr)
-        );
-        let child = Command::new(bin.join("postgres"))
-            .env_clear()
-            .arg("-D")
-            .arg(&data)
-            .arg("-k")
-            .arg(&data)
-            .args(["-c", "listen_addresses=", "-c", "log_min_messages=panic"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let cluster = Self { folder, bin, child };
-        let mut client = cluster.connect();
+        let cluster = Self(Arc::new(test_db::Cluster::start()));
+        let mut client = Self::configure(cluster.0.connect());
         for start in [
             "CREATE TYPE \"DayOfWeek\"",
             "CREATE TYPE \"OccupancySourceType\"",
@@ -85,46 +47,54 @@ impl Cluster {
         (cluster, client)
     }
 
+    fn configure(mut client: Client) -> Client {
+        client
+            .batch_execute("SET TIME ZONE 'Asia/Kathmandu'; SET statement_timeout='15s'")
+            .unwrap();
+        client
+    }
+
     fn connect(&self) -> Client {
-        let data = self.folder.path().join("data");
-        let mut config = Config::new();
-        assert!(data.is_absolute());
-        config
-            .host(data.to_str().unwrap())
-            .dbname("postgres")
-            .connect_timeout(Duration::from_secs(2));
-        let start = Instant::now();
-        loop {
-            match config.connect(NoTls) {
-                Ok(mut client) => {
-                    client
-                        .batch_execute(
-                            "SET TIME ZONE 'Asia/Kathmandu'; SET statement_timeout='15s'",
-                        )
-                        .unwrap();
-                    return client;
-                }
-                Err(e) if start.elapsed() >= Duration::from_secs(15) => panic!("{e}"),
-                Err(_) => thread::sleep(Duration::from_millis(30)),
-            }
-        }
+        Self::configure(self.0.session(false))
+    }
+
+    fn checkout(&self) -> impl FnOnce() -> Result<Box<Client>, StorageError> + Send + 'static {
+        let db = Arc::clone(&self.0);
+        move || Ok(Box::new(db.session(false)))
     }
 }
 
-impl Drop for Cluster {
-    fn drop(&mut self) {
-        let stopped = Command::new(self.bin.join("pg_ctl"))
-            .env_clear()
-            .arg("-D")
-            .arg(self.folder.path().join("data"))
-            .args(["-m", "fast", "-t", "10", "stop"])
-            .output()
-            .is_ok_and(|s| s.status.success());
-        if !stopped {
-            let _ = self.child.kill();
-        }
-        self.child.wait().unwrap();
+#[test]
+fn independent_connections_use_the_same_private_practice_store() {
+    let (cluster, mut first) = Cluster::start();
+    let root = cluster.0.root.clone();
+    let mut second = cluster.connect();
+    let mut checked_out = cluster.checkout()().unwrap();
+    first
+        .batch_execute("CREATE TABLE sample AS SELECT pg_backend_pid() AS writer")
+        .unwrap();
+    for client in [&mut second, &mut *checked_out] {
+        let row = client
+            .query_one(
+                "SELECT writer<>pg_backend_pid() AND current_user='test_app'
+          AND current_user=session_user AND NOT rolsuper AND NOT rolbypassrls
+          AND current_setting('row_security')='on' AND inet_server_addr() IS NULL
+          FROM sample,pg_roles WHERE rolname=current_user",
+                &[],
+            )
+            .unwrap();
+        assert!(row.get::<_, bool>(0));
     }
+    assert_eq!(
+        second
+            .query_one("SHOW TimeZone", &[])
+            .unwrap()
+            .get::<_, String>(0),
+        "Asia/Kathmandu"
+    );
+    drop((checked_out, second, first));
+    drop(cluster);
+    assert!(!root.try_exists().unwrap());
 }
 
 struct Staff(&'static str);
@@ -539,7 +509,6 @@ impl Cluster {
         path: &str,
         input: Value,
     ) -> (u16, Value) {
-        let socket = self.folder.path().join("data");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -548,14 +517,7 @@ impl Cluster {
                 http_request(method, path, input),
                 serde_json::from_value(json!(NOW)).unwrap(),
                 |_| Ok(Some(session)),
-                move || {
-                    Config::new()
-                        .host(socket.to_str().unwrap())
-                        .dbname("postgres")
-                        .connect(NoTls)
-                        .map(Box::new)
-                        .map_err(|_| StorageError("Unavailable"))
-                },
+                self.checkout(),
             )
             .await;
             let status = response.status().as_u16();
@@ -655,6 +617,105 @@ fn every_role_matches_the_existing_practice_permissions_in_order() {
     }
     assert_eq!(matched, 7);
     assert_eq!(new.as_object().unwrap().len(), matched);
+}
+
+#[test]
+fn incompatible_practice_rows_and_missing_tables_fail_closed_across_sessions() {
+    let (cluster, mut db) = Cluster::start();
+    save(&mut db, "a/base");
+    send(
+        &mut db,
+        "first",
+        "POST",
+        "a/weekly",
+        override_day("MONDAY"),
+        201,
+    );
+    send(
+        &mut db,
+        "first",
+        "POST",
+        "a/occupancy",
+        json!({"startTime":MONDAY,"endTime":NOW,"sourceType":"SURGERY"}),
+        201,
+    );
+    db.batch_execute(r#"INSERT INTO "CalendarBlock" (id,"organisationId","targetType","targetId","startAt","endAt",reason,"updatedAt")
+ VALUES ('1','a','STAFF','first','2026-01-05 11:00','2026-01-05 12:00','leave',now())"#).unwrap();
+    let mut reader = cluster.connect();
+    for (table, path, input, fields) in [
+        (
+            "BaseAvailability",
+            "a/base",
+            Value::Null,
+            &["id", "createdAt", "updatedAt"][..],
+        ),
+        (
+            "WeeklyAvailabilityOverride",
+            "a/weekly",
+            json!({"weekStartDate":MONDAY}),
+            &["id", "overrides", "createdAt"][..],
+        ),
+        (
+            "Occupancy",
+            "a/occupancy",
+            json!({"startDate":MONDAY,"endDate":"2026-01-06"}),
+            &[
+                "id",
+                "startTime",
+                "endTime",
+                "sourceType",
+                "referenceId",
+                "createdAt",
+                "updatedAt",
+            ][..],
+        ),
+        (
+            "CalendarBlock",
+            "a/final",
+            json!({"referenceDate":MONDAY}),
+            &["startAt", "endAt"][..],
+        ),
+    ] {
+        // Shadow the committed table only for this reader, leaving the writer's schema intact.
+        let expected = send(&mut db, "first", "GET", path, input.clone(), 200);
+        for &field in fields {
+            let change = match field {
+                "startAt" | "startTime" => format!(r#"UPDATE "{table}" SET "{field}"='-infinity'"#),
+                "endAt" | "endTime" => format!(r#"UPDATE "{table}" SET "{field}"='infinity'"#),
+                "referenceId" => {
+                    format!(r#"ALTER TABLE "{table}" ALTER COLUMN "{field}" TYPE integer USING 1"#)
+                }
+                _ => format!(r#"UPDATE "{table}" SET "{field}"=NULL"#),
+            };
+            reader
+                .batch_execute(&format!(
+                    r#"CREATE TEMP TABLE "{table}" AS TABLE public."{table}"; {change}"#
+                ))
+                .unwrap();
+            assert_eq!(
+                send(&mut reader, "first", "GET", path, input.clone(), 500),
+                json!({"message":"Invalid availability record"}),
+                "{table}.{field}"
+            );
+            reader
+                .batch_execute(&format!(r#"DROP TABLE pg_temp."{table}""#))
+                .unwrap();
+        }
+        reader
+            .batch_execute(&format!(r#"CREATE TEMP TABLE "{table}" (missing integer)"#))
+            .unwrap();
+        assert_eq!(
+            send(&mut reader, "first", "GET", path, input.clone(), 500),
+            json!({"message":"Unable to load or save availability"})
+        );
+        reader
+            .batch_execute(&format!(r#"DROP TABLE pg_temp."{table}""#))
+            .unwrap();
+        assert_eq!(
+            send(&mut reader, "first", "GET", path, input, 200),
+            expected
+        );
+    }
 }
 
 #[test]

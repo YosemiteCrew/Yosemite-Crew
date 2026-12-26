@@ -1,4 +1,5 @@
 //! Store a practitioner's availability as one operation per request.
+pub(super) mod developer;
 pub mod identity;
 mod membership;
 mod series;
@@ -54,7 +55,14 @@ pub(super) fn web(
 }
 
 fn transaction(client: &mut Client, call: impl Fn(&Store<'_>) -> Response) -> Response {
-    let failure = || message(500, FAILURE);
+    transaction_with(client, call, || message(500, FAILURE))
+}
+
+fn transaction_with(
+    client: &mut Client,
+    call: impl Fn(&Store<'_>) -> Response,
+    failure: impl Fn() -> Response,
+) -> Response {
     for _ in 0..3 {
         let (response, arrival) = {
             let Ok(tx) = client

@@ -3,7 +3,7 @@ use super::{bound, setup};
 use bytes::Bytes;
 use http::{HeaderValue, Request, Response};
 use http_body_util::{BodyExt, Full};
-use postgres::{Client, Config, NoTls};
+use postgres::Client;
 use serde_json::{Value, json};
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
@@ -101,16 +101,8 @@ fn the_current_binding_and_membership_decide_access_for_every_request() {
         .build()
         .unwrap();
     let send = |service: &StaffRequests| {
-        let socket = cluster.folder.path().join("data");
         let response = runtime
-            .block_on(service.serve(get(), now(), move || {
-                Config::new()
-                    .host(socket.to_str().unwrap())
-                    .dbname("postgres")
-                    .connect(NoTls)
-                    .map(Box::new)
-                    .map_err(|_| StorageError("Unavailable"))
-            }))
+            .block_on(service.serve(get(), now(), cluster.checkout()))
             .ok()
             .unwrap();
         response.status().as_u16()

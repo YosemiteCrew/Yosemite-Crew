@@ -1,4 +1,5 @@
 //! HTTP request and response handling for practitioner availability.
+pub mod developer;
 pub mod session;
 
 use super::{Request, Response, Storage, Timestamp, WebAuth, handle, message};

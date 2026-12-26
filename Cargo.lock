@@ -2286,6 +2286,7 @@ dependencies = [
 name = "yc-backend"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bytes",
  "chrono",
  "form_urlencoded",

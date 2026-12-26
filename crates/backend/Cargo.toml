@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "=0.23.1"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 form_urlencoded = "1"

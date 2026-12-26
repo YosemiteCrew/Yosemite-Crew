@@ -2,6 +2,8 @@ pub mod availability;
 pub mod availability_api;
 pub mod catalog;
 pub mod credit;
+pub mod developer_data;
+pub mod developer_meter;
 pub mod pricing;
 pub mod refund;
 pub mod statement;

@@ -1,0 +1,746 @@
+{
+  "rows": {
+    "00000000-0000-4000-a000-000000000001": {
+      "id": "00000000-0000-4000-a000-000000000001",
+      "organisationId": "a",
+      "patient": { "id": 1 },
+      "lead": { "name": "Vét" },
+      "appointmentType": ["visit"],
+      "room": { "id": "room" },
+      "appointmentKind": "INPATIENT",
+      "appointmentDate": "2025-01-01T00:00:00.000Z",
+      "startTime": "2025-01-01T00:00:00.000Z",
+      "endTime": "2025-01-01T00:15:00.000Z",
+      "timeSlot": "slot",
+      "durationMinutes": 15,
+      "status": "UPCOMING",
+      "isEmergency": true,
+      "concern": "urgent",
+      "caseId": "case",
+      "encounterId": "encounter",
+      "createdAt": "1969-12-31T23:59:59.999Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z"
+    },
+    "00000000-0000-4000-a000-000000000004": {
+      "id": "00000000-0000-4000-a000-000000000004",
+      "organisationId": "b",
+      "patient": { "id": 4 },
+      "lead": null,
+      "appointmentType": ["visit"],
+      "room": { "id": "room" },
+      "appointmentKind": "OUTPATIENT",
+      "appointmentDate": "2025-01-01T00:00:00.000Z",
+      "startTime": "2025-01-01T00:00:00.000Z",
+      "endTime": "2025-01-01T00:15:00.000Z",
+      "timeSlot": "slot",
+      "durationMinutes": 15,
+      "status": "CANCELLED",
+      "isEmergency": false,
+      "concern": null,
+      "caseId": "case",
+      "encounterId": "encounter",
+      "createdAt": "1969-12-31T23:59:59.999Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z"
+    },
+    "00000000-0000-4000-a000-000000000005": {
+      "id": "00000000-0000-4000-a000-000000000005",
+      "organisationId": "a",
+      "patient": { "id": 5 },
+      "lead": null,
+      "appointmentType": ["visit"],
+      "room": { "id": "room" },
+      "appointmentKind": "OUTPATIENT",
+      "appointmentDate": "1969-12-31T23:59:59.999Z",
+      "startTime": "1969-12-31T23:59:59.999Z",
+      "endTime": "1970-01-01T00:14:59.999Z",
+      "timeSlot": "slot",
+      "durationMinutes": 15,
+      "status": "NO_SHOW",
+      "isEmergency": false,
+      "concern": null,
+      "caseId": "case",
+      "encounterId": "encounter",
+      "createdAt": "1969-12-31T23:59:59.999Z",
+      "updatedAt": "1969-12-31T23:59:59.999Z"
+    },
+    "00000000-0000-4000-a000-000000000002": {
+      "id": "00000000-0000-4000-a000-000000000002",
+      "organisationId": "a",
+      "patient": { "id": 2 },
+      "lead": null,
+      "appointmentType": ["visit"],
+      "room": { "id": "room" },
+      "appointmentKind": "OUTPATIENT",
+      "appointmentDate": "2025-01-01T00:00:00.000Z",
+      "startTime": "2025-01-01T00:00:00.000Z",
+      "endTime": "2025-01-01T00:15:00.000Z",
+      "timeSlot": "slot",
+      "durationMinutes": 15,
+      "status": "UPCOMING",
+      "isEmergency": false,
+      "concern": null,
+      "caseId": "case",
+      "encounterId": "encounter",
+      "createdAt": "1969-12-31T23:59:59.999Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z"
+    },
+    "00000000-0000-4000-a000-000000000003": {
+      "id": "00000000-0000-4000-a000-000000000003",
+      "organisationId": "a",
+      "patient": { "id": 3 },
+      "lead": null,
+      "appointmentType": ["visit"],
+      "room": { "id": "room" },
+      "appointmentKind": "OUTPATIENT",
+      "appointmentDate": "2025-01-02T00:00:00.123Z",
+      "startTime": "2025-01-02T00:00:00.123Z",
+      "endTime": "2025-01-02T00:15:00.123Z",
+      "timeSlot": "slot",
+      "durationMinutes": 15,
+      "status": "COMPLETED",
+      "isEmergency": false,
+      "concern": null,
+      "caseId": "case",
+      "encounterId": "encounter",
+      "createdAt": "1969-12-31T23:59:59.999Z",
+      "updatedAt": "2025-01-02T00:00:00.123Z"
+    }
+  },
+  "cases": [
+    {
+      "phase": 0,
+      "method": "listOrganizations",
+      "scope": " owner ",
+      "query": {},
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "id": "b",
+            "name": "Alpha",
+            "type": "GROOMER",
+            "roleCode": "admin",
+            "roleDisplay": "Administrator"
+          },
+          { "id": "a", "name": "Zulu", "type": "HOSPITAL", "roleCode": "vet", "roleDisplay": null }
+        ]
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listOrganizations",
+      "scope": "other",
+      "query": {},
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          { "id": "c", "name": "Hidden", "type": "BREEDER", "roleCode": "new", "roleDisplay": null }
+        ]
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listOrganizations",
+      "scope": "none",
+      "query": {},
+      "key": "",
+      "status": 200,
+      "body": { "data": [] }
+    },
+    {
+      "phase": 0,
+      "method": "listOrganizations",
+      "scope": "﻿",
+      "query": {},
+      "key": "",
+      "status": 401,
+      "body": { "message": "API key required", "code": "missing_api_key" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "a",
+      "query": {},
+      "key": "00000000-0000-4000-a000-000000000001",
+      "status": 200,
+      "body": { "data": "00000000-0000-4000-a000-000000000001" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "a",
+      "query": {},
+      "key": "00000000-0000-4000-a000-000000000004",
+      "status": 404,
+      "body": { "message": "Appointment not found", "code": "not_found" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "b",
+      "query": {},
+      "key": "00000000-0000-4000-a000-000000000004",
+      "status": 200,
+      "body": { "data": "00000000-0000-4000-a000-000000000004" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "a",
+      "query": {},
+      "key": "00000000-0000-4000-a000-000000000008",
+      "status": 404,
+      "body": { "message": "Appointment not found", "code": "not_found" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "",
+      "query": {},
+      "key": "00000000-0000-4000-a000-000000000001",
+      "status": 400,
+      "body": { "message": "Missing organisation context", "code": "invalid_request" }
+    },
+    {
+      "phase": 0,
+      "method": "getAppointment",
+      "scope": "a",
+      "query": {},
+      "key": "",
+      "status": 400,
+      "body": { "message": "Missing organisation context", "code": "invalid_request" }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": " +2.9x" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000005", "00000000-0000-4000-a000-000000000001"],
+        "pagination": {
+          "limit": 2,
+          "nextCursor": "MTczNTY4OTYwMDAwMHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE"
+        }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {},
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "1" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000005"],
+        "pagination": {
+          "limit": 1,
+          "nextCursor": "LTF8MDAwMDAwMDAtMDAwMC00MDAwLWEwMDAtMDAwMDAwMDAwMDA1"
+        }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "4" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 4, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "999" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 100, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "0" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "-1" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "x" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "limit": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+      },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "limit": "﻿+1e3" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000005"],
+        "pagination": {
+          "limit": 1,
+          "nextCursor": "LTF8MDAwMDAwMDAtMDAwMC00MDAwLWEwMDAtMDAwMDAwMDAwMDA1"
+        }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "limit": 2,
+        "from": [],
+        "to": 1,
+        "status": {},
+        "cursor": [1],
+        "organisationId": "b"
+      },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "from": "2025-01-01T00:00:00Z",
+        "to": "2025-01-01T00:00:00Z",
+        "status": "upcoming"
+      },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000001", "00000000-0000-4000-a000-000000000002"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "from": "2025-01-01", "to": "2024-12-31T19:00:00-05:00" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000001", "00000000-0000-4000-a000-000000000002"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "from": "2025-01-02T00:00:00.1234" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "to": "1969-12-31T23:59:59.999Z" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000005"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "from": "2026-01-01", "to": "2025-01-01T00:00:00Z" },
+      "key": "",
+      "status": 200,
+      "body": { "data": [], "pagination": { "limit": 50, "nextCursor": null } }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "status": "completed" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "status": "bad", "cursor": "bad" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "status must be one of: REQUESTED, UPCOMING, CHECKED_IN, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "from": "bad", "status": "bad" },
+      "key": "",
+      "status": 400,
+      "body": { "message": "from and to must be ISO 8601 date-times", "code": "invalid_request" }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "to": "bad" },
+      "key": "",
+      "status": 400,
+      "body": { "message": "from and to must be ISO 8601 date-times", "code": "invalid_request" }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "status": "", "cursor": "" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000005",
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "MTczNTY4OTYwMDAwMHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000002", "00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "cursor": "!MTczNTY4OTYwMDAwMHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE=="
+      },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000002", "00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "00000000-0000-4000-a000-000000000001" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000002", "00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "00000000-0000-4000-a000-000000000004" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or expired cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "00000000-0000-4000-a000-000000000009" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or expired cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "bad" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "LTF8MDAwMDAwMDAtMDAwMC00MDAwLWEwMDAtMDAwMDAwMDAwMDA1" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": [
+          "00000000-0000-4000-a000-000000000001",
+          "00000000-0000-4000-a000-000000000002",
+          "00000000-0000-4000-a000-000000000003"
+        ],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "cursor": "MTIzNDU2Nzg5MDEyMzQ1NnwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE"
+      },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "MHx3cm9uZw" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "eHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "fDAwMDAwMDAwLTAwMDAtNDAwMC1hMDAwLTAwMDAwMDAwMDAwMQ" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "MHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDF8" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or malformed cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": {
+        "cursor": "OTk5OTk5OTk5OTk5OTk5fDAwMDAwMDAwLTAwMDAtNDAwMC1hMDAwLTAwMDAwMDAwMDAwMQ"
+      },
+      "key": "",
+      "status": 500,
+      "body": { "message": "Internal server error", "code": "internal_error" }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": "b",
+      "query": { "cursor": "MTczNTY4OTYwMDAwMHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000004"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": " ",
+      "query": { "from": "bad" },
+      "key": "",
+      "status": 400,
+      "body": { "message": "Missing organisation context", "code": "invalid_request" }
+    },
+    {
+      "phase": 0,
+      "method": "listAppointments",
+      "scope": " b ",
+      "query": {},
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000004"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 1,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "MTczNTY4OTYwMDAwMHwwMDAwMDAwMC0wMDAwLTQwMDAtYTAwMC0wMDAwMDAwMDAwMDE" },
+      "key": "",
+      "status": 200,
+      "body": {
+        "data": ["00000000-0000-4000-a000-000000000002", "00000000-0000-4000-a000-000000000003"],
+        "pagination": { "limit": 50, "nextCursor": null }
+      }
+    },
+    {
+      "phase": 1,
+      "method": "listAppointments",
+      "scope": "a",
+      "query": { "cursor": "00000000-0000-4000-a000-000000000001" },
+      "key": "",
+      "status": 400,
+      "body": {
+        "message": "Unknown or expired cursor. Use pagination.nextCursor from the previous response.",
+        "code": "invalid_request"
+      }
+    }
+  ]
+}
