@@ -1,4 +1,4 @@
-//! Decisions on an individual appointment request.
+//! Decisions and cancellations for an individual visit.
 use super::{
     AppointmentClock, Change, Outcome, Practitioner, Response, Store, Value, Visit, WebAuth,
     Window, field, message, plan, release, reply,
@@ -193,8 +193,11 @@ pub(super) fn apply(
     let current: Value = field(row, "visit")?;
     let status = current["status"].as_str().unwrap_or_default();
     let approving = change == Change::Accept;
+    let cancelling = change == Change::Cancel;
     let (next, action) = if approving {
         ("UPCOMING", "approveRequestedFromPms")
+    } else if cancelling {
+        ("CANCELLED", "cancelAppointment")
     } else {
         ("CANCELLED", "rejectRequestedAppointment")
     };
@@ -211,13 +214,20 @@ pub(super) fn apply(
         accept(auth, org, id, &current, body, clock)?;
         "Appointment accepted"
     } else {
+        if cancelling {
+            release(store, org, &[id.to_owned()])?;
+        }
         store.write(
             r#"UPDATE "Appointment" SET status='CANCELLED', "updatedAt"=now() AT TIME ZONE 'UTC'
                WHERE "organisationId"=$1 AND id=$2"#,
             &[&org, &id],
             Some(1),
         )?;
-        "Appointment rejected"
+        if cancelling {
+            "Appointment cancelled"
+        } else {
+            "Appointment rejected"
+        }
     };
     reply::one(store, org, id.into(), clock, label)
 }

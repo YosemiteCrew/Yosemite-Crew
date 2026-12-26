@@ -22,6 +22,29 @@ enum Change {
     Cancel,
 }
 
+impl Change {
+    fn individual(self, body: &Value) -> Outcome<bool> {
+        match self {
+            Self::Accept | Self::Reject => Ok(true),
+            Self::Preview | Self::Move => Ok(false),
+            Self::Cancel => {
+                let invalid = || message(400, "The cancellation scope is invalid.");
+                if (!body.is_null() && !body.is_object())
+                    || body.get("reason").is_some_and(|s| !s.is_string())
+                {
+                    return Err(invalid());
+                }
+                match body.get("scope") {
+                    None => Ok(true),
+                    Some(scope) if scope == "this" => Ok(true),
+                    Some(scope) if scope == "following" => Ok(false),
+                    Some(_) => Err(invalid()),
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn handle(
     store: &Store<'_>,
     auth: &Practitioner<'_, '_>,
@@ -34,12 +57,7 @@ pub(super) fn handle(
         ("PATCH", [_, id, "reject"]) => (*id, Change::Reject),
         ("POST", [_, id, "series", "reschedule-preview"]) => (*id, Change::Preview),
         ("PATCH", [_, id]) if request.query["scope"] == "following" => (*id, Change::Move),
-        ("PATCH", [_, id, "cancel"]) if request.body["scope"] == "following" => {
-            if request.body.get("reason").is_some_and(|s| !s.is_string()) {
-                return message(400, "The cancellation scope is invalid.");
-            }
-            (*id, Change::Cancel)
-        }
+        ("PATCH", [_, id, "cancel"]) => (*id, Change::Cancel),
         _ => return message(404, "Not found"),
     };
     perform(store, auth, request, id, change).unwrap_or_else(|error| error)
@@ -115,7 +133,7 @@ fn perform(
         .map_err(|_| message(500, "Invalid appointment date"))?;
     let now = || at.clone();
     let clock = AppointmentClock::utc(&now);
-    if matches!(change, Change::Accept | Change::Reject) {
+    if change.individual(request.body)? {
         return decision::apply(auth, &org, id, change, request.body, &clock);
     }
 

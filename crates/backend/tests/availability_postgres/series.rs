@@ -211,6 +211,155 @@ fn cancellation_keeps_finished_visits_other_practices_and_unrelated_occupancies(
 }
 
 #[test]
+fn cancel_without_a_body_releases_only_the_selected_reservation() {
+    let (cluster, mut db) = setup();
+    db.batch_execute(r#"INSERT INTO "Occupancy"
+        (id,"userId","organisationId","startTime","endTime","sourceType","referenceId","updatedAt")
+        VALUES ('external','vet1','b','2026-03-22 12:00','2026-03-22 13:00','APPOINTMENT','one',now()),
+               ('surgery','vet1','a','2026-03-22 12:00','2026-03-22 13:00','SURGERY','one',now())"#).unwrap();
+    let before = snapshot(&mut db);
+    let response = cluster.request("staff", "PATCH", CANCEL, Value::Null, 200);
+    assert_eq!(response["message"], "Appointment cancelled");
+    let visit = &response["data"];
+    assert_eq!(visit["resourceType"], "Appointment");
+    assert_eq!(visit["id"], "one");
+    assert_eq!(visit["status"], "CANCELLED");
+    assert_eq!(payment(visit, "payment"), "PAID");
+    assert_eq!(payment(visit, "booking-payment"), "PAID");
+    let after = snapshot(&mut db);
+    for (old, new) in before[0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(after[0].as_array().unwrap())
+    {
+        if old["id"] == "one" {
+            assert_eq!(new["status"], "CANCELLED");
+        } else {
+            assert_eq!(old, new);
+        }
+    }
+    let mut kept = before[1].clone();
+    kept.as_array_mut().unwrap().retain(|v| v["id"] != "one");
+    assert_eq!(after[1], kept);
+}
+
+#[test]
+fn this_visit_can_be_cancelled_and_replayed_without_a_series() {
+    let (cluster, mut db) = setup();
+    db.batch_execute(
+        r#"UPDATE "Appointment" SET "recurrenceSeriesId"=NULL,
+      "recurrenceSeriesIndex"=NULL, "recurrenceSeriesTotal"=NULL, "recurrenceTimeZone"=NULL
+      WHERE id='one'"#,
+    )
+    .unwrap();
+    for input in [
+        json!({"scope":"this","reason":"Schedule changed"}),
+        json!({}),
+    ] {
+        let response = cluster.request("staff", "PATCH", CANCEL, input, 200);
+        assert_eq!(response["message"], "Appointment cancelled");
+        assert_eq!(response["data"]["id"], "one");
+        assert_eq!(response["data"]["status"], "CANCELLED");
+        assert_eq!(snapshot(&mut db)[1].as_array().unwrap().len(), 3);
+    }
+}
+
+#[test]
+fn single_cancellation_validates_scope_and_reason_after_checking_the_visit_owner() {
+    let (cluster, mut db) = setup();
+    let before = snapshot(&mut db);
+    let invalid = json!({"scope":"all"});
+    cluster.request(
+        "other",
+        "PATCH",
+        "/fhir/v1/appointment/pms/b/one/cancel",
+        invalid.clone(),
+        403,
+    );
+    cluster.request("reader", "PATCH", CANCEL, invalid.clone(), 403);
+    cluster.request(
+        "staff",
+        "PATCH",
+        &format!("{ROOT}/missing/cancel"),
+        invalid.clone(),
+        404,
+    );
+    for input in [
+        invalid,
+        json!({"scope":null}),
+        json!({"scope":0}),
+        json!({"scope":["this"]}),
+        json!({"reason":null}),
+        json!({"reason":false,"scope":"this"}),
+        json!([]),
+    ] {
+        let response = cluster.request("staff", "PATCH", CANCEL, input, 400);
+        assert_eq!(response["message"], "The cancellation scope is invalid.");
+    }
+    assert_eq!(snapshot(&mut db), before);
+}
+
+#[test]
+fn single_cancellation_retains_terminal_visits_and_reports_the_exact_transition() {
+    let (cluster, mut db) = setup();
+    for state in ["COMPLETED", "NO_SHOW"] {
+        db.execute(
+            r#"UPDATE "Appointment" SET status=$1::text::"AppointmentStatus" WHERE id='one'"#,
+            &[&state],
+        )
+        .unwrap();
+        let before = snapshot(&mut db);
+        let response = cluster.request("staff", "PATCH", CANCEL, json!({"scope":"this"}), 409);
+        assert_eq!(
+            response["message"],
+            format!(
+                "Appointment cannot transition from {state} to CANCELLED in cancelAppointment."
+            )
+        );
+        assert_eq!(snapshot(&mut db), before);
+    }
+}
+
+#[test]
+fn staff_can_cancel_requested_or_started_visits_without_rejecting_them() {
+    let (cluster, mut db) = setup();
+    for state in ["REQUESTED", "CHECKED_IN", "IN_PROGRESS"] {
+        db.execute(
+            r#"UPDATE "Appointment" SET status=$1::text::"AppointmentStatus" WHERE id='three'"#,
+            &[&state],
+        )
+        .unwrap();
+        let result = cluster.request(
+            "staff",
+            "PATCH",
+            &format!("{ROOT}/three/cancel"),
+            json!({"reason":"","extra":true}),
+            200,
+        );
+        assert_eq!(result["message"], "Appointment cancelled");
+        assert_eq!(result["data"]["id"], "three");
+        assert_eq!(result["data"]["status"], "CANCELLED");
+        assert_eq!(result["data"]["start"], "2026-04-05T07:00:00.000Z");
+    }
+}
+
+#[test]
+fn a_dropped_single_cancellation_restores_the_original_reservation() {
+    let (cluster, mut db) = setup();
+    db.batch_execute(
+        r#"CREATE FUNCTION skip_cancel() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER skip_cancel BEFORE UPDATE ON "Appointment"
+        FOR EACH ROW EXECUTE FUNCTION skip_cancel()"#,
+    )
+    .unwrap();
+    let before = snapshot(&mut db);
+    cluster.request("staff", "PATCH", CANCEL, json!({"scope":"this"}), 500);
+    assert_eq!(snapshot(&mut db), before);
+}
+
+#[test]
 fn preview_and_save_use_the_owner_of_the_visit_and_check_every_practitioner() {
     let (cluster, mut db) = setup();
     let before = snapshot(&mut db);
