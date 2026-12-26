@@ -279,10 +279,17 @@ jobs:
             exit 0
           fi
 
+          # One pull request that cannot be moved (closed or retargeted since the
+          # listing) must not stop the ones after it. Failures are reported at
+          # the end, and the next run picks up anything still open against main.
+          FAILED=""
           while read -r NUMBER; do
             [[ -z "${NUMBER}" ]] && continue
             echo "::notice::Retargeting #${NUMBER} at dev."
-            gh pr edit "${NUMBER}" --repo "${BASE_REPO}" --base dev
+            if ! gh pr edit "${NUMBER}" --repo "${BASE_REPO}" --base dev; then
+              FAILED="${FAILED} #${NUMBER}"
+              continue
+            fi
 
             gh pr comment "${NUMBER}" --repo "${BASE_REPO}" --body "$(cat <<'BODY'
           Retargeted from `main` to `dev` automatically.
@@ -291,5 +298,10 @@ jobs:
 
           Nothing is needed from you: review and merge this into `dev`, and the next `dev` to `main` promotion carries it. If the diff no longer applies cleanly against `dev`, close this and let the `dev`-targeted update supersede it.
           BODY
-            )"
+            )" || echo "::warning::Moved #${NUMBER} but could not comment on it."
           done <<< "${PRS}"
+
+          if [[ -n "${FAILED}" ]]; then
+            echo "::error::Could not retarget:${FAILED}"
+            exit 1
+          fi

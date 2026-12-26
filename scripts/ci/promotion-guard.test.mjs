@@ -28,6 +28,7 @@ case "$*" in
   *"/commits/main"*) echo mainsha ;;
   *"/compare/"*) echo "\${STUB_AHEAD:-0}" ;;
   "pr list"*) printf '%s' "\${STUB_PRS:-}" ;;
+  "pr edit \${STUB_EDIT_FAILS:-none} "*) exit 1 ;;
 esac
 `;
 
@@ -153,6 +154,15 @@ test('bot pull requests open against main are moved to dev', () => {
     assert.ok(result.calls.includes(`gh pr edit ${number} --repo org/repo --base dev`));
     assert.ok(result.calls.some((c) => c.startsWith(`gh pr comment ${number} `)));
   }
+});
+
+test('a pull request that cannot be moved does not stop the ones after it', () => {
+  const result = run(retarget, { STUB_PRS: '12\n34\n', STUB_EDIT_FAILS: '12' });
+  assert.equal(result.status, 1);
+  assert.match(result.out, /Could not retarget: #12/);
+  assert.ok(!result.calls.some((c) => c.startsWith('gh pr comment 12 ')));
+  assert.ok(result.calls.includes('gh pr edit 34 --repo org/repo --base dev'));
+  assert.ok(result.calls.some((c) => c.startsWith('gh pr comment 34 ')));
 });
 
 test('nothing is edited when no bot pull request is open against main', () => {
