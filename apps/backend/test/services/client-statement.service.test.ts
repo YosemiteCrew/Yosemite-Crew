@@ -1226,41 +1226,69 @@ describe("dated invoice revisions", () => {
         expect.objectContaining({ where: inPeriod }),
       );
     });
-    const manyInvoices = Array.from({ length: 10_000 }, (_, index) => ({
-      invoiceId: `early-${String(index).padStart(5, "0")}`,
-    }));
-    const firstOwners = (parentId: string) => {
+    const invoiceIds = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) => `early-${String(index).padStart(5, "0")}`,
+      );
+    // Answers like the database: sorted, after the cursor, one page at a time.
+    const pagedPayments = (ids: string[]) =>
+      mockedPrisma.payment.findMany.mockImplementation(
+        async ({ where, take }) =>
+          ids
+            .filter((id) => !where.invoiceId || id > where.invoiceId.gt)
+            .slice(0, take)
+            .map((invoiceId) => ({ invoiceId })),
+      );
+    const firstOwners = (owns: (invoiceId: string) => boolean) => {
       const history =
         mockedPrisma.invoiceRevision.findMany.getMockImplementation();
       mockedPrisma.invoiceRevision.findMany.mockImplementation(async (args) =>
         args?.distinct && !args.select
-          ? manyInvoices.map(({ invoiceId }) => ({
-              ...revision({ parentId, recordedAt: enteredAt }),
+          ? args.where.invoiceId.in.map((invoiceId: string) => ({
+              ...revision({
+                parentId: owns(invoiceId) ? PARENT : "other-client",
+                recordedAt: enteredAt,
+              }),
               invoiceId,
             }))
           : history?.(args),
       );
     };
     it("bounds the early-paid invoices that belong to the client", async () => {
-      mockedPrisma.payment.findMany.mockResolvedValue(manyInvoices);
-      firstOwners(PARENT);
+      pagedPayments(invoiceIds(10_500));
+      firstOwners(() => true);
       await expect(generate()).rejects.toMatchObject({ statusCode: 422 });
-      expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(1);
+      expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(10);
       expect(mockedPrisma.invoice.findMany).not.toHaveBeenCalled();
     });
-    it("does not count other clients' early payments towards the limit", async () => {
-      mockedPrisma.payment.findMany
-        .mockResolvedValueOnce(manyInvoices)
-        .mockResolvedValueOnce([]);
-      firstOwners("other-client");
+    it("finds a client's invoice on a later page among other clients' payments", async () => {
+      const ids = invoiceIds(1200);
+      // Two payments for one invoice sit either side of the first page end.
+      ids.splice(1000, 0, ids[999]);
+      pagedPayments(ids);
+      firstOwners((invoiceId) => invoiceId === "early-01100");
       await generate();
+      expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(2);
       expect(mockedPrisma.payment.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            invoiceId: { gt: "early-09999" },
+            invoiceId: { gt: "early-00999" },
           }),
           orderBy: { invoiceId: "asc" },
           take: 1000,
+        }),
+      );
+      const firstOwnerLookups = mockedPrisma.invoiceRevision.findMany.mock.calls
+        .map(([args]) => args)
+        .filter((args) => args.distinct && !args.select)
+        .map((args) => args.where.invoiceId.in.length);
+      expect(firstOwnerLookups).toEqual([1000, 200]);
+      expect(mockedPrisma.invoice.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([{ id: { in: ["early-01100"] } }]),
+          }),
         }),
       );
       expect(mockedPrisma.clientStatement.create).toHaveBeenCalled();
