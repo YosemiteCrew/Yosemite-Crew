@@ -69,7 +69,7 @@ pub enum Severity {
     Low,
 }
 impl Severity {
-    pub(super) fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "critical" => Some(Self::Critical),
             "high" => Some(Self::High),
@@ -78,7 +78,7 @@ impl Severity {
             _ => None,
         }
     }
-    pub(super) fn wire(self) -> &'static str {
+    pub(crate) fn wire(self) -> &'static str {
         match self {
             Self::Critical => "critical",
             Self::High => "high",

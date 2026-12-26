@@ -23,7 +23,7 @@ impl Date {
         &self.0
     }
 
-    pub(super) fn day(&self) -> String {
+    pub(crate) fn day(&self) -> String {
         self.0.split('T').next().unwrap().to_owned()
     }
 }
