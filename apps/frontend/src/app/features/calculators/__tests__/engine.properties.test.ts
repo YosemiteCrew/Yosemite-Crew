@@ -34,7 +34,6 @@ import { calculateCri } from '@/app/features/calculators/engine/cri';
 import { calculateDripRate } from '@/app/features/calculators/engine/drip-rate';
 import { calculateEnergyRequirement } from '@/app/features/calculators/engine/energy';
 import { CalculatorInputError, roundTo } from '@/app/features/calculators/utils/shared';
-import { lbsToKg } from '@/app/features/calculators/utils/units';
 
 // Bounded, non-fractional-noise generators. `noNaN`/`noDefaultInfinity` keep the
 // arbitrary inside the domain the engines document as valid, so a failure means
@@ -77,29 +76,6 @@ describe('shared primitives', () => {
           expect(roundTo(high, decimals)).toBeGreaterThanOrEqual(roundTo(low, decimals));
         }
       )
-    );
-  });
-});
-
-describe('lbsToKg', () => {
-  it('is order-preserving and finite across recorded patient weights', () => {
-    fc.assert(
-      fc.property(positive(0.1, 250), positive(0.1, 250), (a, b) => {
-        expect(isFiniteNumber(lbsToKg(a))).toBe(true);
-        const [low, high] = a <= b ? [a, b] : [b, a];
-        expect(lbsToKg(high)).toBeGreaterThanOrEqual(lbsToKg(low));
-      })
-    );
-  });
-
-  it('round-trips back to the original pounds within the rounding it applies', () => {
-    // The conversion rounds to two decimal places of kilograms, so a round trip
-    // can only be asserted to that tolerance, scaled back into pounds.
-    fc.assert(
-      fc.property(positive(1, 250), (lbs) => {
-        const backToLbs = lbsToKg(lbs) * 2.20462;
-        expect(Math.abs(backToLbs - lbs)).toBeLessThanOrEqual(0.02);
-      })
     );
   });
 });

@@ -1110,11 +1110,7 @@ export const ShareCard: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          'The staff card is assembled client-side from the record already on screen - it is a ' +
-          'projection, not a fetch - so the two views of the same companion sit one modal apart ' +
-          'and can be compared directly. They do not agree: the page prints the weight as ' +
-          '"11.4 kg" and the card labels the same number "Weight (lbs)".',
+        story: 'The shared card and the history page show the same weight in kilograms.',
       },
     },
   },
@@ -1140,12 +1136,8 @@ export const ShareCard: Story = {
     await expect(within(dialog).getByText('981020034512789')).toBeVisible();
     await expect(within(dialog).getByText('GB-2026-004471')).toBeVisible();
 
-    /* The unit disagreement, read as a pair. `companion.currentWeight` is
-       kilograms everywhere else in the app - `formatWeight` appends " kg" - and
-       the card prints the bare number under a pounds label, so the same record
-       states two different weights depending on which surface it is read from. */
-    const weightRow = within(dialog).getByText('Weight (lbs)').parentElement as HTMLElement;
-    await expect(weightRow.textContent).toBe('Weight (lbs)11.4');
+    const weightRow = within(dialog).getByText('Weight (kg)').parentElement as HTMLElement;
+    await expect(weightRow.textContent).toBe('Weight (kg)11.4');
 
     // The alerts travel with the card, so a "needs muzzle" warning is not left
     // behind when the record is handed to someone else.

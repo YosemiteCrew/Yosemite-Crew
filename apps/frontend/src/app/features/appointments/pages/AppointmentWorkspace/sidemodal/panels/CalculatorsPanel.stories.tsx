@@ -74,10 +74,8 @@ const meta = {
           'has its own stories; what belongs to this panel are the **two notice cards above it** ' +
           'and the **weight it hands down** - and all three depend on a companion record being in ' +
           'the store, so a bare render of this component shows none of them.\n\n' +
-          'The prefill notice states the conversion in both units, because the workspace records ' +
-          'weight in pounds and every calculator works in kilograms: a clinician who sees only ' +
-          '"12.47" in the field has no way to check it against the chart. The kilogram value is ' +
-          'also what seeds `CalculatorForm`, and it does so ONCE, on mount - which is why the ' +
+          'The notice and calculator both use the recorded weight in kilograms. ' +
+          'The form reads this value on mount, so the ' +
           'browser is keyed on companion + weight + species and remounts rather than updating.\n\n' +
           'The unsupported-species notice is the warning card: the formulas are canine and feline ' +
           'only, so an equine or "other" patient gets an amber `warning-100` card naming the ' +
@@ -116,9 +114,7 @@ export const PrefilledFromCompanion: Story = {
 
     // Both units and the clinical species term - not "dog".
     await expect(
-      canvas.getByText(
-        'Pre-filled from Poppy Hartmann: 27.5 lbs (12.47 kg), canine. Edit any value as needed.'
-      )
+      canvas.getByText('Pre-filled from Poppy Hartmann: 27.5 kg, canine. Edit any value as needed.')
     ).toBeInTheDocument();
     // A supported species raises no warning card.
     await expect(
@@ -128,8 +124,8 @@ export const PrefilledFromCompanion: Story = {
     /* The number the notice quotes is the number the form is holding. Asserting the
        card alone would pass with the prefill never reaching CalculatorForm, which
        is the failure that actually matters here. The field is `type="number"`, so
-       jest-dom compares a Number, not the "12.47" string that was passed in. */
-    await expect(canvas.getByLabelText('Weight (kg)')).toHaveValue(12.47);
+       jest-dom compares a Number, not the "27.5" string that was passed in. */
+    await expect(canvas.getByLabelText('Weight (kg)')).toHaveValue(27.5);
     // The other fields of the first calculator stay empty - only weight is seeded.
     await expect(canvas.getByLabelText('Dehydration (%)')).toHaveValue(null);
     await expect(canvas.getByLabelText('Ongoing losses (mL/day, optional)')).toHaveValue(null);
@@ -138,7 +134,7 @@ export const PrefilledFromCompanion: Story = {
     docs: {
       description: {
         story:
-          'A 27.5 lb beagle. The notice card is `bg-card-bg` with `caption-1` secondary ink, ' +
+          'A 27.5 kg dog. The notice card is `bg-card-bg` with `caption-1` secondary ink, ' +
           'sitting above the category track so it is read before a calculator is even chosen.',
       },
     },
@@ -149,9 +145,7 @@ export const UnsupportedSpecies: Story = {
   name: 'Unsupported species (warning card)',
   args: { appointment: appointmentFor('Rio', 'horse') },
   beforeEach: () => {
-    seed(
-      companion({ name: 'Rio', type: 'horse', breed: 'Irish Sport Horse', currentWeight: 1102.31 })
-    );
+    seed(companion({ name: 'Rio', type: 'horse', breed: 'Irish Sport Horse', currentWeight: 500 }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -163,9 +157,7 @@ export const UnsupportedSpecies: Story = {
        so the two cards never disagree about what the patient is. Asserted as the
        exact sentence: a `/Pre-filled from/` match would pass with ", equine." still
        in it. */
-    const prefill = canvas.getByText(
-      'Pre-filled from Rio: 1102.31 lbs (500 kg). Edit any value as needed.'
-    );
+    const prefill = canvas.getByText('Pre-filled from Rio: 500 kg. Edit any value as needed.');
 
     /* Two cards, two grounds. The warning is the only one allowed to tint, and a
        polled read avoids catching either mid-paint. */
@@ -197,12 +189,12 @@ export const FelineTerminology: Story = {
   name: 'Feline patient',
   args: { appointment: appointmentFor('Miso', 'cat') },
   beforeEach: () => {
-    seed(companion({ name: 'Miso', type: 'cat', breed: 'British Shorthair', currentWeight: 9.92 }));
+    seed(companion({ name: 'Miso', type: 'cat', breed: 'British Shorthair', currentWeight: 4.5 }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      canvas.getByText('Pre-filled from Miso: 9.92 lbs (4.5 kg), feline. Edit any value as needed.')
+      canvas.getByText('Pre-filled from Miso: 4.5 kg, feline. Edit any value as needed.')
     ).toBeInTheDocument();
     await expect(
       canvas.queryByText(/Calculators support canine and feline only/)
@@ -213,10 +205,7 @@ export const FelineTerminology: Story = {
     docs: {
       description: {
         story:
-          'The second supported species, kept because the notice reads "feline" rather than "cat" ' +
-          'and because the trailing zero is dropped: 9.92 lbs converts to 4.5 kg, not 4.50. Both ' +
-          'are the kind of copy detail that only shows up rendered. `initialSpecies` also flips ' +
-          'to `cat` here, which changes what every weight-based formula below returns.',
+          'The feline notice and weight field preserve the recorded 4.5 kg. The form selects the feline formulas.',
       },
     },
   },
