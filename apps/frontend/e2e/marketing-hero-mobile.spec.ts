@@ -141,3 +141,66 @@ test.describe('marketing hero grids on a desktop viewport', () => {
     expect(trackCount).toBe(2);
   });
 });
+
+/*
+ * Movement on the public pages follows the reader's reduced-motion setting.
+ *
+ * Read from probe elements carrying the same hooks the pages use, so the
+ * assertions do not depend on which section happens to be on screen. The
+ * reveal keeps its animation name in both settings and only its duration
+ * changes: dropping the name would replay the reveal over content already on
+ * screen when the setting flips back.
+ */
+const readMotion = (page: Page) =>
+  page.evaluate(() => {
+    const probe = (attributes: Record<string, string>, pseudo?: string) => {
+      const element = document.createElement('div');
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+      document.body.append(element);
+      const style = getComputedStyle(element, pseudo);
+      const read = {
+        transition: style.transitionProperty,
+        animationName: style.animationName,
+        animationSeconds: Number.parseFloat(style.animationDuration),
+      };
+      element.remove();
+      return read;
+    };
+    return {
+      button: probe({ class: 'yc-btn-primary' }).transition,
+      sheen: probe({ class: 'yc-btn-primary' }, '::after').transition,
+      card: probe({ class: 'yc-card-lift' }).transition,
+      reveal: probe({ 'data-reveal': 'shown' }),
+    };
+  });
+
+test.describe('marketing motion follows the reduced-motion setting', () => {
+  test('eases lifts, the button sheen and reveals when motion is allowed', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const motion = await readMotion(page);
+
+    expect(motion.button).toContain('transform');
+    expect(motion.sheen).toBe('left');
+    expect(motion.card).toContain('transform');
+    expect(motion.reveal).toEqual({
+      transition: expect.any(String),
+      animationName: 'ycReveal',
+      animationSeconds: 1,
+    });
+  });
+
+  test('keeps colour and shadow easing but no movement when less motion is asked for', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const motion = await readMotion(page);
+
+    expect(motion.button).toBe('box-shadow, background');
+    expect(motion.sheen).not.toContain('left');
+    expect(motion.card).toBe('box-shadow, border-color');
+    expect(motion.reveal.animationName).toBe('ycReveal');
+    expect(motion.reveal.animationSeconds).toBeLessThan(0.001);
+  });
+});
