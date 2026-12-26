@@ -107,21 +107,19 @@ describe('page script dependencies', () => {
 const attributeOf = (tag: string, name: string): string | undefined =>
   new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
-const unnamedIcons = (html: string): string[] =>
-  [...html.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/g)]
+const unnamedIcons = (html: string): string[] => {
+  const ids = new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]!));
+  return [...html.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/g)]
     .filter(([icon]) => {
       const tag = icon.slice(0, icon.indexOf('>') + 1);
       if (attributeOf(tag, 'aria-hidden') === 'true') return false;
       if (attributeOf(tag, 'aria-label')?.trim()) return false;
       const labelledBy = attributeOf(tag, 'aria-labelledby')?.trim();
-      if (
-        labelledBy &&
-        labelledBy.split(/\s+/).every((id) => new RegExp(`\\sid="${id}"`).test(html))
-      )
-        return false;
+      if (labelledBy && labelledBy.split(/\s+/).every((id) => ids.has(id))) return false;
       return !/<title>\s*\S[\s\S]*?<\/title>/.test(icon);
     })
     .map(([icon]) => icon.slice(0, icon.indexOf('>') + 1));
+};
 
 describe('local page icons', () => {
   test.each(htmlFiles)('%s names or hides every inline icon', (file) => {
@@ -137,6 +135,8 @@ describe('local page icons', () => {
     '<svg><title> </title><path d="M0 0" /></svg>',
     '<svg data-aria-hidden="true"><path d="M0 0" /></svg>',
     '<h2 data-id="heading">Sync</h2><svg aria-labelledby="heading"><path d="M0 0" /></svg>',
+    '<h2 id="axb">Sync</h2><svg aria-labelledby="a.b"><path d="M0 0" /></svg>',
+    '<h2 id="a">Sync</h2><svg aria-labelledby="a["><path d="M0 0" /></svg>',
   ])('reports %s as unnamed', (icon) => {
     expect(unnamedIcons(icon)).toHaveLength(1);
   });
