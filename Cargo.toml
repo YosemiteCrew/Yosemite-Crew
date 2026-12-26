@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/docs-search", "crates/mcp-server", "crates/route-report", "crates/shared"]
+members = [
+    "crates/desktop",
+    "crates/docs-search",
+    "crates/mcp-server",
+    "crates/route-report",
+    "crates/shared",
+]
 resolver = "3"
 
 [workspace.package]
