@@ -111,6 +111,8 @@ export type StatementInvoice = {
   createdAt: Date;
   statementOrganisationId?: string;
   statementParentId?: string;
+  // The invoice was marked refunded after the statement period ended.
+  refundClosesLater?: boolean;
   payments: StatementPayment[];
   deposits?: StatementDeposit[];
   revisions?: Array<{
@@ -145,11 +147,12 @@ const invoiceOwnershipPredicate = (
   const revisions = [...(invoice.revisions ?? [])]
     .sort(chronological)
     .reverse();
+  // Activity dated before the first recorded revision (cash received before
+  // the invoice was entered, say) belongs to the invoice's first owner.
   const earliest = revisions.at(-1);
-  const baseline = earliest?.baseline ? earliest : undefined;
   return (at) => {
     const owner =
-      revisions.find((revision) => revision.recordedAt <= at) ?? baseline;
+      revisions.find((revision) => revision.recordedAt <= at) ?? earliest;
     if (!owner) return false;
     return (
       owner.organisationId === (invoice.statementOrganisationId ?? null) &&
@@ -356,16 +359,62 @@ const chargeRevisions = (
       add(refund.currency, totals.get(refund.currency) ?? 0, refund.amount),
     );
   };
+  // Money returned before the invoice was marked refunded stops being owed on
+  // the day it was returned, not on the day the refunded status was recorded.
+  const closes = revisions
+    .filter((revision) => revision.status === "REFUNDED")
+    .map((revision) => revision.recordedAt);
+  const early = new Map<string, number>();
+  let current: Revision | undefined;
+  const lessEarly = (revision: Revision): Revision => {
+    const currency = currencyKey(revision.currency);
+    const returned = early.get(currency);
+    return returned
+      ? {
+          ...revision,
+          totalAmount: Math.max(
+            add(currency, revision.totalAmount, -returned),
+            0,
+          ),
+        }
+      : revision;
+  };
+  const returnEarly = (refund: (typeof refunds)[number]) => {
+    if (
+      !invoice.refundClosesLater &&
+      !closes.some((closedAt) => closedAt > refund.createdAt)
+    )
+      return;
+    early.set(
+      refund.currency,
+      add(refund.currency, early.get(refund.currency) ?? 0, refund.amount),
+    );
+    // Before the invoice has a charge there is nothing to reduce yet: the
+    // returned amount comes off the first charge instead.
+    if (current === undefined) return;
+    result.push({
+      ...lessEarly(current),
+      recordedAt: refund.createdAt,
+      baseline: false,
+      refundId: refund.id,
+    });
+  };
   for (const [position, revision] of revisions.entries()) {
     while (
       index < refunds.length &&
       refunds[index].createdAt <= revision.recordedAt
-    )
-      applyRefund(refunds[index++]);
+    ) {
+      const refund = refunds[index++];
+      applyRefund(refund);
+      returnEarly(refund);
+    }
     if (revision.status !== "REFUNDED") {
-      result.push(revision);
+      result.push(lessEarly(revision));
+      current = revision;
       continue;
     }
+    early.clear();
+    current = undefined;
     const currency = currencyKey(revision.currency);
     // Closing a refunded invoice also releases any balance that was never paid.
     const fundedRevision = {
@@ -391,6 +440,11 @@ const chargeRevisions = (
           refundId: refund.id,
         });
     }
+  }
+  while (index < refunds.length) {
+    const refund = refunds[index++];
+    applyRefund(refund);
+    returnEarly(refund);
   }
   return result;
 };
@@ -1135,6 +1189,15 @@ const loadDepositHistory = async (
   );
 };
 
+// A reservation released because the invoice was already covered moved no
+// money, so it has no payment or date to check.
+const movedMoney = (allocation: {
+  amount: number;
+  paymentId: string | null;
+  appliedAt: Date | null;
+}) =>
+  allocation.amount !== 0 || !!allocation.paymentId || !!allocation.appliedAt;
+
 const matchReceiptPayments = (
   receipts: readonly {
     id: string;
@@ -1186,6 +1249,109 @@ const matchReceiptPayments = (
     for (const id of candidates) matched.set(payment.id, id);
   }
   return matched;
+};
+
+type StatementPeriodInput = {
+  organisationId: string;
+  parentId: string;
+  periodEnd: Date;
+};
+
+const EARLY_PAID_PAGE = 1000;
+
+// Cash can be dated before its invoice was entered. An invoice entered after
+// the period still belongs on the statement when such a payment falls inside
+// it and the invoice was first raised for this client. Read in pages so the
+// size limit counts only the invoices that qualify for this client.
+const loadEarlyPaidInvoices = async (
+  tx: Prisma.TransactionClient,
+  input: StatementPeriodInput,
+) => {
+  const found = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await tx.payment.findMany({
+      where: {
+        status: { in: [...INCLUDED_PAYMENT_STATUSES] },
+        paidAt: { lte: input.periodEnd },
+        invoice: {
+          organisationId: input.organisationId,
+          createdAt: { gt: input.periodEnd },
+        },
+        invoiceId: after ? { gt: after } : undefined,
+      },
+      select: { invoiceId: true },
+      orderBy: { invoiceId: "asc" },
+      take: EARLY_PAID_PAGE,
+    });
+    if (page.length === 0) return found;
+    const ids = [...new Set(page.map(({ invoiceId }) => invoiceId))];
+    const first = await tx.invoiceRevision.findMany({
+      where: { invoiceId: { in: ids } },
+      orderBy: { id: "asc" },
+      distinct: ["invoiceId"],
+    });
+    found.push(
+      ...first.filter(
+        (revision) =>
+          revision.organisationId === input.organisationId &&
+          revision.parentId === input.parentId,
+      ),
+    );
+    if (found.length >= MAX_STATEMENT_ROWS)
+      throw new ClientStatementError(
+        "This client account exceeds the supported statement size.",
+        422,
+      );
+    if (page.length < EARLY_PAID_PAGE) return found;
+    after = ids.at(-1);
+  }
+};
+
+const statementInvoiceWhere = (
+  input: StatementPeriodInput,
+  historicalIds: string[],
+  earlyPaidIds: string[],
+): Prisma.InvoiceWhereInput => {
+  const inPeriod: Prisma.InvoiceWhereInput = {
+    OR: [
+      { organisationId: input.organisationId, parentId: input.parentId },
+      { id: { in: historicalIds } },
+    ],
+    createdAt: { lte: input.periodEnd },
+  };
+  return earlyPaidIds.length
+    ? { OR: [inPeriod, { id: { in: earlyPaidIds } }] }
+    : inPeriod;
+};
+
+// Invoices with money returned inside the period that were only marked
+// refunded after it ended.
+const loadLaterRefundCloses = async (
+  tx: Prisma.TransactionClient,
+  invoices: readonly {
+    id: string;
+    payments: readonly { refunds: readonly { createdAt: Date }[] }[];
+  }[],
+  receiptRefunds: number,
+  periodEnd: Date,
+): Promise<Set<string>> => {
+  const returned = invoices.some((invoice) =>
+    invoice.payments.some((payment) =>
+      payment.refunds.some((refund) => refund.createdAt <= periodEnd),
+    ),
+  );
+  if (!returned && receiptRefunds === 0) return new Set();
+  const closes = await tx.invoiceRevision.findMany({
+    where: {
+      invoiceId: { in: invoices.map((invoice) => invoice.id) },
+      status: "REFUNDED",
+      recordedAt: { gt: periodEnd },
+    },
+    select: { invoiceId: true },
+    distinct: ["invoiceId"],
+  });
+  return new Set(closes.map((revision) => revision.invoiceId));
 };
 
 export const ClientStatementService = {
@@ -1257,15 +1423,12 @@ export const ClientStatementService = {
           distinct: ["invoiceId"],
           take: MAX_STATEMENT_ROWS,
         });
-        const where: Prisma.InvoiceWhereInput = {
-          OR: [
-            { organisationId: input.organisationId, parentId: input.parentId },
-            {
-              id: { in: historicalInvoices.map(({ invoiceId }) => invoiceId) },
-            },
-          ],
-          createdAt: { lte: input.periodEnd },
-        };
+        const earlyPaid = await loadEarlyPaidInvoices(tx, input);
+        const where = statementInvoiceWhere(
+          input,
+          historicalInvoices.map(({ invoiceId }) => invoiceId),
+          earlyPaid.map(({ invoiceId }) => invoiceId),
+        );
         const paymentWhere: Prisma.PaymentWhereInput = {
           invoice: where,
           status: { in: [...INCLUDED_PAYMENT_STATUSES] },
@@ -1353,10 +1516,13 @@ export const ClientStatementService = {
             422,
           );
         }
-        const history = await tx.invoiceRevision.findMany({
-          where: revisionWhere,
-          orderBy: { id: "desc" },
-        });
+        const history = [
+          ...(await tx.invoiceRevision.findMany({
+            where: revisionWhere,
+            orderBy: { id: "desc" },
+          })),
+          ...earlyPaid,
+        ];
         const revisions = new Map<string, typeof history>();
         for (const revision of history) {
           const versions = revisions.get(revision.invoiceId) ?? [];
@@ -1457,7 +1623,7 @@ export const ClientStatementService = {
             ),
           ),
         );
-        for (const allocation of allocations) {
+        for (const allocation of allocations.filter(movedMoney)) {
           const payment = invoicePayments.get(
             JSON.stringify([allocation.invoiceId, allocation.paymentId]),
           );
@@ -1479,10 +1645,17 @@ export const ClientStatementService = {
           rows,
           allocations,
         );
+        const laterCloses = await loadLaterRefundCloses(
+          tx,
+          rows,
+          receiptRefunds.length,
+          input.periodEnd,
+        );
         const invoices = rows.map((invoice) => ({
           ...invoice,
           statementOrganisationId: input.organisationId,
           statementParentId: input.parentId,
+          refundClosesLater: laterCloses.has(invoice.id),
           payments: invoice.payments.map((payment) => ({
             ...payment,
             paidAt: appliedPayments.get(payment.id) ?? payment.paidAt,
