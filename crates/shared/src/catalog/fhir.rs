@@ -13,6 +13,19 @@ const SPECIALITIES: &str = "https://yosemite.health/fhir/CodeSystem/specialities
 const ITEM_DISCOUNT: &str =
     "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item-discount-percent";
 
+// JSON clients also send whole numbers in decimal and exponent notation.
+fn integer(value: &Value) -> Result<Option<i64>, &'static str> {
+    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    if value.is_null() {
+        return Ok(None);
+    }
+    let number = value
+        .as_f64()
+        .filter(|n| n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER)
+        .ok_or("Expected a safe integer in valueInteger.")?;
+    Ok(Some(number as i64))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogProduct {

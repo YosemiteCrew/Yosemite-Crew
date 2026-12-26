@@ -1,11 +1,31 @@
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de::Error};
+use serde_json::value::RawValue;
 use std::cmp::Ordering;
 use yc_shared::ecma_whitespace as whitespace;
 
 #[derive(Deserialize)]
 pub struct SearchDoc {
     pub title: String,
+    #[serde(deserialize_with = "index_text")]
     pub text: String,
+}
+
+// Keep the legacy slice on the wire. A split final surrogate cannot match a
+// Unicode query, so search only the complete characters before that boundary.
+fn index_text<'de, D: Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let raw = Box::<RawValue>::deserialize(input)?;
+    let json = raw.get();
+    serde_json::from_str(json).or_else(|error| {
+        if let Some((prefix, hex)) = json.strip_suffix('"').and_then(|s| s.rsplit_once("\\u"))
+            && hex.len() == 4
+            && matches!(u16::from_str_radix(hex, 16), Ok(0xd800..=0xdbff))
+            && let Ok(text) = serde_json::from_str::<String>(&format!("{prefix}\""))
+            && text.encode_utf16().count() == 3999
+        {
+            return Ok(text);
+        }
+        Err(D::Error::custom(error))
+    })
 }
 
 #[derive(Clone, Copy, PartialEq)]

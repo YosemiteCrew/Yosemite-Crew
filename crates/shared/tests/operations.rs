@@ -8,6 +8,31 @@ fn reference() -> Value {
 }
 
 #[test]
+fn pagination_accepts_integral_wire_numbers_and_rejects_lossy_inputs() {
+    let mut payload: Value = from_str(
+        r#"{"resourceType":"Parameters","parameter":[
+        {"name":"organization","valueString":"Organization/example"},
+        {"name":"page","valueInteger":2.0},{"name":"pageSize","valueInteger":5e1}
+    ]}"#,
+    )
+    .unwrap();
+    let request = search_request(&payload).unwrap();
+    assert_eq!((request.page, request.page_size), (Some(2), Some(50)));
+    payload["parameter"][1]["valueInteger"] = from_str("9007199254740991.0").unwrap();
+    payload["parameter"][2]["valueInteger"] = from_str("-9007199254740991").unwrap();
+    let request = search_request(&payload).unwrap();
+    assert_eq!(request.page, Some(9_007_199_254_740_991));
+    assert_eq!(request.page_size, Some(-9_007_199_254_740_991));
+    for index in [1, 2] {
+        for raw in ["1.25", "9007199254740992", "-9007199254740992", "false"] {
+            let mut invalid = payload.clone();
+            invalid["parameter"][index]["valueInteger"] = from_str(raw).unwrap();
+            assert!(search_request(&invalid).is_err());
+        }
+    }
+}
+
+#[test]
 fn requests_reject_wrong_resources_and_missing_required_fields() {
     let bad = "Invalid payload. Expected FHIR Parameters resource.";
     assert_eq!(resolve_request(&Value::Null), Err(bad));

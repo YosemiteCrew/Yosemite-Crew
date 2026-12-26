@@ -1,4 +1,4 @@
-use super::{ITEM_DISCOUNT, PREFIX};
+use super::{ITEM_DISCOUNT, PREFIX, integer};
 use serde_json::{Value, json};
 
 struct Extensions<'a>(&'a [Value]);
@@ -59,7 +59,7 @@ impl<'a> Extensions<'a> {
         present.then_some(result)
     }
 
-    fn items(&self) -> Option<Vec<Value>> {
+    fn items(&self) -> Result<Option<Vec<Value>>, &'static str> {
         let url = format!("{PREFIX}package-item");
         let items: Vec<_> = self
             .0
@@ -67,8 +67,8 @@ impl<'a> Extensions<'a> {
             .filter(|e| e["url"] == url)
             .enumerate()
             .map(|(index, item)| package_item(index, Self::of(item)))
-            .collect();
-        (!items.is_empty()).then_some(items)
+            .collect::<Result<_, _>>()?;
+        Ok((!items.is_empty()).then_some(items))
     }
 
     fn price(&self) -> Option<Value> {
@@ -92,7 +92,7 @@ impl<'a> Extensions<'a> {
     }
 }
 
-fn package_item(index: usize, nested: Extensions<'_>) -> Value {
+fn package_item(index: usize, nested: Extensions<'_>) -> Result<Value, &'static str> {
     let get = |name: &str, field: &str| {
         nested
             .0
@@ -100,17 +100,17 @@ fn package_item(index: usize, nested: Extensions<'_>) -> Value {
             .find(|e| e["url"] == name)
             .map_or(&Value::Null, |e| &e[field])
     };
-    json!({
+    Ok(json!({
         "id":format!("package-item-{}",index+1),
         "packageId":"",
         "childProductItemId":get("childProductItemId","valueString").as_str().unwrap_or_default(),
-        "quantity":get("quantity","valueInteger").as_i64().unwrap_or(1),
+        "quantity":integer(get("quantity","valueInteger"))?.unwrap_or(1),
         "pricingMode":get("pricingMode","valueString").as_str().unwrap_or("INCLUDED"),
         "overridePrice":get("overridePrice","valueDecimal"),
         "discountPercent":get(ITEM_DISCOUNT,"valueDecimal"),
-        "sortOrder":get("sortOrder","valueInteger").as_i64().unwrap_or(index as i64),
+        "sortOrder":integer(get("sortOrder","valueInteger"))?.unwrap_or(index as i64),
         "isOptional":get("isOptional","valueBoolean").as_bool().unwrap_or(false),
-    })
+    }))
 }
 
 /// Project an R4 HealthcareService to the catalog request fields.
@@ -135,6 +135,6 @@ pub fn catalog_input(resource: &Value) -> Result<Value, &'static str> {
         "price":ext.price(),
         "bookable":ext.booking(resource["id"].as_str().unwrap_or_default()),
         "package":ext.package(),
-        "packageItems":ext.items(),
+        "packageItems":ext.items()?,
     }))
 }

@@ -1,4 +1,5 @@
 use serde_json::{Value, from_str, from_value, json};
+use yc_shared::catalog::calculations::{BreakdownItem, package_totals};
 use yc_shared::catalog::fhir::{
     CatalogProduct, SearchMode, bundle, catalog_input, healthcare_service,
 };
@@ -13,6 +14,34 @@ fn minimal() -> CatalogProduct {
         "kind":"CONSULTATION", "code":"", "legacyServiceId":"", "specialityId":""
     }))
     .unwrap()
+}
+
+#[test]
+fn decimal_quantities_and_exponent_sort_order_survive_through_package_totals() {
+    let payload: Value = from_str(r#"{
+        "resourceType":"HealthcareService",
+        "extension":[{"url":"https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item",
+          "extension":[{"url":"quantity","valueInteger":2.0},{"url":"sortOrder","valueInteger":3e0},
+            {"url":"overridePrice","valueDecimal":25}]}]
+    }"#).unwrap();
+    let package = catalog_input(&payload).unwrap();
+    let item = &package["packageItems"][0];
+    assert_eq!(item["quantity"], 2);
+    assert_eq!(item["sortOrder"], 3);
+    let line = BreakdownItem {
+        quantity: item["quantity"].as_f64().unwrap(),
+        unit_price: item["overridePrice"].as_f64().unwrap(),
+        discount: 10.0,
+    };
+    let totals = package_totals(&[line], 20.0, None);
+    assert_eq!((totals.gross_total, totals.total_cost), (50.0, 36.0));
+    for field in [0, 1] {
+        for invalid in ["2.5", "9007199254740992", "-9007199254740992", r#""2""#] {
+            let mut bad = payload.clone();
+            bad["extension"][0]["extension"][field]["valueInteger"] = from_str(invalid).unwrap();
+            assert!(catalog_input(&bad).is_err());
+        }
+    }
 }
 
 #[test]

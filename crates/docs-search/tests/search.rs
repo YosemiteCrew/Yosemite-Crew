@@ -121,7 +121,20 @@ fn excerpts_match_utf16_slicing_even_inside_a_supplementary_character() {
         format!("{prefix}🐾")
     );
     let index = build_index(vec![page("a.md", &format!("{prefix}a🐾tail"))]).unwrap();
-    assert!(String::from_utf8(index).unwrap().ends_with("a\\ud83d\"}]"));
+    assert!(index.ends_with(br#"a\ud83d"}]"#));
+    let docs: Vec<SearchDoc> = serde_json::from_slice(&index).unwrap();
+    assert_eq!(docs[0].text, format!("{prefix}a"));
+    assert_eq!(
+        rank(&docs, "éa", SearchMode::Strict, str::cmp),
+        [Match { index: 0, score: 1 }]
+    );
+    for query in ["🐾", "tail", "�"] {
+        assert!(rank(&docs, query, SearchMode::Strict, str::cmp).is_empty());
+    }
+    for bad in [r#""a\ud83d""#, r#""\udc00""#, "false"] {
+        let doc = format!(r#"{{"title":"Guide","text":{bad}}}"#);
+        assert!(serde_json::from_str::<SearchDoc>(&doc).is_err());
+    }
 }
 
 fn doc(title: &str, text: &str) -> SearchDoc {

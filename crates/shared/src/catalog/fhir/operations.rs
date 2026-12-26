@@ -1,4 +1,5 @@
 //! FHIR Parameters for catalog searches and selection resolution.
+use super::integer;
 use crate::catalog::calculations::CatalogItemType;
 use crate::ecma_whitespace;
 use serde::{Deserialize, Serialize};
@@ -116,7 +117,7 @@ pub fn search_request(resource: &Value) -> Result<SearchRequest<'_>, String> {
         include_nested_breakdown: params.get("includeNestedBreakdown")["valueBoolean"]
             .as_bool()
             .unwrap_or(false),
-        page: params.get("page")["valueInteger"].as_i64(),
-        page_size: params.get("pageSize")["valueInteger"].as_i64(),
+        page: integer(&params.get("page")["valueInteger"])?,
+        page_size: integer(&params.get("pageSize")["valueInteger"])?,
     })
 }
