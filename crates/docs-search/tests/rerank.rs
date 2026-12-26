@@ -25,7 +25,7 @@ fn answers(levels: &[usize]) -> Value {
     result
 }
 
-fn submit(index: &mut Reranker, query: &str, now: u64, score: &mut Score<'_>) -> Value {
+fn submit(index: &Reranker, query: &str, now: u64, score: &mut Score<'_>) -> Value {
     let payload = json!({"query":query}).to_string();
     let result = index.post(None, payload.as_bytes(), now, str::cmp, Some(score));
     assert_eq!(result.status, 200);
@@ -47,7 +47,7 @@ fn http_limits_apply_to_both_the_length_header_and_actual_stream() {
         assert_eq!(r.cache_control, "no-store");
         assert_eq!(r.body, json!({"order":null}));
     }
-    let mut index = pages(1);
+    let index = pages(1);
     rejected(index.post(Some(4097), Unreadable, 0, str::cmp, None), 413);
     rejected(index.post(None, Unreadable, 0, str::cmp, None), 400);
     let mut body = json!({"query":"visit"}).to_string();
@@ -80,8 +80,8 @@ fn http_limits_apply_to_both_the_length_header_and_actual_stream() {
 
 #[test]
 fn candidate_payload_is_bounded_and_only_contains_public_search_fields() {
-    let mut index = pages(30);
-    let result = submit(&mut index, "\u{feff} VISIT \t GUIDE ", 0, &mut |request| {
+    let index = pages(30);
+    let result = submit(&index, "\u{feff} VISIT \t GUIDE ", 0, &mut |request| {
         assert_eq!(request.timeout_ms, 800);
         assert_eq!(request.max_retries, 0);
         let questions = request.questions().collect::<Vec<_>>();
@@ -108,7 +108,7 @@ fn candidate_payload_is_bounded_and_only_contains_public_search_fields() {
 
 #[test]
 fn ordering_uses_relevance_then_score_then_the_callers_locale() {
-    let mut index = pages(5);
+    let index = pages(5);
     let response = index.post(
         None,
         br#"{"query":"Visit"}"#.as_slice(),
@@ -121,7 +121,7 @@ fn ordering_uses_relevance_then_score_then_the_callers_locale() {
         json!({"order":["/docs/3","/docs/2","/docs/4"]})
     );
     let mut score = |_: Request<'_>| Some(answers(&[0, 0, 0, 0, 0]));
-    let order = submit(&mut index, "visit 04", 2, &mut score);
+    let order = submit(&index, "visit 04", 2, &mut score);
     assert_eq!(
         order,
         json!({"order":["/docs/4","/docs/0","/docs/1","/docs/2","/docs/3"]})
@@ -131,19 +131,16 @@ fn ordering_uses_relevance_then_score_then_the_callers_locale() {
 #[test]
 fn missing_or_malformed_scores_leave_the_deterministic_order_alone() {
     assert!(Reranker::from_index(b"not an index").is_err());
-    let mut index = pages(2);
+    let index = pages(2);
     let fallback = json!({"order":null});
     for q in [" ", "unmatched"] {
         assert_eq!(
-            submit(&mut index, q, 0, &mut |_| panic!("no candidates")),
+            submit(&index, q, 0, &mut |_| panic!("no candidates")),
             fallback
         );
     }
     for reply in [None, Some(json!({})), Some(answers(&[0]))] {
-        assert_eq!(
-            submit(&mut index, "visit", 1, &mut |_| reply.clone()),
-            fallback
-        );
+        assert_eq!(submit(&index, "visit", 1, &mut |_| reply.clone()), fallback);
     }
     for bad in [
         json!([]),
@@ -160,84 +157,75 @@ fn missing_or_malformed_scores_leave_the_deterministic_order_alone() {
             reply["answers"]["candidate_1"]["probabilities"]["2"] = bad;
         }
         assert_eq!(
-            submit(&mut index, "visit", 3, &mut |_| Some(reply.clone())),
+            submit(&index, "visit", 3, &mut |_| Some(reply.clone())),
             fallback
         );
     }
     let mut tied = answers(&[3, 1]);
     tied["answers"]["candidate_0"]["probabilities"]["0"] = json!(0.85);
     assert_eq!(
-        submit(&mut index, "visit", 4, &mut |_| Some(tied.clone())),
+        submit(&index, "visit", 4, &mut |_| Some(tied.clone())),
         json!({"order":["/docs/0","/docs/1"]})
     );
 }
 
 #[test]
 fn cache_hits_expire_at_five_minutes_and_never_cross_indexes() {
-    let mut index = pages(1);
+    let index = pages(1);
     let mut direct = |_: Request<'_>| Some(answers(&[0]));
     let mut irrelevant = |_: Request<'_>| Some(answers(&[3]));
-    let first = submit(&mut index, "Visit guide", 10, &mut direct);
+    let first = submit(&index, "Visit guide", 10, &mut direct);
     assert_eq!(first, json!({"order":["/docs/0"]}));
     assert_eq!(
-        submit(&mut index, "  visit \n GUIDE  ", 300009, &mut |_| panic!(
+        submit(&index, "  visit \n GUIDE  ", 300009, &mut |_| panic!(
             "cached"
         )),
         first
     );
     assert_eq!(
-        submit(&mut index, "visit guide", 300010, &mut irrelevant),
+        submit(&index, "visit guide", 300010, &mut irrelevant),
         json!({"order":[]})
     );
-    assert_eq!(
-        submit(&mut pages(1), "visit guide", 300011, &mut direct),
-        first
-    );
+    assert_eq!(submit(&pages(1), "visit guide", 300011, &mut direct), first);
 }
 
 #[test]
 fn capacity_evicts_the_oldest_insertion_without_refreshing_on_reads() {
-    let mut index = pages(1);
+    let index = pages(1);
     let mut direct = |_: Request<'_>| Some(answers(&[0]));
     for i in 0..256 {
-        submit(&mut index, &format!("visit number{i}"), 1, &mut direct);
+        submit(&index, &format!("visit number{i}"), 1, &mut direct);
     }
-    submit(&mut index, "visit number0", 1, &mut |_| {
-        panic!("still cached")
-    });
-    submit(&mut index, "visit new", 1, &mut direct);
+    submit(&index, "visit number0", 1, &mut |_| panic!("still cached"));
+    submit(&index, "visit new", 1, &mut direct);
     assert_eq!(
-        submit(&mut index, "visit number0", 1, &mut |_| None),
+        submit(&index, "visit number0", 1, &mut |_| None),
         json!({"order":null})
     );
     assert_eq!(
-        submit(&mut index, "visit number1", 1, &mut |_| panic!(
-            "still cached"
-        )),
+        submit(&index, "visit number1", 1, &mut |_| panic!("still cached")),
         json!({"order":["/docs/0"]})
     );
 }
 
 #[test]
 fn the_candidate_budget_counts_failed_calls_but_not_cache_hits() {
-    let mut index = pages(25);
+    let index = pages(25);
     let mut score = |_: Request<'_>| Some(answers(&[3; 25]));
-    submit(&mut index, "visit", 0, &mut score);
+    submit(&index, "visit", 0, &mut score);
     for _ in 0..19 {
-        submit(&mut index, "visit retry", 1, &mut |_| None);
+        submit(&index, "visit retry", 1, &mut |_| None);
     }
     assert_eq!(
-        submit(&mut index, "visit", 59_999, &mut |_| panic!("cached")),
+        submit(&index, "visit", 59_999, &mut |_| panic!("cached")),
         json!({"order":[]})
     );
     assert_eq!(
-        submit(&mut index, "visit next", 59_999, &mut |_| panic!(
-            "over budget"
-        )),
+        submit(&index, "visit next", 59_999, &mut |_| panic!("over budget")),
         json!({"order":null})
     );
     assert_eq!(
-        submit(&mut index, "visit next", 60_000, &mut score),
+        submit(&index, "visit next", 60_000, &mut score),
         json!({"order":[]})
     );
 }

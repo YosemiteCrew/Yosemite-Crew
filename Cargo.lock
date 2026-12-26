@@ -2329,8 +2329,13 @@ dependencies = [
 name = "yc-docs-search"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "http",
+ "http-body",
+ "http-body-util",
  "serde",
  "serde_json",
+ "tokio",
  "yc-shared",
 ]
 

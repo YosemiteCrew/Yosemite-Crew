@@ -1,10 +1,13 @@
 //! Server-side document ordering. The client keeps its own ranking when order is null.
-use crate::{SearchDoc, SearchMode, excerpt, rank};
+pub mod http;
+
+use crate::{Match, SearchDoc, SearchMode, excerpt, rank};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::io::Read;
+use std::sync::Mutex;
 use yc_shared::ecma_whitespace;
 
 const BODY_LIMIT: usize = 4096;
@@ -137,6 +140,11 @@ struct Cached {
 pub struct Reranker {
     docs: Vec<SearchDoc>,
     links: Vec<Link>,
+    usage: Mutex<Usage>,
+}
+
+#[derive(Default)]
+struct Usage {
     cache: VecDeque<Cached>,
     window_start: u64,
     judged: usize,
@@ -164,15 +172,13 @@ impl Reranker {
         Ok(Self {
             docs,
             links,
-            cache: VecDeque::new(),
-            window_start: 0,
-            judged: 0,
+            usage: Mutex::default(),
         })
     }
 
     /// The HTTP adapter supplies the length header, body stream, clock, locale and optional scorer.
     pub fn post(
-        &mut self,
+        &self,
         declared: Option<u64>,
         body: impl Read,
         now_ms: u64,
@@ -183,38 +189,39 @@ impl Reranker {
             Ok(q) => q,
             Err(status) => return Response::new(status, None),
         };
-        let order = score.and_then(|score| self.order(query, now_ms, compare, score));
+        let Some(score) = score else {
+            return Response::new(200, None);
+        };
+        let (hits, request) = match self.prepare(&query, now_ms, compare) {
+            Ok(jobs) => jobs,
+            Err(response) => return response,
+        };
+        let order = score(request).and_then(|reply| self.finish(query, now_ms, hits, reply));
         Response::new(200, order)
     }
 
-    fn reserve(&mut self, now: u64, count: usize) -> bool {
-        if now.saturating_sub(self.window_start) >= MINUTE_MS {
-            self.window_start = now;
-            self.judged = 0;
-        }
-        if self.judged + count > CANDIDATE_LIMIT {
-            return false;
-        }
-        self.judged += count;
-        true
-    }
-
-    fn order(
-        &mut self,
-        query: String,
+    fn prepare<'a>(
+        &'a self,
+        query: &'a str,
         now: u64,
         compare: impl Fn(&str, &str) -> Ordering,
-        score: &mut Score<'_>,
-    ) -> Option<Vec<String>> {
-        if let Some(i) = self.cache.iter().position(|v| v.query == query) {
-            if self.cache[i].expires_at > now {
-                return Some(self.cache[i].order.clone());
-            }
-            self.cache.remove(i);
+    ) -> Result<(Vec<Match>, Request<'a>), Response> {
+        let fallback = || Response::new(200, None);
+        let hits = rank(&self.docs, query, SearchMode::Candidates, compare);
+        if hits.is_empty() {
+            return Err(fallback());
         }
-        let hits = rank(&self.docs, &query, SearchMode::Candidates, compare);
-        if hits.is_empty() || !self.reserve(now, hits.len()) {
-            return None;
+        {
+            let mut usage = self.usage.lock().map_err(|_| fallback())?;
+            if let Some(i) = usage.cache.iter().position(|v| v.query == query) {
+                if usage.cache[i].expires_at > now {
+                    return Err(Response::new(200, Some(usage.cache[i].order.clone())));
+                }
+                usage.cache.remove(i);
+            }
+            if !usage.reserve(now, hits.len()) {
+                return Err(fallback());
+            }
         }
         let candidates = hits
             .iter()
@@ -226,15 +233,25 @@ impl Reranker {
                     text: excerpt(&doc.text, 300).ok()?,
                 })
             })
-            .collect::<Option<Vec<_>>>()?;
-        let reply = score(Request {
-            state: State {
-                query: &query,
-                candidates,
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(fallback)?;
+        Ok((
+            hits,
+            Request {
+                state: State { query, candidates },
+                timeout_ms: 800,
+                max_retries: 0,
             },
-            timeout_ms: 800,
-            max_retries: 0,
-        })?;
+        ))
+    }
+
+    fn finish(
+        &self,
+        query: String,
+        now: u64,
+        hits: Vec<Match>,
+        reply: Value,
+    ) -> Option<Vec<String>> {
         // Retrieval already sorted ties by descending score and localized title.
         let mut direct = Vec::new();
         let mut related = Vec::new();
@@ -247,14 +264,34 @@ impl Reranker {
             }
         }
         direct.extend(related);
-        if self.cache.len() == CACHE_SIZE {
-            self.cache.pop_front();
+        let mut usage = self.usage.lock().ok()?;
+        if usage.cache.len() == CACHE_SIZE {
+            usage.cache.pop_front();
         }
-        self.cache.push_back(Cached {
+        let entry = Cached {
             query,
             expires_at: now.saturating_add(TTL_MS),
             order: direct.clone(),
-        });
+        };
+        if let Some(prior) = usage.cache.iter_mut().find(|c| c.query == entry.query) {
+            *prior = entry;
+        } else {
+            usage.cache.push_back(entry);
+        }
         Some(direct)
+    }
+}
+
+impl Usage {
+    fn reserve(&mut self, now: u64, count: usize) -> bool {
+        if now.saturating_sub(self.window_start) >= MINUTE_MS {
+            self.window_start = now;
+            self.judged = 0;
+        }
+        if self.judged + count > CANDIDATE_LIMIT {
+            return false;
+        }
+        self.judged += count;
+        true
     }
 }

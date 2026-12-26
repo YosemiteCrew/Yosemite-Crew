@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
-use yc_docs_search::{Match, Page, SearchDoc, SearchMode, build_index, rank};
+use yc_docs_search::{Match, Page, SearchDoc, SearchMode, build_index, rank, write_index};
 
 fn run(input: &[u8]) -> Output {
     run_with_output(input, Stdio::piped())
@@ -57,6 +57,47 @@ fn malformed_pages_fail_without_echoing_input_or_writing_a_partial_index() {
         String::from_utf8(result.stderr).unwrap(),
         "Could not index documentation. Expected a JSON array of pages.\n"
     );
+}
+
+#[test]
+fn short_writes_fail_at_the_array_start_each_entry_and_the_closing_bracket() {
+    let pages = || vec![page("guides/a", "Visits"), page("index.md", "Café")];
+    let expected = concat!(
+        r#"[{"title":"Guide","href":"/docs/guide","section":"Guides","text":"Visits"},"#,
+        r#"{"title":"Guide","href":"/docs/guide","section":"Overview","text":"Café"}]"#,
+    )
+    .as_bytes();
+    assert_eq!(build_index(pages()).unwrap(), expected);
+    for limit in 0..expected.len() {
+        let mut buffer = vec![0; limit];
+        let failure = write_index(pages(), &mut buffer[..]).unwrap_err();
+        assert_eq!(failure.io_error_kind(), Some(std::io::ErrorKind::WriteZero));
+        assert_eq!(buffer, &expected[..limit]);
+    }
+}
+
+#[test]
+fn a_late_malformed_page_cannot_publish_the_first_document() {
+    let result = run(br#"[{"title":"One","file":"one","href":"/one","body":"First"},{}]"#);
+    assert!(!result.status.success());
+    assert_eq!(result.stdout, b"");
+    assert_eq!(
+        result.stderr,
+        b"Could not index documentation. Expected a JSON array of pages.\n"
+    );
+}
+
+#[test]
+fn closed_output_reports_an_error_while_writing_a_large_index() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let input = vec![
+        json!({"file":"guide.md","title":"Guide","href":"/guide","body":"界".repeat(4000)});
+        4
+    ];
+    let result = run_with_output(&serde_json::to_vec(&input).unwrap(), writer.into());
+    assert!(!result.status.success());
+    assert_eq!(result.stderr, b"Could not write the search index.\n");
 }
 
 #[test]
