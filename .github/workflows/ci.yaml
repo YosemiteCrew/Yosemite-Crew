@@ -113,6 +113,23 @@ jobs:
     if: needs.core.outputs.frontend == 'true'
     uses: ./.github/workflows/frontend-quality.yml
 
+  rust:
+    name: Rust compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+      RUST_TEST_THREADS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy llvm-tools-preview
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo install cargo-llvm-cov --locked --version '=0.9.4'
+      - run: cargo llvm-cov --locked --workspace --fail-under-lines 95 --fail-under-functions 95 --fail-under-regions 95
+
   mobile-version:
     name: Mobile version preflight
     # mobile-release.yml runs this same check, but only once a release tag has
@@ -195,7 +212,7 @@ jobs:
     # required on either ruleset" for some time after the switchover, which
     # points a reader at the opposite action.
     if: always()
-    needs: [core, test, migration, sonar, frontend-quality, mobile-version, story-coverage]
+    needs: [core, test, migration, sonar, frontend-quality, mobile-version, story-coverage, rust]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
