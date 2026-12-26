@@ -112,7 +112,13 @@
   width: 0%;
   height: 1px;
   background: var(--color-text-brand);
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* The underline only grows gradually for readers who have not asked for less
+   motion; otherwise it simply appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .FtLinks a::after {
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
 }
 
 .FtLinks a:hover,

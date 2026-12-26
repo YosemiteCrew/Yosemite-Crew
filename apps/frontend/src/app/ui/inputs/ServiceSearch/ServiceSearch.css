@@ -55,7 +55,7 @@
   align-self: stretch;
   border-radius: 10px;
   cursor: pointer;
-  transition: all 0.3s ease-in-out;
+  transition: background-color 0.3s ease-in-out;
 }
 .service-search-speciality:hover,
 .service-search-speciality[aria-selected='true'] {
