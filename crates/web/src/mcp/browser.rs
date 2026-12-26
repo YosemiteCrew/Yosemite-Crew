@@ -1,4 +1,5 @@
 use super::configuration;
+use crate::guard::{Lease, Screen};
 use js_sys::{Function, JsString, Promise, Reflect};
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::{JsCast, prelude::*};
@@ -26,6 +27,7 @@ fn selected(section: &Element, target: usize, base: &str) -> Result<(), JsValue>
 }
 
 struct View {
+    lease: Lease,
     root: Element,
     field: HtmlInputElement,
     base: String,
@@ -37,6 +39,9 @@ struct View {
 
 impl View {
     fn refresh(&self) -> Result<(), JsValue> {
+        if !self.lease.active(Screen::Developer) {
+            return Ok(());
+        }
         let value =
             Reflect::get(&self.field, &JsValue::from_str("value"))?.dyn_into::<JsString>()?;
         let panel = self.root.query_selector(".MCPExport")?;
@@ -63,6 +68,9 @@ impl View {
     }
 
     fn click(&self, event: Event) -> Result<(), JsValue> {
+        if !self.lease.active(Screen::Developer) {
+            return Ok(());
+        }
         let Some(target) = event.target().and_then(|e| e.dyn_into::<Element>().ok()) else {
             return Ok(());
         };
@@ -85,7 +93,11 @@ impl View {
                 .ok_or_else(|| JsValue::from_str("Invalid configuration"))?
                 .text;
             let caption = child(&button, "span")?;
+            let lease = self.lease.clone();
             spawn_local(async move {
+                if !lease.active(Screen::Developer) {
+                    return;
+                }
                 let _ = copy(&text, caption).await;
             });
         }
@@ -111,16 +123,14 @@ async fn copy(text: &str, caption: Element) -> Result<(), JsValue> {
     Ok(())
 }
 
-#[wasm_bindgen]
-pub struct McpBindings {
+struct McpBindings {
     view: Rc<View>,
     input: Closure<dyn FnMut(Event)>,
     click: Closure<dyn FnMut(Event)>,
 }
 
 /// Attach to the portal's existing labelled page after access is granted.
-#[wasm_bindgen]
-pub fn mount_mcp(root: Element, base: String) -> Result<McpBindings, JsValue> {
+fn mount_mcp(root: Element, base: String, lease: Lease) -> Result<McpBindings, JsValue> {
     let base = super::portal_address(option_env!("NEXT_PUBLIC_BASE_URL").unwrap_or(""), &base)
         .ok_or_else(|| JsValue::from_str("Invalid portal API address"))?
         .to_owned();
@@ -131,6 +141,7 @@ pub fn mount_mcp(root: Element, base: String) -> Result<McpBindings, JsValue> {
         .first_element_child()
         .ok_or_else(|| JsValue::from_str("Missing setup hint"))?;
     let view = Rc::new(View {
+        lease,
         field: child(&root, ".MCPInput")?.dyn_into::<HtmlInputElement>()?,
         empty_hint: child(&root, ".MCPText--hint")?,
         option: Cell::new(0),
@@ -171,6 +182,22 @@ impl Drop for McpBindings {
             .root
             .remove_event_listener_with_callback("click", self.click.as_ref().unchecked_ref());
         self.view.field.set_value("");
-        let _ = self.view.refresh();
     }
+}
+
+#[wasm_bindgen(js_name=mount_mcp)]
+pub fn bind(
+    root: Element,
+    base: String,
+    instance: u32,
+    read: Function,
+    subscribe: Function,
+    sign_out: Function,
+    push: Function,
+) -> Result<crate::guard::browser::Portal, JsValue> {
+    crate::guard::browser::bind(root, read, subscribe, sign_out, push, move |slot, lease| {
+        slot.set_inner_html(&super::page(instance));
+        let view = mount_mcp(slot, base.clone(), lease)?;
+        Ok(Box::new(move || drop(view)))
+    })
 }

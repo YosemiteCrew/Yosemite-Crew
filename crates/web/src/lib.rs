@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use url::Url;
 mod display;
+pub mod guard;
 pub mod mcp;
 struct Field {
     name: &'static str,
