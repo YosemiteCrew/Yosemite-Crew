@@ -101,6 +101,18 @@ fn an_unconfigured_store_keeps_edits_and_never_invents_a_pull_position() {
 }
 
 #[test]
+fn endpoint_authority_cannot_carry_user_information() {
+    let mut url = reqwest::Url::parse("https://example.invalid/sync").unwrap();
+    url.set_username("sample").unwrap();
+    assert!(MutationUpload::new(Some(url.as_str())).is_err());
+    url.set_username("").unwrap();
+    url.set_password(Some("sample")).unwrap();
+    assert!(MutationUpload::new(Some(url.as_str())).is_err());
+    url.set_password(None).unwrap();
+    assert!(MutationUpload::new(Some(url.as_str())).is_ok());
+}
+
+#[test]
 fn interrupted_connections_do_not_acknowledge_changes_or_expose_the_address() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}/private-practice", listener.local_addr().unwrap());

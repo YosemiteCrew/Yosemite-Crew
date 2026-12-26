@@ -1,5 +1,5 @@
 //! The desktop mutation endpoint accepts uploads only.
-use reqwest::{Url, blocking::Client, header::CONTENT_TYPE, redirect};
+use reqwest::{Url, blocking::Client, redirect};
 use std::time::Duration;
 use yc_shared::sync::{Acknowledgement, ChangeBatch, Row, Transport};
 
@@ -52,12 +52,10 @@ impl Transport for MutationUpload {
             return Err("Unregistered offline table".into());
         }
         let url = self.endpoint.as_ref().ok_or(NO_ENDPOINT)?;
-        let payload = serde_json::to_vec(&rows).map_err(|e| e.to_string())?;
         let response = self
             .client
             .post(url.clone())
-            .header(CONTENT_TYPE, "application/json")
-            .body(payload)
+            .json(&rows)
             .send()
             .map_err(|error| error.without_url().to_string())?;
         Ok(Acknowledgement {
