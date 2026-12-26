@@ -150,10 +150,19 @@ fn allocate(
         .iter()
         .map(|line| to_ledger_minor_units(line.net_amount, exponent))
         .collect::<Result<Vec<_>, _>>()?;
+    let units = to_ledger_minor_units(discount, exponent)?;
+    Ok(allocate_minor_units(&bases, units)
+        .into_iter()
+        .map(|units| from_ledger_minor_units(units, exponent))
+        .collect())
+}
+
+/// Distribute a discount after converting every amount to the same units.
+pub(crate) fn allocate_minor_units(bases: &[f64], discount: f64) -> Vec<f64> {
     let total: f64 = bases.iter().sum();
-    let units = to_ledger_minor_units(discount, exponent)?.min(total);
-    if units == 0.0 {
-        return Ok(vec![0.0; lines.len()]);
+    let units = discount.min(total);
+    if total == 0.0 || units == 0.0 {
+        return vec![0.0; bases.len()];
     }
     let mut shares: Vec<_> = bases
         .iter()
@@ -162,7 +171,7 @@ fn allocate(
     let mut remainder = units - shares.iter().sum::<f64>();
     // Distribute in input order, skipping exhausted lines on the first pass.
     for capped in [true, false] {
-        for (share, base) in shares.iter_mut().zip(&bases) {
+        for (share, base) in shares.iter_mut().zip(bases) {
             if remainder <= 0.0 {
                 break;
             }
@@ -172,10 +181,7 @@ fn allocate(
             }
         }
     }
-    Ok(shares
-        .into_iter()
-        .map(|units| from_ledger_minor_units(units, exponent))
-        .collect())
+    shares
 }
 
 pub fn calculate_invoice_pricing(
