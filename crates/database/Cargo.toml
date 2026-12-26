@@ -8,5 +8,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated", "tzdb-bundle-platform"] }
 url = "2.5.9"
 yc-shared = { path = "../shared" }
