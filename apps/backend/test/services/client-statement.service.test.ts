@@ -1376,7 +1376,7 @@ describe("dated invoice revisions", () => {
           status: "REFUNDED",
           recordedAt: { gt: cutOff },
         },
-        select: { invoiceId: true, status: true, recordedAt: true },
+        select: { invoiceId: true },
         distinct: ["invoiceId"],
       });
     });
@@ -1539,6 +1539,7 @@ beforeEach(() => {
   mockedPrisma.providerReceiptRefund.findMany.mockResolvedValue([]);
   mockedPrisma.providerReceiptAllocation.findMany.mockResolvedValue([]);
   mockedPrisma.invoiceRevision.findMany.mockImplementation(async (args) => {
+    if (args?.where?.status) return [];
     if (args?.select) return [{ invoiceId: "invoice-1" }];
     const rows: StatementInvoice[] =
       await mockedPrisma.invoice.findMany.mock.results.at(-1)?.value;

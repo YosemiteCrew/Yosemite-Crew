@@ -1348,17 +1348,10 @@ const loadLaterRefundCloses = async (
       status: "REFUNDED",
       recordedAt: { gt: periodEnd },
     },
-    select: { invoiceId: true, status: true, recordedAt: true },
+    select: { invoiceId: true },
     distinct: ["invoiceId"],
   });
-  return new Set(
-    closes
-      .filter(
-        (revision) =>
-          revision.status === "REFUNDED" && revision.recordedAt > periodEnd,
-      )
-      .map((revision) => revision.invoiceId),
-  );
+  return new Set(closes.map((revision) => revision.invoiceId));
 };
 
 export const ClientStatementService = {
