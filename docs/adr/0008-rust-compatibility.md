@@ -22,6 +22,18 @@ Move one observable behavior at a time into a shared Rust workspace. Compare eac
 
 Rust owns application decisions. Keep browser bindings, operating system entry points and third-party interfaces narrow and review each remaining dependency explicitly. Test the packaged applications as well as their shared libraries.
 
+### Acceptance scenarios
+
+Run the same scenarios with the current release, its replacement and a mix of both versions. Record the expected result and the result observed on each platform.
+
+- Use two practices and staff with different duties. Compare the records and actions available to each person after signing in, switching practices, returning after a session expires and signing out. Each person must see only the work available to them in the selected practice.
+- Create, edit and cancel an appointment. Compare the activity history, including who made each change, which practice it belongs to and when it occurred.
+- Retry a payment and a partial refund. Each takes effect once. Compare receipts, open balances and statements dated before and after each event. Reopening an earlier statement must preserve its original totals.
+- Upgrade a copy of existing records, add a record with each version and restore the earlier application. Both versions must be able to open the records with their attachments, dates, amounts and relationships intact.
+- Install and update signed mobile and desktop packages through each supported distribution channel in a test environment. Disconnect, make a supported offline change, restart and reconnect. Verify that pending changes survive the update and appear exactly once after reconnecting.
+
+Keep all existing release requirements in force throughout the transition. A replacement must provide equivalent evidence for every check that applies to the current implementation.
+
 ## Consequences
 
 ### Benefits
