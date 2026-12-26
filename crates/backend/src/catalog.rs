@@ -247,31 +247,49 @@ impl<'a> Catalog<'a> {
         for item in items {
             self.check_component(item, current)?;
         }
-        let Some(current) = current else {
-            return Ok(());
-        };
         let mut level: HashSet<_> = items
             .iter()
             .map(|item| item.child_product_item_id.as_str())
             .filter(|id| self.packages.contains_key(id))
             .collect();
-        if level.iter().any(|id| self.contains(id, current)) {
+        if current.is_some_and(|id| level.iter().any(|child| self.contains(child, id))) {
             return Err(Conflict::cycle("Package composition would create a cycle."));
         }
-        // Count the edited package as the first level. A shared descendant can occur at several depths.
-        for _ in 1..MAX_DEPTH {
+        // A new package also consumes one level. For edits, include the longest
+        // path from a containing package before counting the proposed children.
+        let depth = self.root_depth(current);
+        for _ in depth..MAX_DEPTH {
             level = level
                 .iter()
                 .flat_map(|id| self.packages[id].iter().copied())
                 .filter(|id| self.packages.contains_key(id))
                 .collect();
         }
-        if !level.is_empty() {
+        if depth > MAX_DEPTH || !level.is_empty() {
             return Err(Conflict {
                 details: Some(json!({"maxDepth":MAX_DEPTH})),
                 ..Conflict::cycle("Package nesting depth cannot exceed 3.")
             });
         }
         Ok(())
+    }
+
+    fn root_depth(&self, current: Option<&str>) -> usize {
+        let Some(current) = current else {
+            return 1;
+        };
+        let mut level = HashSet::from([current]);
+        for depth in 1..=MAX_DEPTH {
+            level = self
+                .packages
+                .iter()
+                .filter(|(_, children)| children.iter().any(|id| level.contains(id)))
+                .map(|(&id, _)| id)
+                .collect();
+            if level.is_empty() {
+                return depth;
+            }
+        }
+        MAX_DEPTH + 1
     }
 }

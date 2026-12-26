@@ -143,6 +143,36 @@ fn search_explains_direct_and_indirect_package_cycles() {
 }
 
 #[test]
+fn proposed_package_counts_the_new_root_and_all_affected_ancestors() {
+    let products = [
+        package("top", &[Some("middle")]),
+        package("middle", &[Some("bottom")]),
+        package("bottom", &[Some("service")]),
+        package("other", &[Some("service")]),
+        service("service", "org-a", true, json!([])),
+    ];
+    let catalog = Catalog::new("org-a", &products, &[]);
+    for (current, child) in [
+        (None, "middle"),
+        (Some("middle"), "other"),
+        (Some("bottom"), "service"),
+    ] {
+        catalog
+            .validate_composition(current, &[item(child, None)])
+            .unwrap();
+    }
+    for (current, child) in [(None, "top"), (Some("bottom"), "other")] {
+        let error = catalog
+            .validate_composition(current, &[item(child, None)])
+            .unwrap_err();
+        assert_eq!(error.status(), 409);
+        assert_eq!(error.code, "PACKAGE_HAS_CYCLE");
+        assert_eq!(error.message, "Package nesting depth cannot exceed 3.");
+        assert_eq!(to_value(error).unwrap()["details"], json!({"maxDepth":3}));
+    }
+}
+
+#[test]
 fn proposed_links_count_package_levels_without_changing_the_original_graph() {
     let products = [
         package("root", &[Some("a")]),
