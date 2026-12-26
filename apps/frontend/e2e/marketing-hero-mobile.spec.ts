@@ -203,4 +203,54 @@ test.describe('marketing motion follows the reduced-motion setting', () => {
     expect(motion.reveal.animationName).toBe('ycReveal');
     expect(motion.reveal.animationSeconds).toBeLessThan(0.001);
   });
+
+  test('does not replay a finished reveal when the setting changes', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(async () => {
+      const reveal = document.createElement('div');
+      reveal.id = 'motion-probe';
+      reveal.dataset.reveal = 'shown';
+      reveal.textContent = 'Revealed';
+      document.body.append(reveal);
+      await Promise.all(reveal.getAnimations().map((animation) => animation.finished));
+      reveal.dataset.starts = '0';
+      reveal.addEventListener('animationstart', () => {
+        reveal.dataset.starts = String(Number(reveal.dataset.starts) + 1);
+      });
+    });
+
+    const probe = page.locator('#motion-probe');
+    for (const reducedMotion of ['reduce', 'no-preference', 'reduce', 'no-preference'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      /* Two frames: the first applies the new setting's styles, the second is
+         where a restarted animation would announce itself. */
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+      await expect(probe).toHaveAttribute('data-starts', '0');
+      await expect(probe).toHaveCSS('opacity', '1');
+    }
+  });
+
+  test('moves a hovered button at once when less motion is asked for', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      const button = document.createElement('div');
+      button.id = 'motion-probe';
+      button.className = 'yc-btn-primary';
+      button.style.cssText = 'position:fixed;top:0;left:0;z-index:99999;padding:20px 40px';
+      document.body.append(button);
+    });
+    const transform = () =>
+      page.evaluate(() => getComputedStyle(document.querySelector('#motion-probe')!).transform);
+
+    await page.mouse.move(600, 600);
+    expect(await transform()).toBe('none');
+    await page.mouse.move(30, 20);
+    expect(await transform()).toBe('matrix(1, 0, 0, 1, 0, -2)');
+    await page.mouse.move(600, 600);
+    expect(await transform()).toBe('none');
+  });
 });
