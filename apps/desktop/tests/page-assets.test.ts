@@ -101,14 +101,48 @@ describe('page script dependencies', () => {
   });
 });
 
-// Decorative icons are hidden from assistive technology, or they carry a name.
-// A bare <svg> is announced as an unnamed graphic.
+// Decorative icons are hidden from assistive technology, or they carry a real
+// name. A bare <svg> is announced as an unnamed graphic, and so is one whose
+// label is empty or points at an element that is not on the page.
+const attributeOf = (tag: string, name: string): string | undefined =>
+  new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
+
+const unnamedIcons = (html: string): string[] =>
+  [...html.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/g)]
+    .filter(([icon]) => {
+      const tag = icon.slice(0, icon.indexOf('>') + 1);
+      if (attributeOf(tag, 'aria-hidden') === 'true') return false;
+      if (attributeOf(tag, 'aria-label')?.trim()) return false;
+      const labelledBy = attributeOf(tag, 'aria-labelledby')?.trim();
+      if (labelledBy && labelledBy.split(/\s+/).every((id) => html.includes(`id="${id}"`)))
+        return false;
+      return !/<title>\s*\S[\s\S]*?<\/title>/.test(icon);
+    })
+    .map(([icon]) => icon.slice(0, icon.indexOf('>') + 1));
+
 describe('local page icons', () => {
   test.each(htmlFiles)('%s names or hides every inline icon', (file) => {
-    const unnamed = [...readPage(file).matchAll(/<svg\b[^>]*>/g)]
-      .map((m) => m[0])
-      .filter((tag) => !/\b(aria-hidden|aria-label|aria-labelledby|role)=/.test(tag));
-    expect(unnamed).toEqual([]);
+    expect(unnamedIcons(readPage(file))).toEqual([]);
+  });
+
+  test.each([
+    '<svg viewBox="0 0 24 24"><path d="M0 0" /></svg>',
+    '<svg aria-hidden="false"><path d="M0 0" /></svg>',
+    '<svg role="img"><path d="M0 0" /></svg>',
+    '<svg aria-label=" "><path d="M0 0" /></svg>',
+    '<svg aria-labelledby="missing"><path d="M0 0" /></svg>',
+    '<svg><title> </title><path d="M0 0" /></svg>',
+  ])('reports %s as unnamed', (icon) => {
+    expect(unnamedIcons(icon)).toHaveLength(1);
+  });
+
+  test.each([
+    '<svg aria-hidden="true"><path d="M0 0" /></svg>',
+    '<svg aria-label="Offline"><path d="M0 0" /></svg>',
+    '<h2 id="heading">Sync</h2><svg aria-labelledby="heading"><path d="M0 0" /></svg>',
+    '<svg><title>Offline</title><path d="M0 0" /></svg>',
+  ])('accepts %s', (icon) => {
+    expect(unnamedIcons(icon)).toEqual([]);
   });
 });
 
