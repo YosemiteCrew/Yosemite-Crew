@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/backend",
     "crates/desktop",
     "crates/docs-search",
     "crates/mcp-server",
