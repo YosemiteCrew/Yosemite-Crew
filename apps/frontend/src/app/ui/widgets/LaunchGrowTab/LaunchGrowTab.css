@@ -244,7 +244,10 @@
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition:
+      background 0.3s ease,
+      color 0.3s ease,
+      box-shadow 0.3s ease;
     border: none;
     background: transparent;
     /* Transparent over the same fixed light-blue tab strip, so the label is
@@ -252,6 +255,18 @@
     color: var(--ink-fixed);
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  /* The selected tab also widens; that only eases for readers who have not
+     asked for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .mobile-tab-button {
+      transition:
+        background 0.3s ease,
+        color 0.3s ease,
+        box-shadow 0.3s ease,
+        flex-grow 0.3s ease;
+    }
   }
 
   .mobile-tab-button.active {

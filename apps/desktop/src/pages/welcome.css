@@ -223,9 +223,16 @@ body {
   cursor: pointer;
   overflow: hidden;
   box-shadow: 0 10px 26px var(--sh16);
-  transition:
-    transform 0.12s ease,
-    box-shadow 0.15s ease;
+  transition: box-shadow 0.15s ease;
+}
+
+/* The press only eases for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .cta {
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.15s ease;
+  }
 }
 
 .cta::before {

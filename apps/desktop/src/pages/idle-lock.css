@@ -145,9 +145,16 @@ body {
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background 0.15s ease,
-    transform 0.12s ease;
+  transition: background 0.15s ease;
+}
+
+/* The press only eases for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .unlock {
+    transition:
+      background 0.15s ease,
+      transform 0.12s ease;
+  }
 }
 
 .unlock svg {

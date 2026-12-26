@@ -32,13 +32,19 @@
      the rendered shadow rather than preserve it. Justified in the
      hardcoded-colours baseline, along with the hover state below. */
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 .team-slide-item .linkedin-badge:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
+}
+/* The lift only eases for readers who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .team-slide-item .linkedin-badge {
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease;
+  }
 }
 
 @media screen and (max-width: 1500px) {

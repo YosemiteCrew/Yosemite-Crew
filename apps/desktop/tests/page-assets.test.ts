@@ -100,3 +100,89 @@ describe('page script dependencies', () => {
     expect([...new Set(unmet)]).toEqual([]);
   });
 });
+
+// Decorative icons are hidden from assistive technology, or they carry a real
+// name. A bare <svg> is announced as an unnamed graphic, and so is one whose
+// label is empty or points at an element that is not on the page.
+const attributeOf = (tag: string, name: string): string | undefined =>
+  new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+
+const unnamedIcons = (html: string): string[] => {
+  const ids = new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]!));
+  return [...html.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/g)]
+    .filter(([icon]) => {
+      const tag = icon.slice(0, icon.indexOf('>') + 1);
+      if (attributeOf(tag, 'aria-hidden') === 'true') return false;
+      if (attributeOf(tag, 'aria-label')?.trim()) return false;
+      const labelledBy = attributeOf(tag, 'aria-labelledby')?.trim();
+      if (labelledBy && labelledBy.split(/\s+/).every((id) => ids.has(id))) return false;
+      return !/<title>\s*\S[\s\S]*?<\/title>/.test(icon);
+    })
+    .map(([icon]) => icon.slice(0, icon.indexOf('>') + 1));
+};
+
+describe('local page icons', () => {
+  test.each(htmlFiles)('%s names or hides every inline icon', (file) => {
+    expect(unnamedIcons(readPage(file))).toEqual([]);
+  });
+
+  test.each([
+    '<svg viewBox="0 0 24 24"><path d="M0 0" /></svg>',
+    '<svg aria-hidden="false"><path d="M0 0" /></svg>',
+    '<svg role="img"><path d="M0 0" /></svg>',
+    '<svg aria-label=" "><path d="M0 0" /></svg>',
+    '<svg aria-labelledby="missing"><path d="M0 0" /></svg>',
+    '<svg><title> </title><path d="M0 0" /></svg>',
+    '<svg data-aria-hidden="true"><path d="M0 0" /></svg>',
+    '<h2 data-id="heading">Sync</h2><svg aria-labelledby="heading"><path d="M0 0" /></svg>',
+    '<h2 id="axb">Sync</h2><svg aria-labelledby="a.b"><path d="M0 0" /></svg>',
+    '<h2 id="a">Sync</h2><svg aria-labelledby="a["><path d="M0 0" /></svg>',
+  ])('reports %s as unnamed', (icon) => {
+    expect(unnamedIcons(icon)).toHaveLength(1);
+  });
+
+  test.each([
+    '<svg aria-hidden="true"><path d="M0 0" /></svg>',
+    '<svg aria-label="Offline"><path d="M0 0" /></svg>',
+    '<h2 id="heading">Sync</h2><svg aria-labelledby="heading"><path d="M0 0" /></svg>',
+    '<svg><title>Offline</title><path d="M0 0" /></svg>',
+  ])('accepts %s', (icon) => {
+    expect(unnamedIcons(icon)).toEqual([]);
+  });
+});
+
+// A button that moves when pressed only eases that movement for people who have
+// not asked the system for less motion. The press itself still happens.
+describe('local page motion', () => {
+  const withoutMotionAllowedBlocks = (css: string): string => {
+    const marker = '@media (prefers-reduced-motion: no-preference) {';
+    let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (let start = rest.indexOf(marker); start !== -1; start = rest.indexOf(marker)) {
+      let depth = 1;
+      let end = start + marker.length;
+      while (depth > 0 && end < rest.length) {
+        if (rest[end] === '{') depth += 1;
+        if (rest[end] === '}') depth -= 1;
+        end += 1;
+      }
+      rest = rest.slice(0, start) + rest.slice(end);
+    }
+    return rest;
+  };
+  const transitionsOf = (css: string, selector: string): string[] =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((rule) => rule[1]!.trim() === selector)
+      .flatMap((rule) => [...rule[2]!.matchAll(/transition:([^;]+);/g)].map((m) => m[1]!));
+
+  test.each([
+    ['idle-lock.css', '.unlock'],
+    ['welcome.css', '.cta'],
+    ['whats-new.css', '.cta'],
+  ])('%s eases the %s press only when motion is allowed', (file, selector) => {
+    const css = readPage(file);
+    const always = transitionsOf(withoutMotionAllowedBlocks(css), selector);
+    expect(always.length).toBeGreaterThan(0);
+    expect(always.join(' ')).not.toContain('transform');
+    expect(transitionsOf(css, selector).join(' ')).toContain('transform');
+  });
+});
