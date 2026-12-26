@@ -1,0 +1,289 @@
+//! Store a practitioner's availability as one operation per request.
+mod membership;
+use super::{
+    Base, Db, Occupancy, OccupancyRow, OccupancyWindow, Range, Request, Response, Schedule, Scope,
+    Storage, StorageError, Timestamp, WebAuth, Weekly, handle, message,
+};
+use chrono::NaiveDateTime;
+use postgres::{
+    Client, Error, IsolationLevel, Row, Transaction,
+    error::SqlState,
+    types::{FromSqlOwned, ToSql},
+};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::cell::{Cell, RefCell};
+use uuid::Uuid;
+
+const FAILURE: &str = "Unable to load or save availability";
+const INVALID: StorageError = StorageError("Invalid availability record");
+
+fn retryable(error: &Error) -> bool {
+    matches!(
+        error.code(),
+        Some(&SqlState::T_R_SERIALIZATION_FAILURE | &SqlState::T_R_DEADLOCK_DETECTED)
+    )
+}
+
+/// Run on the server's blocking connection worker with the verified web session.
+/// Re-read the entire week after a concurrent edit. Never replay a lost reply.
+pub fn dispatch(client: &mut Client, request: Request<'_>, auth: &impl WebAuth) -> Response {
+    transaction(client, |mut store| {
+        handle(Request { ..request }, auth, &mut store)
+    })
+}
+
+pub(super) fn web(client: &mut Client, request: Request<'_>, user: &str) -> Response {
+    transaction(client, |mut store| {
+        let auth = membership::Practitioner { user, store };
+        handle(Request { ..request }, &auth, &mut store)
+    })
+}
+
+fn transaction(client: &mut Client, call: impl Fn(&Store<'_>) -> Response) -> Response {
+    let failure = || message(500, FAILURE);
+    for _ in 0..3 {
+        let Ok(tx) = client
+            .build_transaction()
+            .isolation_level(IsolationLevel::Serializable)
+            .start()
+        else {
+            return failure();
+        };
+        let store = Store {
+            tx: RefCell::new(tx),
+            retry: Cell::new(false),
+        };
+        let response = call(&store);
+        let tx = store.tx.into_inner();
+        if !(200..300).contains(&response.status) {
+            if tx.rollback().is_err() {
+                return failure();
+            }
+            if store.retry.get() {
+                continue;
+            }
+            return response;
+        }
+        match tx.commit() {
+            Ok(()) => return response,
+            Err(error) if retryable(&error) => continue,
+            Err(_) => return failure(),
+        }
+    }
+    failure()
+}
+
+struct Store<'a> {
+    tx: RefCell<Transaction<'a>>,
+    retry: Cell<bool>,
+}
+
+fn field<T: FromSqlOwned>(row: &Row, name: &str) -> Db<T> {
+    row.try_get(name).map_err(|_| INVALID)
+}
+
+fn instant(row: &Row, name: &str) -> Db<Timestamp> {
+    field::<NaiveDateTime>(row, name).map(|t| Timestamp(t.and_utc()))
+}
+
+fn read_json<T: DeserializeOwned>(row: &Row, name: &str) -> Db<T> {
+    serde_json::from_value(field(row, name)?).map_err(|_| INVALID)
+}
+
+fn bounds(range: Range) -> (NaiveDateTime, NaiveDateTime, bool) {
+    let (from, to, inclusive) = match range {
+        Range::Open { from, to } => (from, to, false),
+        Range::Inclusive { from, to } => (from, to, true),
+    };
+    (from.0.naive_utc(), to.0.naive_utc(), inclusive)
+}
+
+impl Store<'_> {
+    fn failed(&self, err: Error) -> StorageError {
+        self.retry.set(retryable(&err));
+        StorageError(FAILURE)
+    }
+
+    fn query(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Db<Vec<Row>> {
+        self.tx
+            .borrow_mut()
+            .query(sql, params)
+            .map_err(|e| self.failed(e))
+    }
+
+    fn write(&self, sql: &str, params: &[&(dyn ToSql + Sync)], count: Option<u64>) -> Db<()> {
+        let changed = self
+            .tx
+            .borrow_mut()
+            .execute(sql, params)
+            .map_err(|e| self.failed(e))?;
+        if count.is_some_and(|expected| changed != expected) {
+            return Err(StorageError(FAILURE));
+        }
+        Ok(())
+    }
+
+    fn schedules(&self, org: &str, user: Option<&str>) -> Db<Vec<Base>> {
+        self.query(
+            r#"SELECT id, "organisationId", "userId", "createdAt", "updatedAt",
+                      jsonb_build_object('dayOfWeek', "dayOfWeek", 'slots', slots) AS schedule
+               FROM "BaseAvailability"
+               WHERE "organisationId" = $1 AND ($2::text IS NULL OR "userId" = $2)
+               ORDER BY "userId", "dayOfWeek""#,
+            &[&org, &user],
+        )?
+        .iter()
+        .map(|row| {
+            Ok(Base {
+                id: field(row, "id")?,
+                organisation_id: field(row, "organisationId")?,
+                user_id: field(row, "userId")?,
+                schedule: read_json(row, "schedule")?,
+                created_at: instant(row, "createdAt")?,
+                updated_at: instant(row, "updatedAt")?,
+            })
+        })
+        .collect()
+    }
+}
+
+impl Storage for &Store<'_> {
+    fn base(&self, scope: Scope<'_>) -> Db<Vec<Base>> {
+        self.schedules(scope.org, Some(scope.user))
+    }
+
+    fn base_all(&self, org: &str) -> Db<Vec<Base>> {
+        self.schedules(org, None)
+    }
+
+    fn replace_base(&mut self, scope: Scope<'_>, rows: Vec<Schedule>) -> Db<()> {
+        self.write(
+            r#"DELETE FROM "BaseAvailability" WHERE "organisationId" = $1 AND "userId" = $2"#,
+            &[&scope.org, &scope.user],
+            None,
+        )?;
+        let entries = rows.iter().map(|day| {
+            json!({"id": Uuid::new_v4().to_string(), "dayOfWeek":day.day_of_week, "slots":day.slots})
+        }).collect();
+        self.write(
+            r#"INSERT INTO "BaseAvailability"
+                   (id, "organisationId", "userId", "dayOfWeek", slots, "createdAt", "updatedAt")
+               SELECT id, $1, $2, "dayOfWeek"::"DayOfWeek", slots,
+                      now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+               FROM jsonb_to_recordset($3) AS x(id text, "dayOfWeek" text, slots jsonb)"#,
+            &[&scope.org, &scope.user, &Value::Array(entries)],
+            Some(rows.len() as u64),
+        )
+    }
+
+    fn weekly(&self, scope: Scope<'_>, monday: Timestamp) -> Db<Option<Weekly>> {
+        self.query(
+            r#"SELECT id, "organisationId", "userId", "weekStartDate", overrides, "createdAt"
+               FROM "WeeklyAvailabilityOverride"
+               WHERE "organisationId" = $1 AND "userId" = $2 AND "weekStartDate" = $3"#,
+            &[&scope.org, &scope.user, &monday.0.naive_utc()],
+        )?
+        .first()
+        .map(|row| {
+            Ok(Weekly {
+                id: field(row, "id")?,
+                organisation_id: field(row, "organisationId")?,
+                user_id: field(row, "userId")?,
+                week_start_date: instant(row, "weekStartDate")?,
+                overrides: read_json(row, "overrides")?,
+                created_at: instant(row, "createdAt")?,
+            })
+        })
+        .transpose()
+    }
+
+    fn upsert_week(&mut self, scope: Scope<'_>, monday: Timestamp, rows: Vec<Schedule>) -> Db<()> {
+        self.write(
+            r#"INSERT INTO "WeeklyAvailabilityOverride"
+                   (id, "organisationId", "userId", "weekStartDate", overrides, "createdAt", "updatedAt")
+               VALUES ($1, $2, $3, $4, $5, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+               ON CONFLICT ("userId", "organisationId", "weekStartDate")
+               DO UPDATE SET overrides = excluded.overrides, "updatedAt" = excluded."updatedAt""#,
+            &[&Uuid::new_v4().to_string(), &scope.org, &scope.user, &monday.0.naive_utc(), &json!(rows)],
+            Some(1),
+        )
+    }
+
+    fn delete_week(&mut self, scope: Scope<'_>, monday: Timestamp) -> Db<()> {
+        self.write(
+            r#"DELETE FROM "WeeklyAvailabilityOverride"
+               WHERE "organisationId" = $1 AND "userId" = $2 AND "weekStartDate" = $3"#,
+            &[&scope.org, &scope.user, &monday.0.naive_utc()],
+            None,
+        )
+    }
+
+    fn occupancies(&self, scope: Scope<'_>, range: Range) -> Db<Vec<OccupancyRow>> {
+        let (from, to, inclusive) = bounds(range);
+        self.query(
+            r#"SELECT id, "organisationId", "userId", "startTime", "endTime",
+                      to_jsonb("sourceType") AS source, "referenceId", "createdAt", "updatedAt"
+               FROM "Occupancy"
+               WHERE "organisationId" = $1 AND "userId" = $2
+                 AND CASE WHEN $5 THEN "startTime" <= $4 AND "endTime" >= $3
+                          ELSE "startTime" < $4 AND "endTime" > $3 END"#,
+            &[&scope.org, &scope.user, &from, &to, &inclusive],
+        )?
+        .iter()
+        .map(|row| {
+            Ok(OccupancyRow {
+                id: field(row, "id")?,
+                organisation_id: field(row, "organisationId")?,
+                user_id: field(row, "userId")?,
+                occupancy: Occupancy {
+                    start_time: instant(row, "startTime")?,
+                    end_time: instant(row, "endTime")?,
+                    source_type: read_json(row, "source")?,
+                    reference_id: field(row, "referenceId")?,
+                },
+                created_at: instant(row, "createdAt")?,
+                updated_at: instant(row, "updatedAt")?,
+            })
+        })
+        .collect()
+    }
+
+    fn staff_blocks(&self, scope: Scope<'_>, range: Range) -> Db<Vec<OccupancyWindow>> {
+        let (from, to, inclusive) = bounds(range);
+        self.query(
+            r#"SELECT "startAt", "endAt" FROM "CalendarBlock"
+               WHERE "organisationId" = $1 AND "targetType" = 'STAFF' AND "targetId" = $2
+                 AND CASE WHEN $5 THEN "startAt" <= $4 AND "endAt" >= $3
+                          ELSE "startAt" < $4 AND "endAt" > $3 END"#,
+            &[&scope.org, &scope.user, &from, &to, &inclusive],
+        )?
+        .iter()
+        .map(|row| {
+            Ok(OccupancyWindow {
+                start_ms: instant(row, "startAt")?.millis(),
+                end_ms: instant(row, "endAt")?.millis(),
+            })
+        })
+        .collect()
+    }
+
+    fn insert(&mut self, scope: Scope<'_>, rows: Vec<Occupancy>, _bulk: bool) -> Db<()> {
+        let entries = rows
+            .iter()
+            .map(|item| json!({"id":Uuid::new_v4().to_string(), "occupancy": item}))
+            .collect();
+        self.write(
+            r#"INSERT INTO "Occupancy"
+                   (id, "organisationId", "userId", "startTime", "endTime", "sourceType",
+                    "referenceId", "createdAt", "updatedAt")
+               SELECT id, $1, $2, (occupancy->>'startTime')::timestamptz AT TIME ZONE 'UTC',
+                      (occupancy->>'endTime')::timestamptz AT TIME ZONE 'UTC',
+                      (occupancy->>'sourceType')::"OccupancySourceType",
+                      occupancy->>'referenceId', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+               FROM jsonb_to_recordset($3) AS x(id text, occupancy jsonb)"#,
+            &[&scope.org, &scope.user, &Value::Array(entries)],
+            Some(rows.len() as u64),
+        )
+    }
+}

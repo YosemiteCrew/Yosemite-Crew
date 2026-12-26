@@ -8,6 +8,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+form_urlencoded = "1"
+http = "1"
+http-body-util = "0.1"
+percent-encoding = "2"
+postgres = { version = "0.19", features = ["with-chrono-0_4", "with-serde_json-1"] }
 serde.workspace = true
 serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "rt"] }
+uuid = { version = "1", features = ["v4"] }
 yc-shared = { path = "../shared" }
+
+[dev-dependencies]
+tempfile = "3"
