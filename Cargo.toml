@@ -10,6 +10,7 @@ members = [
     "crates/mobile",
     "crates/route-report",
     "crates/shared",
+    "crates/web",
 ]
 resolver = "3"
 
