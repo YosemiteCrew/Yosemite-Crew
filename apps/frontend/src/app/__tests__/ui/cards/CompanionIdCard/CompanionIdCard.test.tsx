@@ -50,6 +50,7 @@ const fullCard: CompanionCardDTO = {
 describe('CompanionIdCard', () => {
   it('renders the full staff card', () => {
     render(<CompanionIdCard card={fullCard} />);
+    expect(screen.getByText('Weight (kg)').parentElement).toHaveTextContent('15');
     expect(screen.getByText('Doggy')).toBeInTheDocument();
     expect(screen.getByText('Rottweiler / Canine')).toBeInTheDocument();
     expect(screen.getByText('1234')).toBeInTheDocument();
