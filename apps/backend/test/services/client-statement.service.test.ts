@@ -1173,18 +1173,15 @@ describe("dated invoice revisions", () => {
         }),
       ]);
       mockedPrisma.invoiceRevision.findMany.mockImplementation(
-        async ({ where, select, distinct }) => {
-          if (select && where.recordedAt?.gt && !where.status)
-            return [{ invoiceId: "early" }];
-          return distinct && !select
+        async ({ select, distinct }) =>
+          distinct && !select
             ? [
                 {
                   ...revision({ parentId, recordedAt: enteredAt }),
                   invoiceId: "early",
                 },
               ]
-            : [];
-        },
+            : [],
       );
     };
     const inPeriod = {
@@ -1200,23 +1197,11 @@ describe("dated invoice revisions", () => {
             status: { in: expect.arrayContaining(["SUCCEEDED"]) },
             paidAt: { lte: cutOff },
             invoice: { organisationId: ORG, createdAt: { gt: cutOff } },
+            invoiceId: undefined,
           },
         }),
       );
-      expect(mockedPrisma.invoiceRevision.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            organisationId: ORG,
-            parentId: PARENT,
-            recordedAt: { gt: cutOff },
-          },
-        }),
-      );
-      expect(mockedPrisma.payment.findMany).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ invoiceId: { in: ["early"] } }),
-        }),
-      );
+      expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(1);
       expect(mockedPrisma.invoice.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { OR: [inPeriod, { id: { in: ["early"] } }] },
@@ -1241,34 +1226,41 @@ describe("dated invoice revisions", () => {
         expect.objectContaining({ where: inPeriod }),
       );
     });
-    const ownedLater = (owned: { invoiceId: string }[]) => {
+    const manyInvoices = Array.from({ length: 10_000 }, (_, index) => ({
+      invoiceId: `early-${String(index).padStart(5, "0")}`,
+    }));
+    const firstOwners = (parentId: string) => {
       const history =
         mockedPrisma.invoiceRevision.findMany.getMockImplementation();
       mockedPrisma.invoiceRevision.findMany.mockImplementation(async (args) =>
-        args?.select && args.where.recordedAt?.gt && !args.where.status
-          ? owned
+        args?.distinct && !args.select
+          ? manyInvoices.map(({ invoiceId }) => ({
+              ...revision({ parentId, recordedAt: enteredAt }),
+              invoiceId,
+            }))
           : history?.(args),
       );
     };
-    const manyInvoices = Array.from({ length: 10_000 }, (_, index) => ({
-      invoiceId: `early-${index}`,
-    }));
-    it("bounds a client's own later invoices before loading them", async () => {
-      mockedPrisma.payment.findMany.mockResolvedValue([{ invoiceId: "any" }]);
-      ownedLater(manyInvoices);
+    it("bounds the early-paid invoices that belong to the client", async () => {
+      mockedPrisma.payment.findMany.mockResolvedValue(manyInvoices);
+      firstOwners(PARENT);
       await expect(generate()).rejects.toMatchObject({ statusCode: 422 });
       expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(1);
       expect(mockedPrisma.invoice.findMany).not.toHaveBeenCalled();
     });
     it("does not count other clients' early payments towards the limit", async () => {
       mockedPrisma.payment.findMany
-        .mockResolvedValueOnce([{ invoiceId: "theirs" }])
+        .mockResolvedValueOnce(manyInvoices)
         .mockResolvedValueOnce([]);
-      ownedLater([]);
+      firstOwners("other-client");
       await generate();
       expect(mockedPrisma.payment.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ invoiceId: { in: [] } }),
+          where: expect.objectContaining({
+            invoiceId: { gt: "early-09999" },
+          }),
+          orderBy: { invoiceId: "asc" },
+          take: 1000,
         }),
       );
       expect(mockedPrisma.clientStatement.create).toHaveBeenCalled();

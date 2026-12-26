@@ -1257,63 +1257,55 @@ type StatementPeriodInput = {
   periodEnd: Date;
 };
 
+const EARLY_PAID_PAGE = 1000;
+
 // Cash can be dated before its invoice was entered. An invoice entered after
 // the period still belongs on the statement when such a payment falls inside
-// it and the invoice was first raised for this client.
+// it and the invoice was first raised for this client. Read in pages so the
+// size limit counts only the invoices that qualify for this client.
 const loadEarlyPaidInvoices = async (
   tx: Prisma.TransactionClient,
   input: StatementPeriodInput,
 ) => {
-  const early: Prisma.PaymentWhereInput = {
-    status: { in: [...INCLUDED_PAYMENT_STATUSES] },
-    paidAt: { lte: input.periodEnd },
-    invoice: {
-      organisationId: input.organisationId,
-      createdAt: { gt: input.periodEnd },
-    },
-  };
-  const any = await tx.payment.findMany({
-    where: early,
-    select: { invoiceId: true },
-    take: 1,
-  });
-  if (any.length === 0) return [];
-  // Narrow to this client's own invoices before applying the size limit, so
-  // other clients of the same practice never count towards it.
-  const owned = await tx.invoiceRevision.findMany({
-    where: {
-      organisationId: input.organisationId,
-      parentId: input.parentId,
-      recordedAt: { gt: input.periodEnd },
-    },
-    select: { invoiceId: true },
-    distinct: ["invoiceId"],
-    take: MAX_STATEMENT_ROWS,
-  });
-  if (owned.length >= MAX_STATEMENT_ROWS)
-    throw new ClientStatementError(
-      "This client account exceeds the supported statement size.",
-      422,
+  const found = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await tx.payment.findMany({
+      where: {
+        status: { in: [...INCLUDED_PAYMENT_STATUSES] },
+        paidAt: { lte: input.periodEnd },
+        invoice: {
+          organisationId: input.organisationId,
+          createdAt: { gt: input.periodEnd },
+        },
+        invoiceId: after ? { gt: after } : undefined,
+      },
+      select: { invoiceId: true },
+      orderBy: { invoiceId: "asc" },
+      take: EARLY_PAID_PAGE,
+    });
+    if (page.length === 0) return found;
+    const ids = [...new Set(page.map(({ invoiceId }) => invoiceId))];
+    const first = await tx.invoiceRevision.findMany({
+      where: { invoiceId: { in: ids } },
+      orderBy: { id: "asc" },
+      distinct: ["invoiceId"],
+    });
+    found.push(
+      ...first.filter(
+        (revision) =>
+          revision.organisationId === input.organisationId &&
+          revision.parentId === input.parentId,
+      ),
     );
-  const paid = await tx.payment.findMany({
-    where: {
-      ...early,
-      invoiceId: { in: owned.map(({ invoiceId }) => invoiceId) },
-    },
-    select: { invoiceId: true },
-    distinct: ["invoiceId"],
-  });
-  if (paid.length === 0) return [];
-  const first = await tx.invoiceRevision.findMany({
-    where: { invoiceId: { in: paid.map(({ invoiceId }) => invoiceId) } },
-    orderBy: { id: "asc" },
-    distinct: ["invoiceId"],
-  });
-  return first.filter(
-    (revision) =>
-      revision.organisationId === input.organisationId &&
-      revision.parentId === input.parentId,
-  );
+    if (found.length >= MAX_STATEMENT_ROWS)
+      throw new ClientStatementError(
+        "This client account exceeds the supported statement size.",
+        422,
+      );
+    if (page.length < EARLY_PAID_PAGE) return found;
+    after = ids.at(-1);
+  }
 };
 
 const statementInvoiceWhere = (
