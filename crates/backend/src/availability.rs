@@ -111,25 +111,23 @@ impl Midnight {
     }
 }
 
-/// Compare exact timestamps before truncating fragment endpoints to HH:mm.
+/// Only whole minutes outside the occupied interval may be offered for booking.
 pub fn split_slot_around_occupancy(slot: Slot, occ: OccupancyWindow, day: Midnight) -> Vec<Slot> {
     let start = day.0 + slot.start_time * MINUTE;
     let end = day.0 + slot.end_time * MINUTE;
-    if occ.start_ms >= end || occ.end_ms <= start {
+    let occupied_start = start.max(occ.start_ms);
+    let occupied_end = end.min(occ.end_ms);
+    if occupied_start >= occupied_end {
         return vec![slot];
     }
+    let before = (occupied_start - day.0) / MINUTE;
+    let after = (occupied_end - day.0 + MINUTE - 1) / MINUTE;
     let mut parts = Vec::new();
-    if occ.start_ms > start {
-        parts.push(Slot::available(
-            slot.start_time,
-            occ.start_ms.rem_euclid(DAY) / MINUTE,
-        ));
+    if before > slot.start_time {
+        parts.push(Slot::available(slot.start_time, before));
     }
-    if occ.end_ms < end {
-        parts.push(Slot::available(
-            occ.end_ms.rem_euclid(DAY) / MINUTE,
-            slot.end_time,
-        ));
+    if after < slot.end_time {
+        parts.push(Slot::available(after, slot.end_time));
     }
     parts
 }

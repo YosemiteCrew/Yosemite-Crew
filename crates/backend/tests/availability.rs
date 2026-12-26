@@ -102,9 +102,52 @@ fn fragments() {
         [slot("09:00", "10:00"), slot("11:00", "12:00")]
     );
     assert!(split(9 * H, 12 * H).is_empty());
-    let partial = split(9 * H + 1, 11 * H + MIN - 1);
-    assert_eq!(partial[0].minutes(), (540, 540));
-    assert_eq!(partial[1], slot("11:00", "12:00"));
+    // The old minute display produced 09:00–09:00 and 11:00–12:00 here.
+    // Only the second fragment has any free minutes, starting at 11:01.
+    assert_eq!(split(9 * H + 1, 11 * H + MIN - 1), [slot("11:01", "12:00")]);
+    assert_eq!(split(10 * H, 10 * H), [original]);
+    assert_eq!(split(11 * H, 10 * H), [original]);
+    assert!(split(9 * H, 12 * H - 1).is_empty());
+}
+
+#[test]
+fn subminute_visits_leave_only_nonoverlapping_bookable_minutes() {
+    let shift = slot("09:00", "12:00");
+    for (start, end) in [
+        (10 * H + 1, 11 * H + 59_000),
+        (10 * H - 1, 10 * H + 1),
+        (11 * H, 11 * H + 1),
+        (9 * H, 12 * H - 1),
+    ] {
+        let parts = split_slot_around_occupancy(shift, block(start, end), monday());
+        let visits = generate_bookable_windows(&parts, 1, 0).unwrap();
+        let expected: Vec<_> = (540..720)
+            .filter(|m| (m + 1) * MIN <= start || m * MIN >= end)
+            .map(|m| (m, m + 1))
+            .collect();
+        assert_eq!(
+            visits.iter().map(Slot::minutes).collect::<Vec<_>>(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn midnight_cuts_preserve_adjacent_visits_and_drop_partial_minutes() {
+    let base = [
+        row(Monday, vec![slot("23:55", "23:59")]),
+        row(Tuesday, vec![slot("00:00", "00:05")]),
+    ];
+    let resolve = |end| {
+        compute_week_availability(monday(), DATES, &base, None, &[block(DAY - MIN - 1, end)])
+            .unwrap()
+    };
+    let adjacent = resolve(DAY);
+    assert_eq!(adjacent[0].slots, [slot("23:55", "23:58")]);
+    assert_eq!(adjacent[1].slots, [slot("00:00", "00:05")]);
+    for end in [DAY + 1, DAY + MIN] {
+        assert_eq!(resolve(end)[1].slots, [slot("00:01", "00:05")]);
+    }
 }
 
 #[test]
