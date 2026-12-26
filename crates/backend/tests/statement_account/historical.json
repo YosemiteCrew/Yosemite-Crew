@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "client": {
+    "id": "p",
+    "firstName": "Pat",
+    "lastName": null,
+    "email": "p@example.invalid"
+  },
+  "period": {
+    "start": "2024-02-01T00:00:00.000Z",
+    "end": "2024-03-01T00:00:00.000Z"
+  },
+  "generatedAt": "2024-04-01T00:00:00.000Z",
+  "currencies": [
+    {
+      "currency": "usd",
+      "openingBalance": 32,
+      "closingBalance": 53,
+      "entries": [
+        {
+          "id": "invoice:moved:revision:9007199254740994",
+          "invoiceId": "moved",
+          "occurredAt": "2024-02-01T00:00:00.000Z",
+          "kind": "INVOICE",
+          "direction": "DEBIT",
+          "amount": 2
+        },
+        {
+          "id": "invoice:gone:revision:-20",
+          "invoiceId": "gone",
+          "occurredAt": "2024-02-02T00:00:00.000Z",
+          "kind": "INVOICE",
+          "direction": "DEBIT",
+          "amount": 20
+        },
+        {
+          "id": "invoice:gone:revision:-19",
+          "invoiceId": "gone",
+          "occurredAt": "2024-02-05T00:00:00.000Z",
+          "kind": "INVOICE",
+          "direction": "DEBIT",
+          "amount": 2
+        },
+        {
+          "id": "payment:e",
+          "invoiceId": "early",
+          "occurredAt": "2024-03-01T00:00:00.000Z",
+          "kind": "PAYMENT",
+          "direction": "CREDIT",
+          "amount": 3
+        }
+      ],
+      "aging": {
+        "current": 0,
+        "days1To30": 64,
+        "days31To60": 0,
+        "days61To90": 0,
+        "days91Plus": 0,
+        "totalOutstanding": 64
+      }
+    }
+  ]
+}

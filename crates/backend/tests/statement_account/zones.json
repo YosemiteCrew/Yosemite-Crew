@@ -1,0 +1,21 @@
+[
+  ["US/Eastern", 34.88],
+  ["America/New_York", 34.88],
+  ["america/new_york", 34.88],
+  ["America_New_York", 34.88],
+  ["Europe/Kiev", 0],
+  ["UTC", 0],
+  ["Etc/GMT+5", 34.88],
+  ["Asia/Calcutta", 0],
+  ["Pacific/Apia", 34.88],
+  ["invalid/zone", 0],
+  ["America_Sao_Paulo", 34.88],
+  ["america_new_york", 34.88],
+  ["America/Argentina/Buenos_Aires", 34.88],
+  ["US/Pacific", 34.88],
+  ["America_Los_Angeles", 34.88],
+  ["Etc_GMT+5", 34.88],
+  ["Canada/Eastern", 34.88],
+  ["_", 0],
+  ["Asia/Kolkata", 0]
+]
