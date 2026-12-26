@@ -265,10 +265,17 @@ fn resolve_code(
 }
 
 fn read(tx: &mut Transaction<'_>, org: &str, id: &str) -> Result<V> {
+    read_view(tx, org, id, false)
+}
+
+fn read_view(tx: &mut Transaction<'_>, org: &str, id: &str, package_detail: bool) -> Result<V> {
     let row = tx
         .query_opt(PRODUCT_VIEW, &[&org, &id])?
         .ok_or_else(Error::missing)?;
     let mut view: V = row.get(0);
+    if package_detail && view["kind"] != "PACKAGE" {
+        return Err(Error::missing());
+    }
     if !view["package"].is_null() {
         let mut gross = 0.;
         let mut discounts = 0.;
@@ -278,8 +285,11 @@ fn read(tx: &mut Transaction<'_>, org: &str, id: &str) -> Result<V> {
             if fields.remove("valid") != Some(V::Bool(true)) {
                 return Err(Conflict::unavailable(None).into());
             }
-            let amount = fields.remove("unit").unwrap().as_f64().unwrap_or(f64::NAN)
-                * item["quantity"].as_f64().unwrap();
+            let unit = fields.remove("unit").unwrap();
+            if package_detail {
+                item["unitPrice"] = unit.clone();
+            }
+            let amount = unit.as_f64().unwrap_or(f64::NAN) * item["quantity"].as_f64().unwrap();
             let discount = amount * (item["discountPercent"].as_f64().unwrap_or(f64::NAN) / 100.);
             gross += amount;
             discounts += discount;
@@ -471,6 +481,15 @@ impl<'a, 'c> Store<'a, 'c> {
     }
     pub fn get_product_by_id(&mut self, id: &str) -> Result<V> {
         read(self.tx, &self.org, &required(id, "productId")?)
+    }
+    pub(super) fn get_package_by_id(&mut self, id: &str) -> Result<V> {
+        read_view(self.tx, &self.org, &required(id, "productId")?, true).map_err(|e| {
+            if e.status == 404 {
+                Error::new(404, "Package not found.")
+            } else {
+                e
+            }
+        })
     }
     /// Create a service or package for this practice.
     pub fn create_product(&mut self, input: &V) -> Result<V> {

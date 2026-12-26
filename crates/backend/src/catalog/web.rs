@@ -1,4 +1,5 @@
-//! Catalog products as HealthcareService resources.
+//! Catalog products and package details.
+mod packages;
 use super::persistence::{Error, Store};
 use postgres::Transaction;
 use serde_json::{Value, json};
@@ -60,9 +61,31 @@ enum Action<'a> {
     Create,
     Update(&'a str),
     Read(&'a str),
+    PackageRead(Option<&'a str>, &'a str),
+    PackageCreate(&'a str, &'a str),
+    PackageUpdate(&'a str, &'a str),
 }
 fn route<'a>(r: &Request<'a>) -> Option<Action<'a>> {
     let path = r.path.strip_suffix('/').unwrap_or(r.path);
+    if let Some(rest) = path.strip_prefix("/v1/catalog/") {
+        let parts: Vec<_> = rest.split('/').collect();
+        if parts.contains(&"") {
+            return None;
+        }
+        match (r.method, parts.as_slice()) {
+            ("GET", ["packages", id]) => return Some(Action::PackageRead(None, id)),
+            ("GET", ["organisations", org, "packages", id]) => {
+                return Some(Action::PackageRead(Some(org), id));
+            }
+            ("PATCH", ["organisations", org, "packages", id]) => {
+                return Some(Action::PackageUpdate(org, id));
+            }
+            ("POST", ["organisations", org, "specialities", speciality, "packages"]) => {
+                return Some(Action::PackageCreate(org, speciality));
+            }
+            _ => {}
+        }
+    }
     let suffix = path
         .strip_prefix(FHIR)
         .or_else(|| path.strip_prefix(JSON))?;
@@ -98,7 +121,7 @@ fn body_scope(body: &Value) -> Option<&str> {
     }
     body["organisationId"].as_str().and_then(trimmed)
 }
-fn scope<'a>(r: &Request<'a>) -> Result<&'a str, Reply> {
+fn scope<'a>(r: &Request<'a>, action: Action<'a>) -> Result<&'a str, Reply> {
     let q = r.query;
     let param = if r.method == "GET" && r.path.starts_with(FHIR) {
         q["organization"]
@@ -108,12 +131,17 @@ fn scope<'a>(r: &Request<'a>) -> Result<&'a str, Reply> {
     } else {
         None
     };
-    let selected = param
-        .or_else(|| r.organisation.and_then(trimmed))
-        .or_else(|| q["organisationId"].as_str().and_then(trimmed))
-        .or_else(|| q["organizationId"].as_str().and_then(trimmed))
-        .or_else(|| body_scope(r.body))
-        .ok_or_else(|| message(400, "Missing userId or organisationId"))?;
+    let selected = match action {
+        Action::PackageCreate(o, _)
+        | Action::PackageUpdate(o, _)
+        | Action::PackageRead(Some(o), _) => Some(o),
+        _ => param,
+    }
+    .or_else(|| r.organisation.and_then(trimmed))
+    .or_else(|| q["organisationId"].as_str().and_then(trimmed))
+    .or_else(|| q["organizationId"].as_str().and_then(trimmed))
+    .or_else(|| body_scope(r.body))
+    .ok_or_else(|| message(400, "Missing userId or organisationId"))?;
     bare(selected)
         .filter(|id| !id.contains(['/', '$']) && !id.chars().any(char::is_control))
         .ok_or_else(|| message(400, "Organisation identifier is required."))
@@ -153,7 +181,7 @@ fn version(header: &str) -> Result<u64, Reply> {
 }
 
 fn payload(r: &Request<'_>, action: Action<'_>, org: &str) -> Result<Value, Reply> {
-    if matches!(action, Action::Read(_)) {
+    if matches!(action, Action::Read(_) | Action::PackageRead(..)) {
         if r.query["organisationId"]
             .as_str()
             .and_then(bare)
@@ -162,6 +190,16 @@ fn payload(r: &Request<'_>, action: Action<'_>, org: &str) -> Result<Value, Repl
             return Err(message(403, MISMATCH));
         }
         return Ok(Value::Null);
+    }
+    if let Action::PackageCreate(_, speciality) = action {
+        return packages::input(r.body, org, Some(speciality));
+    }
+    if matches!(action, Action::PackageUpdate(..)) {
+        let mut data = packages::input(r.body, org, None)?;
+        if let Some(tag) = r.if_match.filter(|v| !v.is_empty()) {
+            data["expectedVersion"] = json!(version(tag)?);
+        }
+        return Ok(data);
     }
     let body = r.body;
     if body["resourceType"] != "HealthcareService" {
@@ -208,11 +246,11 @@ pub fn handle(
     let Some(action) = route(&request) else {
         return message(404, "Not found.");
     };
-    let org = match scope(&request) {
+    let org = match scope(&request, action) {
         Ok(id) => id,
         Err(e) => return e,
     };
-    let permission = if matches!(action, Action::Read(_)) {
+    let permission = if matches!(action, Action::Read(_) | Action::PackageRead(..)) {
         "specialities:view:any"
     } else {
         "specialities:edit:any"
@@ -225,19 +263,29 @@ pub fn handle(
         Err(e) => return e,
     };
     let fallback = match action {
+        Action::PackageCreate(..) => "Unable to create package.",
+        Action::PackageRead(..) => "Unable to fetch catalog package.",
+        Action::PackageUpdate(..) => "Unable to update package.",
         Action::Create => "Unable to create catalog product.",
         Action::Read(_) => "Unable to fetch catalog product.",
         Action::Update(_) => "Unable to update catalog product.",
     };
     let result = Store::new(&mut tx.borrow_mut(), org).and_then(|mut store| match action {
-        Action::Create => store.create_product(&input),
+        Action::PackageRead(_, id) => store.get_package_by_id(id),
+        Action::Create | Action::PackageCreate(..) => store.create_product(&input),
         Action::Read(id) => store.get_product_by_id(id),
-        Action::Update(id) => store.update_product(id, &input),
+        Action::Update(id) | Action::PackageUpdate(_, id) => store.update_product(id, &input),
     });
     let value = match result {
         Ok(v) => v,
         Err(e) => return failure(e, fallback),
     };
+    match action {
+        Action::PackageRead(..) => return reply(200, packages::detail(value)),
+        Action::PackageCreate(..) => return reply(201, value),
+        Action::PackageUpdate(..) => return reply(200, value),
+        _ => {}
+    }
     match serde_json::from_value::<CatalogProduct>(value) {
         Ok(product) => reply(
             if matches!(action, Action::Create) {
