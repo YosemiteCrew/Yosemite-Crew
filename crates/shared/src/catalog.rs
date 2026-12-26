@@ -1,4 +1,5 @@
 pub mod calculations;
+pub mod fhir;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
