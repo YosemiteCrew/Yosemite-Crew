@@ -1,4 +1,5 @@
 //! Catalog package checks for search results and product changes.
+pub mod persistence;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
