@@ -159,6 +159,47 @@ fn range_errors() {
 }
 
 #[test]
+fn tax_and_refund_inputs_retain_optional_fields_and_ledger_errors() {
+    let input = json!({
+        "currency":"KWD",
+        "lines":[{"quantity":1.0,"unitAmount":12.345,"taxBehavior":"INCLUSIVE",
+                  "discountType":"FIXED_AMOUNT","discountValue":0.001}]
+    });
+    let invoice: InvoicePricingInput = serde_json::from_value(input.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&invoice).unwrap(), input);
+    let priced = calculate_invoice_pricing(&invoice).unwrap();
+    assert_eq!((priced.taxable_subtotal, priced.tax_total), (12.344, 0.0));
+
+    for data in [
+        json!({"amount":1.0}),
+        json!({"amount":1.0,"refunds":[]}),
+        json!({"amount":1.0,"refunds":[{"status":"SUCCEEDED","amount":0.25}]}),
+    ] {
+        let payment: Payment = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(payment).unwrap(), data);
+    }
+
+    let payment = Payment {
+        amount: 0.0,
+        refunds: Some(vec![Refund {
+            status: "SUCCEEDED".into(),
+            amount: 1e17,
+        }]),
+    };
+    assert_eq!(
+        get_net_payment_amount(&payment, Some("JPY")),
+        Err(PricingError::OutOfRange {
+            value: 1e17,
+            exponent: 0
+        })
+    );
+    assert!(matches!(
+        calculate_invoice_discount_percent_of_base(1.0, f64::MIN_POSITIVE),
+        Err(PricingError::NonFinite { .. })
+    ));
+}
+
+#[test]
 fn payment_rounding() {
     for (value, currency, expected) in [
         (10.004, None, 10.),
