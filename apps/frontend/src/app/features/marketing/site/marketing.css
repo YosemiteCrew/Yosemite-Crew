@@ -219,8 +219,15 @@
   filter: blur(8px);
   will-change: opacity, translate;
 }
+/* The run only takes time for readers who have not asked for less motion. The
+   name stays either way, for the reason given in the reduced-motion block below. */
 [data-reveal='shown'] {
-  animation: ycReveal 1s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ycReveal 0s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal='shown'] {
+    animation-duration: 1s;
+  }
 }
 
 /* Reduced motion wants the content simply present. Keeping it here rather than in
@@ -283,7 +290,6 @@
   cursor: pointer;
   overflow: hidden;
   transition:
-    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 200ms,
     background 200ms;
 }
@@ -300,10 +306,22 @@
   height: 100%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.16), transparent);
   transform: skewX(-18deg);
-  transition: left 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .yc-btn-primary:hover::after {
   left: 130%;
+}
+/* The lift and the sheen travel, so they only ease for readers who have not asked
+   for less motion. Everyone still gets the hover state itself. */
+@media (prefers-reduced-motion: no-preference) {
+  .yc-btn-primary {
+    transition:
+      transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 200ms,
+      background 200ms;
+  }
+  .yc-btn-primary::after {
+    transition: left 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
 }
 
 .yc-btn-ghost {
@@ -356,13 +374,20 @@
 /* ---- Cards ---- */
 .yc-card-lift {
   transition:
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 260ms,
     border-color 200ms;
 }
 .yc-card-lift:hover {
   transform: translateY(-4px);
   box-shadow: 0 30px 70px var(--sh12);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yc-card-lift {
+    transition:
+      transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 260ms,
+      border-color 200ms;
+  }
 }
 
 /* ---- Chips / pills ---- */

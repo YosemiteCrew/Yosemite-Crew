@@ -1540,7 +1540,7 @@ export const ClientStatementService = {
             totalAmount: latest.totalAmount,
             finalizedAt: latest.finalizedAt,
             dueAt: latest.dueAt,
-            createdAt: versions[versions.length - 1].recordedAt,
+            createdAt: versions.at(-1)!.recordedAt,
             paidAt: null,
             depositCollectedAmount: 0,
             payments: [],
