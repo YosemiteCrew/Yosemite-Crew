@@ -27,6 +27,93 @@ fn fixture() -> (Cluster, Client) {
     "#).unwrap();
     (cluster, db)
 }
+fn complete_invoice(db: &mut Client) {
+    let rename = include_str!(
+        "../../../../packages/database/prisma/migrations/20260615110000_patient_rename/migration.sql"
+    );
+    let patient = rename
+        .lines()
+        .find(|line| line.starts_with("ALTER TABLE \"Invoice\" RENAME COLUMN"))
+        .unwrap();
+    let billing = include_str!(
+        "../../../../packages/database/prisma/migrations/20260624123000_invoice_ready_billing_audit/migration.sql"
+    );
+    let invoice_billing = &billing[billing.find("ALTER TABLE \"Invoice\"").unwrap()..];
+    for change in [
+        patient,
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260617200000_add_invoice_discount_fields/migration.sql"
+        ),
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260618210000_add_invoice_tax_snapshot/migration.sql"
+        ),
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260618233000_remove_invoice_stripe_fields/migration.sql"
+        ),
+        invoice_billing,
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260625163315_invoice_appointment_unique/migration.sql"
+        ),
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260823140000_estimate_convert_to_invoice/migration.sql"
+        ),
+        include_str!(
+            "../../../../packages/database/prisma/migrations/20260825090000_invoice_provider_payment_intent/migration.sql"
+        ),
+    ] {
+        db.batch_execute(change).unwrap();
+    }
+}
+
+#[test]
+fn the_same_invoice_fields_are_returned_for_new_and_repeated_refunds() {
+    let (_cluster, mut db) = fixture();
+    complete_invoice(&mut db);
+    let columns: std::collections::BTreeSet<String> = db.query(
+        "SELECT column_name::text FROM information_schema.columns WHERE table_schema='public' AND table_name='Invoice'",
+        &[],
+    ).unwrap().iter().map(|row| row.get(0)).collect();
+    assert_eq!(columns.len(), 34);
+    db.batch_execute(
+        r#"ALTER TABLE "Invoice" ADD COLUMN "displayOrder" integer DEFAULT 1;
+        UPDATE "Invoice" SET "patientId"='pet', "estimateId"='quote',
+          "providerPaymentIntentId"='intent', "invoiceDiscountType"='PERCENT',
+          "invoiceDiscountValue"=5, "invoiceDiscountTotal"=3,
+          "readyForBillingAt"='2024-01-03T02:01:00.001', "readyForBillingActorId"='staff',
+          "collectionsReviewedAt"='2024-01-04T12:05:45.123'
+        WHERE id='visit'"#,
+    )
+    .unwrap();
+    let first = send(&mut db, &event());
+    let again = send(&mut db, &event());
+    assert_eq!(first["action"], "REFUNDED");
+    assert_eq!(again["action"], "ALREADY_REFUNDED");
+    let invoice = &first["invoice"];
+    assert_eq!(invoice, &again["invoice"]);
+    let fields = invoice
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(fields, columns);
+    assert_eq!(invoice["patientId"], "pet");
+    assert_eq!(invoice["estimateId"], "quote");
+    assert_eq!(invoice["providerPaymentIntentId"], "intent");
+    assert_eq!(invoice["invoiceDiscountTotal"].as_f64(), Some(3.));
+    assert_eq!(invoice["readyForBillingAt"], "2024-01-03T02:01:00.001Z");
+    assert_eq!(invoice["collectionsReviewedAt"], "2024-01-04T12:05:45.123Z");
+    assert_eq!(
+        db.query_one(
+            r#"SELECT "displayOrder" FROM "Invoice" WHERE id='visit'"#,
+            &[]
+        )
+        .unwrap()
+        .get::<_, i32>(0),
+        1
+    );
+}
+
 fn event() -> Refund<'static> {
     Refund {
         invoice_id: Some("visit"),

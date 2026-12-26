@@ -187,8 +187,50 @@ fn iso(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+// Return the same invoice fields on first delivery and replay.
+const INVOICE_FIELDS: &[&str] = &[
+    "id",
+    "parentId",
+    "patientId",
+    "organisationId",
+    "appointmentId",
+    "estimateId",
+    "providerPaymentIntentId",
+    "items",
+    "subtotal",
+    "discountTotal",
+    "invoiceDiscountType",
+    "invoiceDiscountValue",
+    "invoiceDiscountTotal",
+    "taxTotal",
+    "taxPercent",
+    "taxProvider",
+    "totalAmount",
+    "currency",
+    "paymentCollectionMethod",
+    "billingCollectionMode",
+    "visitBillingStage",
+    "readyForBillingAt",
+    "readyForBillingActorId",
+    "depositTargetAmount",
+    "depositCollectedAmount",
+    "status",
+    "metadata",
+    "paidAt",
+    "finalizedAt",
+    "dueAt",
+    "collectionsReviewedAt",
+    "collectionsReviewedBy",
+    "createdAt",
+    "updatedAt",
+];
+
 fn invoice_value(row: &postgres::Row) -> Result<Value> {
     let mut invoice: Value = row.try_get("invoice")?;
+    invoice
+        .as_object_mut()
+        .ok_or(Error::Invalid)?
+        .retain(|key, _| INVOICE_FIELDS.contains(&key.as_str()));
     for key in [
         "paidAt",
         "createdAt",
