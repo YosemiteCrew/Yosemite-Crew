@@ -2,6 +2,7 @@
 pub mod account;
 mod activity;
 mod charges;
+pub mod issuance;
 mod model;
 mod receipts;
 

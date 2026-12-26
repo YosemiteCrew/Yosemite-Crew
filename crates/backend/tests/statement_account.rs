@@ -1,5 +1,7 @@
 //! Requires PostgreSQL 17 pg_config on PATH and a non-root Unix user.
 //! Each test owns a private peer-authenticated socket and cluster.
+#[path = "statement_account/issuance.rs"]
+mod issuance;
 use jiff::Timestamp;
 use postgres::{Config, IsolationLevel, NoTls, Transaction};
 use std::{
@@ -92,6 +94,9 @@ impl Cluster {
         command
     }
     fn connect(&self) -> postgres::Client {
+        self.session(true)
+    }
+    fn session(&self, create_role: bool) -> postgres::Client {
         let mut app = Config::new()
             .host_path(&self.root)
             .user(&output(Path::new("/usr/bin/id"), "-un"))
@@ -109,12 +114,15 @@ impl Cluster {
             self.root.join("data").canonicalize().unwrap()
         );
         assert!(local.get::<_, bool>(1));
-        app.batch_execute(
-            "CREATE ROLE statement_reader NOLOGIN NOSUPERUSER NOBYPASSRLS;
-            GRANT CREATE ON SCHEMA public TO statement_reader;
-            SET SESSION AUTHORIZATION statement_reader",
-        )
-        .unwrap();
+        if create_role {
+            app.batch_execute(
+                "CREATE ROLE statement_reader NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            GRANT CREATE ON SCHEMA public TO statement_reader",
+            )
+            .unwrap();
+        }
+        app.batch_execute("SET SESSION AUTHORIZATION statement_reader")
+            .unwrap();
         assert!(
             app.query_one(
                 "SELECT current_user=session_user AND current_user='statement_reader'
@@ -156,7 +164,7 @@ impl Drop for Cluster {
     }
 }
 
-fn database(run: impl FnOnce(&mut Transaction<'_>)) {
+fn migrated() -> (Cluster, postgres::Client) {
     let cluster = Cluster::start();
     let mut app = cluster.connect();
     let version: String = app.query_one("SHOW server_version", &[]).unwrap().get(0);
@@ -213,6 +221,10 @@ fn database(run: impl FnOnce(&mut Transaction<'_>)) {
     assert!(app.query_one(r#"SELECT count(*)=6 AND bool_and(relrowsecurity AND pg_get_userbyid(relowner)=current_user)
         FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN
         ('ProviderReceipt','ProviderReceiptAllocation','ProviderReceiptRefund','ClientStatement','ClientPaymentTerm','InvoiceRevision')"#,&[]).unwrap().get::<_,bool>(0));
+    (cluster, app)
+}
+fn database(run: impl FnOnce(&mut Transaction<'_>)) {
+    let (_cluster, mut app) = migrated();
     let mut tx = app
         .build_transaction()
         .isolation_level(IsolationLevel::RepeatableRead)
