@@ -1,3 +1,6 @@
+#[path = "decision/arrival.rs"]
+mod arrival;
+
 use super::{
     Barrier, Client, Cluster, ORIGINAL, ROOT, Value, json, payment, snapshot, thread, with_vet,
 };

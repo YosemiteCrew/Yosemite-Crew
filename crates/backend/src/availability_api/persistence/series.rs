@@ -17,6 +17,7 @@ type Outcome<T> = Result<T, Response>;
 enum Change {
     Accept,
     Reject,
+    CheckIn,
     Preview,
     Move,
     Cancel,
@@ -25,7 +26,7 @@ enum Change {
 impl Change {
     fn individual(self, body: &Value) -> Outcome<bool> {
         match self {
-            Self::Accept | Self::Reject => Ok(true),
+            Self::Accept | Self::Reject | Self::CheckIn => Ok(true),
             Self::Preview | Self::Move => Ok(false),
             Self::Cancel => {
                 let invalid = || message(400, "The cancellation scope is invalid.");
@@ -55,6 +56,7 @@ pub(super) fn handle(
     let (id, change) = match (request.method, parts.as_slice()) {
         ("PATCH", [_, id, "accept"]) => (*id, Change::Accept),
         ("PATCH", [_, id, "reject"]) => (*id, Change::Reject),
+        ("PATCH", [_, id, "checkin"]) => (*id, Change::CheckIn),
         ("POST", [_, id, "series", "reschedule-preview"]) => (*id, Change::Preview),
         ("PATCH", [_, id]) if request.query["scope"] == "following" => (*id, Change::Move),
         ("PATCH", [_, id, "cancel"]) => (*id, Change::Cancel),

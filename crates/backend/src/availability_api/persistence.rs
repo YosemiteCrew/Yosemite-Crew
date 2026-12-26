@@ -56,33 +56,41 @@ pub(super) fn web(
 fn transaction(client: &mut Client, call: impl Fn(&Store<'_>) -> Response) -> Response {
     let failure = || message(500, FAILURE);
     for _ in 0..3 {
-        let Ok(tx) = client
-            .build_transaction()
-            .isolation_level(IsolationLevel::Serializable)
-            .start()
-        else {
-            return failure();
-        };
-        let store = Store {
-            tx: RefCell::new(tx),
-            retry: Cell::new(false),
-        };
-        let response = call(&store);
-        let tx = store.tx.into_inner();
-        if !(200..300).contains(&response.status) {
-            if tx.rollback().is_err() {
+        let (response, arrival) = {
+            let Ok(tx) = client
+                .build_transaction()
+                .isolation_level(IsolationLevel::Serializable)
+                .start()
+            else {
                 return failure();
+            };
+            let store = Store {
+                tx: RefCell::new(tx),
+                retry: Cell::new(false),
+                arrival: Cell::new(None),
+            };
+            let response = call(&store);
+            let tx = store.tx.into_inner();
+            if !(200..300).contains(&response.status) {
+                if tx.rollback().is_err() {
+                    return failure();
+                }
+                if store.retry.get() {
+                    continue;
+                }
+                return response;
             }
-            if store.retry.get() {
-                continue;
+            match tx.commit() {
+                Ok(()) => (response, store.arrival.into_inner()),
+                Err(error) if retryable(&error) => continue,
+                Err(_) => return failure(),
             }
-            return response;
+        };
+        if let Some(arrival) = arrival {
+            // A delay on the front desk list must not undo the visit.
+            let _ = arrival.record(client);
         }
-        match tx.commit() {
-            Ok(()) => return response,
-            Err(error) if retryable(&error) => continue,
-            Err(_) => return failure(),
-        }
+        return response;
     }
     failure()
 }
@@ -90,6 +98,13 @@ fn transaction(client: &mut Client, call: impl Fn(&Store<'_>) -> Response) -> Re
 struct Store<'a> {
     tx: RefCell<Transaction<'a>>,
     retry: Cell<bool>,
+    arrival: Cell<Option<Arrival>>,
+}
+
+struct Arrival {
+    practice: String,
+    appointment: String,
+    encounter: String,
 }
 
 fn field<T: FromSqlOwned>(row: &Row, name: &str) -> Db<T> {

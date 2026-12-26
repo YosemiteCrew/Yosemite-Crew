@@ -1,4 +1,5 @@
 //! Decisions and cancellations for an individual visit.
+mod check_in;
 use super::{
     AppointmentClock, Change, Outcome, Practitioner, Response, Store, Value, Visit, WebAuth,
     Window, field, message, plan, release, reply,
@@ -191,6 +192,9 @@ pub(super) fn apply(
         return Err(message(404, "Appointment not found"));
     };
     let current: Value = field(row, "visit")?;
+    if change == Change::CheckIn {
+        return check_in::apply(store, org, id, &current, clock);
+    }
     let status = current["status"].as_str().unwrap_or_default();
     let approving = change == Change::Accept;
     let cancelling = change == Change::Cancel;
