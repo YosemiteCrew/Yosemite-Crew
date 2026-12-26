@@ -14,6 +14,7 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'\'')
     .remove(b'(')
     .remove(b')');
+const QUERY_VALUE: &AsciiSet = &COMPONENT.remove(b':').remove(b',').remove(b'$');
 const BASE_ERROR: &str = "Check YC_API_BASE_URL and that the backend is running.";
 const KEY_ERROR: &str = "YC_API_KEY environment variable is required. Create an API key in the Yosemite Crew developer portal (/developers/api-keys) and set YC_API_KEY in the MCP server configuration.";
 
@@ -40,14 +41,21 @@ fn field<'a>(args: &'a JsonObject, key: &str) -> Result<&'a str, &'static str> {
 }
 
 fn filters(url: &mut Url, args: &JsonObject) {
+    let mut pairs = Vec::new();
     for name in ["from", "to", "status", "limit", "cursor"] {
         if let Some(value) = args.get(name) {
             if let Some(s) = value.as_str() {
-                url.query_pairs_mut().append_pair(name, s);
+                let encoded = utf8_percent_encode(s, QUERY_VALUE)
+                    .to_string()
+                    .replace("%20", "+");
+                pairs.push(format!("{name}={encoded}"));
             } else if let Some(n) = value.as_f64() {
-                url.query_pairs_mut().append_pair(name, &n.to_string());
+                pairs.push(format!("{name}={n}"));
             }
         }
+    }
+    if !pairs.is_empty() {
+        url.set_query(Some(&pairs.join("&")));
     }
 }
 
@@ -129,7 +137,7 @@ impl Api {
         let response = request.send().await.map_err(transport_error)?;
         let status = response.status();
         let bytes = response.bytes().await.map_err(transport_error)?;
-        let body = String::from_utf8_lossy(&bytes);
+        let body = String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes));
         let payload = serde_json::from_str(&body)
             .unwrap_or_else(|_| serde_json::Value::String(body.into_owned()));
         if !status.is_success() {
@@ -140,5 +148,39 @@ impl Api {
             ));
         }
         Ok(result::pretty(&payload))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stalled_practice_reports_the_client_timeout_without_request_details() {
+        // Keep the connection open without sending a response.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = Url::parse(&format!(
+            "http://{}/practice/",
+            listener.local_addr().unwrap()
+        ))
+        .unwrap();
+        let api = Api {
+            base,
+            client: Client::builder()
+                .no_proxy()
+                .timeout(Duration::from_millis(100))
+                .build()
+                .unwrap(),
+            authorization: HeaderValue::from_static("Bearer synthetic"),
+        };
+        let mut args = JsonObject::new();
+        args.insert("organisationId".into(), "clinic".into());
+        args.insert("cursor".into(), "private-page".into());
+        let error = api.read("list_appointments", &args).await.unwrap_err();
+        assert_eq!(
+            error,
+            "Could not reach the Yosemite Crew API: timeout of 30000ms exceeded. Check YC_API_BASE_URL and that the backend is running."
+        );
     }
 }

@@ -216,6 +216,52 @@ fn listing_passes_only_supplied_filters_in_order_and_keeps_scope_per_call() {
 }
 
 #[test]
+fn appointment_query_keeps_iso_offsets_and_opaque_cursors() {
+    let mut session = Session::open();
+    session.call(
+        "list_appointments",
+        json!({
+            "organisationId":"practice",
+            "from":"2026-03-01T00:00:00.000Z",
+            "to":"2026-03-10T00:00:00+05:45",
+            "limit":20,
+            "cursor":"a+b=? /:,$@~()*![]☀&limit=1#%20"
+        }),
+    );
+    let request = session.answer(200, "[]");
+    assert_eq!(
+        request.lines().next().unwrap(),
+        concat!(
+            "GET /practice/v1/developer/appointments?",
+            "from=2026-03-01T00:00:00.000Z&to=2026-03-10T00:00:00%2B05:45&limit=20",
+            "&cursor=a%2Bb%3D%3F+%2F:,$%40~()*!%5B%5D%E2%98%80%26limit%3D1%23%2520 HTTP/1.1"
+        )
+    );
+    assert_eq!(session.receive(2)["content"][0]["text"], "[]");
+}
+
+#[test]
+fn response_decoding_removes_one_leading_byte_order_mark_before_reading_the_envelope() {
+    let mut session = Session::open();
+    for (body, expected) in [
+        (
+            "\u{feff}{\"appointments\":1}",
+            "{\n  \"appointments\": 1\n}",
+        ),
+        ("\u{feff}plain", "\"plain\""),
+        ("\u{feff}\u{feff}plain", "\"\u{feff}plain\""),
+        ("prefix\u{feff}text", "\"prefix\u{feff}text\""),
+    ] {
+        session.call("get_usage", json!({}));
+        session.answer(200, body);
+        assert_eq!(session.receive(2)["content"][0]["text"], expected);
+    }
+    session.call("get_usage", json!({}));
+    session.answer(404, "\u{feff}{\"message\":\"missing visit\"}");
+    assert!(message(&session.receive(2)).starts_with("missing visit Not found."));
+}
+
+#[test]
 fn appointment_ids_stay_in_one_segment_and_bad_identifiers_do_not_reach_the_api() {
     let mut session = Session::open();
     session.call(
