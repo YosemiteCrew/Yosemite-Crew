@@ -702,6 +702,28 @@ fn profile_aliases_match_service() {
 }
 
 #[test]
+fn legacy_practice_rules_keep_the_thirtieth_day_in_the_current_band() {
+    database(|tx| {
+        tx.batch_execute(SEED).unwrap();
+        tx.batch_execute(r#"UPDATE "InvoiceRevision" SET "dueAt"='2024-01-30T12:30:00'"#)
+            .unwrap();
+        for name in ["CST6CDT", "EST5EDT", "MST7MDT", "PST8PDT"] {
+            let details = serde_json::json!({"timezone":format!(" {} ", name.to_lowercase())});
+            tx.execute(
+                r#"UPDATE "UserProfile" SET "personalDetails"=$1 WHERE id='2'"#,
+                &[&details],
+            )
+            .unwrap();
+            let input = read(tx).unwrap();
+            assert_eq!(input.time_zone.as_deref(), Some(name));
+            let result = build_client_statement_snapshot(input, str::cmp).unwrap();
+            assert_eq!(result.currencies[0].aging.days1_to30, 34.88, "{name}");
+            assert_eq!(result.currencies[0].aging.days31_to60, 0., "{name}");
+        }
+    })
+}
+
+#[test]
 fn private_cluster_teardown() {
     let root;
     {
@@ -717,4 +739,28 @@ fn private_cluster_teardown() {
         );
     }
     assert!(!root.try_exists().unwrap());
+}
+
+#[test]
+fn unicode_profile_lowercasing_matches_moment() {
+    database(|tx| {
+        tx.batch_execute(SEED).unwrap();
+        tx.batch_execute(r#"UPDATE "InvoiceRevision" SET "dueAt"='2024-01-30T12:30:00'"#)
+            .unwrap();
+        for (profile, expected, balance) in [
+            (" America/New_YorK ", "America/New_York", 34.88),
+            ("America/New_YorＫ", "UTC", 0.),
+        ] {
+            let details = serde_json::json!({"timezone":profile});
+            tx.execute(
+                r#"UPDATE "UserProfile" SET "personalDetails"=$1 WHERE id='2'"#,
+                &[&details],
+            )
+            .unwrap();
+            let input = read(tx).unwrap();
+            assert_eq!(input.time_zone.as_deref(), Some(expected));
+            let result = build_client_statement_snapshot(input, str::cmp).unwrap();
+            assert_eq!(result.currencies[0].aging.days1_to30, balance, "{profile}");
+        }
+    });
 }

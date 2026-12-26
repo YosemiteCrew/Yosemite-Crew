@@ -5,6 +5,8 @@ mod charges;
 pub mod issuance;
 mod model;
 mod receipts;
+mod zone;
+use zone::Zone;
 
 use crate::pricing::{PricingError, round_money};
 use Direction::{Credit, Debit};
@@ -54,16 +56,6 @@ fn iso(at: Timestamp) -> String {
 }
 
 type Collation<'a> = dyn Fn(&str, &str) -> std::cmp::Ordering + 'a;
-
-fn local_start(zone: &TimeZone, at: Timestamp) -> Result<jiff::civil::DateTime> {
-    // Midnight can be skipped. Moment compares the civil times reached by
-    // startOf("day"), which need not both be 00:00.
-    zone.to_datetime(at)
-        .date()
-        .to_zoned_datetime(zone.clone())
-        .map(|z| z.datetime())
-        .map_err(|_| StatementError::DateRange)
-}
 
 #[derive(Clone)]
 struct Movement {
@@ -159,7 +151,7 @@ impl Bucket {
         currency: String,
         start: Timestamp,
         end: Timestamp,
-        zone: &TimeZone,
+        zone: &Zone,
         compare: &Collation<'_>,
     ) -> Result<Currency> {
         self.movements.retain(|m| m.at <= end);
@@ -176,12 +168,12 @@ impl Bucket {
             }
         }
         let mut aging = Aging::default();
-        let today = local_start(zone, end)?;
+        let today = zone.start(end)?;
         for (due, balance) in self.invoices {
             if balance <= 0. {
                 continue;
             }
-            let days = today.duration_since(local_start(zone, due)?).as_secs() / 86400;
+            let days = today.duration_since(zone.start(due)?).as_secs() / 86400;
             let band = match days {
                 ..=0 => &mut aging.current,
                 1..=30 => &mut aging.days1_to30,
@@ -226,7 +218,8 @@ pub fn build_client_statement_snapshot(
         invoice.post(start, end, direct, &mut ledger)?;
     }
     summaries.append(&mut ledger)?;
-    let zone = TimeZone::get(input.time_zone.as_deref().unwrap_or("UTC")).unwrap_or(TimeZone::UTC);
+    let zone = Zone::get(input.time_zone.as_deref().unwrap_or("UTC"))
+        .unwrap_or(Zone::Named(TimeZone::UTC));
     let mut currencies = ledger
         .buckets
         .into_iter()

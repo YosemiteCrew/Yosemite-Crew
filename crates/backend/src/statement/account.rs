@@ -127,7 +127,8 @@ fn zone(details: Option<Value>) -> Read<String> {
         .trim_matches(yc_shared::ecma_whitespace);
     // Moment folds case and treats slashes and underscores alike. A host
     // may ship only the primary IANA zone and omit backward links.
-    let normalized = name.replace('/', "_");
+    // Moment lowercases the input before looking up its ASCII zone names.
+    let normalized = name.to_lowercase().replace('/', "_");
     for group in zones::GROUPS.lines() {
         for candidate in group.split_ascii_whitespace() {
             if candidate
@@ -135,7 +136,7 @@ fn zone(details: Option<Value>) -> Read<String> {
                 .eq_ignore_ascii_case(&normalized)
             {
                 for id in std::iter::once(candidate).chain(group.split_ascii_whitespace()) {
-                    if jiff::tz::TimeZone::get(id).is_ok() {
+                    if super::Zone::get(id).is_some() {
                         return Ok(id.to_owned());
                     }
                 }
