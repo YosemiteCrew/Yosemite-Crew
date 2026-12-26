@@ -333,6 +333,33 @@ fn status_and_envelope_determine_actionable_errors_without_aborting_the_session(
 }
 
 #[test]
+fn remote_practices_require_https_and_local_development_still_starts() {
+    for (url, expected) in [
+        ("http://example.invalid", "Use an HTTPS address"),
+        (
+            "https://example.invalid",
+            "Unable to initialize the MCP connection",
+        ),
+        (
+            "http://localhost",
+            "Unable to initialize the MCP connection",
+        ),
+        ("http://[::1]", "Unable to initialize the MCP connection"),
+        ("file:///practice", "Check YC_API_BASE_URL"),
+    ] {
+        let result = command()
+            .env("YC_API_KEY", "synthetic")
+            .env("YC_API_BASE_URL", url)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(error.contains(expected), "{url}: {error}");
+        assert!(!error.contains("synthetic"));
+    }
+}
+
+#[test]
 fn configuration_and_transport_failures_are_reported_without_echoing_credentials() {
     let closed = command().env("YC_API_KEY", "synthetic").output().unwrap();
     assert!(!closed.status.success());

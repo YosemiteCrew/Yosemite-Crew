@@ -64,7 +64,12 @@ impl Api {
             env::var("YC_API_BASE_URL").unwrap_or_else(|_| "http://localhost:4000".into());
         let base = Url::parse(&configured).map_err(|_| BASE_ERROR)?;
         let local = matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-        if !(base.scheme() == "https" || (base.scheme() == "http" && local))
+        if base.scheme() == "http" && !local {
+            return Err(
+                "Use an HTTPS address for YC_API_BASE_URL when connecting to another computer.",
+            );
+        }
+        if !matches!(base.scheme(), "https" | "http")
             || !base.username().is_empty()
             || base.password().is_some()
             || base.query().is_some()
