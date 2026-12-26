@@ -1,0 +1,1079 @@
+{
+  "appointment": {
+    "appointmentId": "appt-synthetic-1",
+    "reason": "annual wellness visit",
+    "species": "cat",
+    "companion": "Biscuit the fictional tabby"
+  },
+  "history": {
+    "lastVisit": "twelve months ago, routine",
+    "notes": "no ongoing treatment recorded for this fictional companion"
+  },
+  "sources": [
+    {
+      "kind": "appointment",
+      "id": "appt-synthetic-1",
+      "version": "v3"
+    },
+    {
+      "kind": "patient-history",
+      "id": "companion-synthetic-1",
+      "version": "v7"
+    }
+  ],
+  "cases": [
+    {
+      "name": "managed-session",
+      "wire": [
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "workflow": "appointment-briefing",
+              "instructions": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "tools": [
+                {
+                  "name": "appointment.read",
+                  "description": "Read one scheduled appointment the actor may already see.",
+                  "parameters": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "name": "patient.history.read",
+                  "description": "Read the companion clinical history for that appointment.",
+                  "parameters": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "session_id": "sess-synthetic"
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "input": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          },
+          {
+            "status": "requires_action",
+            "required_actions": [
+              {
+                "call_id": "appointment.read",
+                "tool": "appointment.read",
+                "arguments": {
+                  "appointmentId": "appt-synthetic-1"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "tool_results": [
+                {
+                  "call_id": "appointment.read",
+                  "output": {
+                    "appointmentId": "appt-synthetic-1",
+                    "reason": "annual wellness visit",
+                    "species": "cat",
+                    "companion": "Biscuit the fictional tabby"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": "in_progress",
+            "note": "reading history"
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {}
+          },
+          {
+            "status": "requires_action",
+            "required_actions": [
+              {
+                "call_id": "patient.history.read",
+                "tool": "patient.history.read",
+                "arguments": {
+                  "appointmentId": "appt-synthetic-1"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "tool_results": [
+                {
+                  "call_id": "patient.history.read",
+                  "output": {
+                    "lastVisit": "twelve months ago, routine",
+                    "notes": "no ongoing treatment recorded for this fictional companion"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": "completed",
+            "output": {
+              "appointmentId": "appt-synthetic-1",
+              "sections": [
+                {
+                  "heading": "Visit",
+                  "state": "known",
+                  "body": "Biscuit the fictional tabby: annual wellness visit",
+                  "sources": [
+                    {
+                      "kind": "appointment",
+                      "id": "appt-synthetic-1",
+                      "version": "v3"
+                    }
+                  ]
+                },
+                {
+                  "heading": "History",
+                  "state": "known",
+                  "body": "twelve months ago, routine",
+                  "sources": [
+                    {
+                      "kind": "patient-history",
+                      "id": "companion-synthetic-1",
+                      "version": "v7"
+                    }
+                  ]
+                }
+              ]
+            },
+            "usage": {
+              "input_tokens": 120,
+              "output_tokens": 80,
+              "cost_usd": 0.01
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "resume": true,
+              "input": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          },
+          {
+            "status": "requires_action",
+            "required_actions": [
+              {
+                "call_id": "appointment.read",
+                "tool": "appointment.read",
+                "arguments": {
+                  "appointmentId": "appt-synthetic-1"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "tool_results": [
+                {
+                  "call_id": "appointment.read",
+                  "output": {
+                    "appointmentId": "appt-synthetic-1",
+                    "reason": "annual wellness visit",
+                    "species": "cat",
+                    "companion": "Biscuit the fictional tabby"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": "in_progress",
+            "note": "reading history"
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {}
+          },
+          {
+            "status": "requires_action",
+            "required_actions": [
+              {
+                "call_id": "patient.history.read",
+                "tool": "patient.history.read",
+                "arguments": {
+                  "appointmentId": "appt-synthetic-1"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/v1/sessions/sess-synthetic/advance",
+            "headers": {
+              "authorization": "Bearer a fictional stand-in, not a provider token",
+              "content-type": "application/json"
+            },
+            "body": {
+              "tool_results": [
+                {
+                  "call_id": "patient.history.read",
+                  "error": "permission-denied"
+                }
+              ]
+            }
+          },
+          {
+            "status": "completed",
+            "output": {
+              "appointmentId": "appt-synthetic-1",
+              "sections": [
+                {
+                  "heading": "Visit",
+                  "state": "known",
+                  "body": "Biscuit the fictional tabby: annual wellness visit",
+                  "sources": [
+                    {
+                      "kind": "appointment",
+                      "id": "appt-synthetic-1",
+                      "version": "v3"
+                    }
+                  ]
+                },
+                {
+                  "heading": "History",
+                  "state": "unavailable",
+                  "body": null,
+                  "sources": []
+                }
+              ]
+            },
+            "usage": {
+              "input_tokens": 120,
+              "output_tokens": 80,
+              "cost_usd": 0.01
+            }
+          }
+        ]
+      ],
+      "records": [
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "status": "completed",
+          "result": {
+            "appointmentId": "appt-synthetic-1",
+            "sections": [
+              {
+                "heading": "Visit",
+                "state": "known",
+                "body": "Biscuit the fictional tabby: annual wellness visit",
+                "sources": [
+                  {
+                    "kind": "appointment",
+                    "id": "appt-synthetic-1",
+                    "version": "v3"
+                  }
+                ]
+              },
+              {
+                "heading": "History",
+                "state": "known",
+                "body": "twelve months ago, routine",
+                "sources": [
+                  {
+                    "kind": "patient-history",
+                    "id": "companion-synthetic-1",
+                    "version": "v7"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "status": "completed",
+          "result": {
+            "appointmentId": "appt-synthetic-1",
+            "sections": [
+              {
+                "heading": "Visit",
+                "state": "known",
+                "body": "Biscuit the fictional tabby: annual wellness visit",
+                "sources": [
+                  {
+                    "kind": "appointment",
+                    "id": "appt-synthetic-1",
+                    "version": "v3"
+                  }
+                ]
+              },
+              {
+                "heading": "History",
+                "state": "unavailable",
+                "body": null,
+                "sources": []
+              }
+            ]
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "input": {
+            "appointmentId": "appt-synthetic-1"
+          },
+          "sources": [
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v3"
+            },
+            {
+              "kind": "patient-history",
+              "id": "companion-synthetic-1",
+              "version": "v7"
+            }
+          ],
+          "completedSteps": [
+            "tool:appointment.read",
+            "reading history",
+            "tool:patient.history.read"
+          ]
+        },
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "input": {
+            "appointmentId": "appt-synthetic-1"
+          },
+          "sources": [
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v4"
+            },
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v3"
+            }
+          ],
+          "completedSteps": [
+            "tool:appointment.read",
+            "reading history",
+            "tool:patient.history.read",
+            "tool:appointment.read",
+            "reading history",
+            "tool:patient.history.read"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "type": "run-started",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:appointment.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "appointment.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "reading history"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:patient.history.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "patient.history.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "run-completed",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "sources-refreshed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:appointment.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "appointment.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "reading history"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:patient.history.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "patient.history.read",
+          "decision": "denied"
+        },
+        {
+          "type": "run-completed",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "model-tool",
+      "wire": [
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "tool_request",
+              "tool_id": "appointment.read",
+              "fields": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [
+                {
+                  "from": "product",
+                  "text": "appointment.read={\"appointmentId\":\"appt-synthetic-1\",\"reason\":\"annual wellness visit\",\"species\":\"cat\",\"companion\":\"Biscuit the fictional tabby\"}"
+                }
+              ],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "tool_request",
+              "tool_id": "patient.history.read",
+              "fields": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [
+                {
+                  "from": "product",
+                  "text": "appointment.read={\"appointmentId\":\"appt-synthetic-1\",\"reason\":\"annual wellness visit\",\"species\":\"cat\",\"companion\":\"Biscuit the fictional tabby\"}"
+                },
+                {
+                  "from": "product",
+                  "text": "patient.history.read={\"lastVisit\":\"twelve months ago, routine\",\"notes\":\"no ongoing treatment recorded for this fictional companion\"}"
+                }
+              ],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "final",
+              "document": {
+                "appointmentId": "appt-synthetic-1",
+                "sections": [
+                  {
+                    "heading": "Visit",
+                    "state": "known",
+                    "body": "Biscuit the fictional tabby: annual wellness visit",
+                    "sources": [
+                      {
+                        "kind": "appointment",
+                        "id": "appt-synthetic-1",
+                        "version": "v3"
+                      }
+                    ]
+                  },
+                  {
+                    "heading": "History",
+                    "state": "known",
+                    "body": "twelve months ago, routine",
+                    "sources": [
+                      {
+                        "kind": "patient-history",
+                        "id": "companion-synthetic-1",
+                        "version": "v7"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "spend": {
+              "units": 80,
+              "usd": 0.01
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [
+                {
+                  "from": "product",
+                  "text": "resumed:tool:appointment.read,tool:patient.history.read"
+                }
+              ],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "tool_request",
+              "tool_id": "appointment.read",
+              "fields": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [
+                {
+                  "from": "product",
+                  "text": "resumed:tool:appointment.read,tool:patient.history.read"
+                },
+                {
+                  "from": "product",
+                  "text": "appointment.read={\"appointmentId\":\"appt-synthetic-1\",\"reason\":\"annual wellness visit\",\"species\":\"cat\",\"companion\":\"Biscuit the fictional tabby\"}"
+                }
+              ],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "tool_request",
+              "tool_id": "patient.history.read",
+              "fields": {
+                "appointmentId": "appt-synthetic-1"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "method": "POST",
+            "path": "https://execution.invalid/generate",
+            "headers": {
+              "x-api-key": "a fictional stand-in, not a provider token",
+              "accept": "application/json"
+            },
+            "body": {
+              "model": "synthetic-model-1",
+              "system": "Summarise one upcoming appointment for the attending practice. Use only the supplied tools. Mark anything you cannot read as unavailable, anything absent from the record as unknown, and anything the species or visit type rules out as not-applicable. Never state a finding without its source.",
+              "workflow": "appointment-briefing",
+              "subject": {
+                "appointmentId": "appt-synthetic-1"
+              },
+              "transcript": [
+                {
+                  "from": "product",
+                  "text": "resumed:tool:appointment.read,tool:patient.history.read"
+                },
+                {
+                  "from": "product",
+                  "text": "appointment.read={\"appointmentId\":\"appt-synthetic-1\",\"reason\":\"annual wellness visit\",\"species\":\"cat\",\"companion\":\"Biscuit the fictional tabby\"}"
+                },
+                {
+                  "from": "product",
+                  "text": "patient.history.read!permission-denied"
+                }
+              ],
+              "tool_catalog": [
+                {
+                  "id": "appointment.read",
+                  "summary": "Read one scheduled appointment the actor may already see.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                },
+                {
+                  "id": "patient.history.read",
+                  "summary": "Read the companion clinical history for that appointment.",
+                  "fields": {
+                    "appointmentId": "string"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "completion": {
+              "kind": "final",
+              "document": {
+                "appointmentId": "appt-synthetic-1",
+                "sections": [
+                  {
+                    "heading": "Visit",
+                    "state": "known",
+                    "body": "Biscuit the fictional tabby: annual wellness visit",
+                    "sources": [
+                      {
+                        "kind": "appointment",
+                        "id": "appt-synthetic-1",
+                        "version": "v3"
+                      }
+                    ]
+                  },
+                  {
+                    "heading": "History",
+                    "state": "unavailable",
+                    "body": null,
+                    "sources": []
+                  }
+                ]
+              }
+            },
+            "spend": {
+              "units": 80,
+              "usd": 0.01
+            }
+          }
+        ]
+      ],
+      "records": [
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "status": "completed",
+          "result": {
+            "appointmentId": "appt-synthetic-1",
+            "sections": [
+              {
+                "heading": "Visit",
+                "state": "known",
+                "body": "Biscuit the fictional tabby: annual wellness visit",
+                "sources": [
+                  {
+                    "kind": "appointment",
+                    "id": "appt-synthetic-1",
+                    "version": "v3"
+                  }
+                ]
+              },
+              {
+                "heading": "History",
+                "state": "known",
+                "body": "twelve months ago, routine",
+                "sources": [
+                  {
+                    "kind": "patient-history",
+                    "id": "companion-synthetic-1",
+                    "version": "v7"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "status": "completed",
+          "result": {
+            "appointmentId": "appt-synthetic-1",
+            "sections": [
+              {
+                "heading": "Visit",
+                "state": "known",
+                "body": "Biscuit the fictional tabby: annual wellness visit",
+                "sources": [
+                  {
+                    "kind": "appointment",
+                    "id": "appt-synthetic-1",
+                    "version": "v3"
+                  }
+                ]
+              },
+              {
+                "heading": "History",
+                "state": "unavailable",
+                "body": null,
+                "sources": []
+              }
+            ]
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "input": {
+            "appointmentId": "appt-synthetic-1"
+          },
+          "sources": [
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v3"
+            },
+            {
+              "kind": "patient-history",
+              "id": "companion-synthetic-1",
+              "version": "v7"
+            }
+          ],
+          "completedSteps": ["tool:appointment.read", "tool:patient.history.read"]
+        },
+        {
+          "runId": "run-1",
+          "workflowId": "appointment-briefing",
+          "input": {
+            "appointmentId": "appt-synthetic-1"
+          },
+          "sources": [
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v4"
+            },
+            {
+              "kind": "appointment",
+              "id": "appt-synthetic-1",
+              "version": "v3"
+            }
+          ],
+          "completedSteps": [
+            "tool:appointment.read",
+            "tool:patient.history.read",
+            "tool:appointment.read",
+            "tool:patient.history.read"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "type": "run-started",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:appointment.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "appointment.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:patient.history.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "patient.history.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "run-completed",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "sources-refreshed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:appointment.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "appointment.read",
+          "decision": "allowed"
+        },
+        {
+          "type": "step",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "step": "tool:patient.history.read"
+        },
+        {
+          "type": "tool-call",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z",
+          "tool": "patient.history.read",
+          "decision": "denied"
+        },
+        {
+          "type": "run-completed",
+          "runId": "run-1",
+          "at": "2026-09-22T00:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

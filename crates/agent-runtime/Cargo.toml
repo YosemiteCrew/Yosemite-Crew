@@ -1,0 +1,13 @@
+[package]
+name = "yc-agent-runtime"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+url = "2"
