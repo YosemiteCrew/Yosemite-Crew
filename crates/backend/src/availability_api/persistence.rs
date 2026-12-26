@@ -1,5 +1,6 @@
 //! Store a practitioner's availability as one operation per request.
 mod membership;
+mod series;
 use super::{
     Base, Db, Occupancy, OccupancyRow, OccupancyWindow, Range, Request, Response, Schedule, Scope,
     Storage, StorageError, Timestamp, WebAuth, Weekly, handle, message,
@@ -36,6 +37,9 @@ pub fn dispatch(client: &mut Client, request: Request<'_>, auth: &impl WebAuth) 
 pub(super) fn web(client: &mut Client, request: Request<'_>, user: &str) -> Response {
     transaction(client, |mut store| {
         let auth = membership::Practitioner { user, store };
+        if let Some(path) = request.path.strip_prefix("/fhir/v1/appointment/pms/") {
+            return series::handle(store, &auth, &request, path);
+        }
         handle(Request { ..request }, &auth, &mut store)
     })
 }

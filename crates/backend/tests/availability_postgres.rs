@@ -9,6 +9,9 @@ use yc_backend::availability_api::{
     Request, Response, StorageError, WebAuth, persistence::dispatch,
 };
 
+#[path = "availability_postgres/series.rs"]
+mod series;
+
 const ORIGINAL: &str = include_str!(
     "../../../packages/database/prisma/migrations/20260403050659_yc_term_migration/migration.sql"
 );
@@ -467,7 +470,11 @@ fn identity(user: &str, profile: &str) -> VerifiedSession {
 fn http_request(method: &str, path: &str, payload: Value) -> http::Request<Full<Bytes>> {
     http::Request::builder()
         .method(method)
-        .uri(format!("/fhir/v1/availability/{path}"))
+        .uri(if path.starts_with('/') {
+            path.to_owned()
+        } else {
+            format!("/fhir/v1/availability/{path}")
+        })
         .header("content-type", "application/json")
         .body(Full::new(if payload.is_null() {
             Bytes::new()
@@ -513,6 +520,12 @@ async fn postgres_route_rejects_missing_or_wrong_profile_before_checkout() {
 
 impl Cluster {
     fn request(&self, user: &str, method: &str, path: &str, input: Value, status: u16) -> Value {
+        let (actual, body) = self.response(user, method, path, input);
+        assert_eq!(actual, status, "{method} {path} {body}");
+        body
+    }
+
+    fn response(&self, user: &str, method: &str, path: &str, input: Value) -> (u16, Value) {
         let socket = self.folder.path().join("data");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
@@ -532,14 +545,14 @@ impl Cluster {
                 },
             )
             .await;
-            assert_eq!(response.status().as_u16(), status, "{method} {path}");
+            let status = response.status().as_u16();
             assert_eq!(response.headers()["cache-control"], "no-store");
             let body = response.into_body().collect().await.unwrap().to_bytes();
             if method == "HEAD" {
                 assert!(body.is_empty());
-                return Value::Null;
+                return (status, Value::Null);
             }
-            serde_json::from_slice(&body).unwrap()
+            (status, serde_json::from_slice(&body).unwrap())
         })
     }
 }

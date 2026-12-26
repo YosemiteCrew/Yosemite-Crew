@@ -37,14 +37,7 @@ fn month_length(months: i32) -> Option<i32> {
     let year = year_text(months / 12);
     let month = months % 12 + 1;
     let date = format!("{year}-{month:02}-31").parse::<Date>().ok()?;
-    let day = date
-        .as_iso()
-        .split_once('T')?
-        .0
-        .rsplit('-')
-        .next()?
-        .parse::<i32>()
-        .ok()?;
+    let day = date.day().rsplit_once('-')?.1.parse::<i32>().ok()?;
     Some(if day == 31 { 31 } else { 31 - day })
 }
 

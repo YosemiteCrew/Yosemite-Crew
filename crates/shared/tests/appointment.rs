@@ -683,6 +683,7 @@ fn slot_overflow_does_not_change_booking_dates() {
         assert_eq!(result.get("appointmentDate"), Some(&Value::Null));
     }
     for invalid in [
+        "123",
         "invalid",
         "2024-02-01T25:00Z",
         "2024-01-01T25:00+02:00",
