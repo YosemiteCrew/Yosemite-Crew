@@ -233,3 +233,45 @@ pub fn calculate_invoice_pricing(
     result.total_amount = post(result.taxable_subtotal + result.tax_total)?;
     Ok(result)
 }
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+
+    #[test]
+    fn zero_discount_still_checks_every_line_at_ledger_precision() {
+        let mut lines =
+            [0.01, 90_071_992_547_409.92].map(|net_amount| InvoicePricingLineBreakdown {
+                net_amount,
+                ..Default::default()
+            });
+        assert_eq!(
+            allocate(&lines, 0.0, 2),
+            Err(PricingError::OutOfRange {
+                value: 90_071_992_547_409.92,
+                exponent: 2,
+            })
+        );
+        // One cent plus the previous representable amount is exactly
+        // MAX_SAFE_INTEGER cents. The leftover cent goes to the first line.
+        lines[1].net_amount = 90_071_992_547_409.9;
+        assert_eq!(allocate(&lines, 0.0, 2), Ok(vec![0.0, 0.0]));
+        assert_eq!(allocate(&lines, 0.01, 2), Ok(vec![0.01, 0.0]));
+    }
+
+    #[test]
+    fn exhausted_lines_do_not_hide_an_unpostable_discount() {
+        let lines = vec![InvoicePricingLineBreakdown::default(); 2];
+        assert_eq!(
+            allocate(&lines, 9_007_199_254_740.99, 3),
+            Ok(vec![0.0, 0.0])
+        );
+        assert_eq!(
+            allocate(&lines, 9_007_199_254_740.992, 3),
+            Err(PricingError::OutOfRange {
+                value: 9_007_199_254_740.992,
+                exponent: 3,
+            })
+        );
+    }
+}

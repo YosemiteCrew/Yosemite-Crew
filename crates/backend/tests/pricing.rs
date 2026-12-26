@@ -395,3 +395,102 @@ fn inclusive_and_mixed_tax() {
         (9.08, 0.91, 1., 20.99)
     );
 }
+
+#[test]
+fn net_base_overflows_even_when_the_posted_subtotal_fits() {
+    // Posting after each addition rounds the first two lines to .54.
+    // Summing the net lines without that intermediate posting crosses the limit.
+    let amounts = [
+        13_507_078_254_562.24,
+        483_766_501_326.3,
+        76_081_147_791_521.38,
+    ];
+    let posted = amounts.into_iter().fold(0.0, |sum, amount| {
+        round_money(sum + amount, Some("USD")).unwrap()
+    });
+    assert_eq!(posted, 90_071_992_547_409.9);
+    let input = InvoicePricingInput {
+        currency: Some("USD".into()),
+        lines: amounts
+            .into_iter()
+            .map(|unit_amount| InvoicePricingLineInput {
+                quantity: 1.0,
+                unit_amount,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    assert_eq!(
+        calculate_invoice_pricing(&input),
+        Err(PricingError::OutOfRange {
+            value: 90_071_992_547_409.92,
+            exponent: 2
+        })
+    );
+}
+
+#[test]
+fn capped_line_leaves_the_extra_fils_for_the_first_taxable_line() {
+    let p = price(json!({
+        "currency": "KWD", "taxRatePercent": 5,
+        "invoiceDiscount": {"type": "FIXED_AMOUNT", "value": 0.003},
+        "lines": [
+            {"quantity": 1, "unitAmount": 2.3455, "discountType": "PERCENTAGE", "discountValue": 150},
+            {"quantity": 1, "unitAmount": 1.001, "taxBehavior": "INCLUSIVE"},
+            {"quantity": 1, "unitAmount": 1.001, "taxBehavior": "EXCLUSIVE"}
+        ]
+    }));
+    assert_eq!(
+        (p.subtotal, p.line_discount_total, p.invoice_discount_total),
+        (4.348, 2.346, 0.003)
+    );
+    assert_eq!(
+        (p.taxable_subtotal, p.tax_total, p.total_amount),
+        (1.951, 0.098, 2.049)
+    );
+    let amounts: Vec<_> = p
+        .lines
+        .iter()
+        .map(|l| (l.taxable_amount, l.tax_amount, l.total_amount))
+        .collect();
+    assert_eq!(
+        amounts,
+        [(0.0, 0.0, 0.0), (0.951, 0.048, 0.999), (1.0, 0.05, 1.05)]
+    );
+}
+
+#[test]
+fn successful_quarter_fils_refunds_round_once_as_a_batch() {
+    let payment: Payment = serde_json::from_value(json!({
+        "amount": 1,
+        "refunds": [
+            {"amount": 0.00025, "status": "SUCCEEDED"},
+            {"amount": f64::MAX, "status": "FAILED"},
+            {"amount": 0.00025, "status": "SUCCEEDED"}
+        ]
+    }))
+    .unwrap();
+    assert_eq!(get_net_payment_amount(&payment, Some("KWD")), Ok(0.999));
+}
+
+#[test]
+fn aggregate_refund_overflow_precedes_the_zero_floor() {
+    let payment = Payment {
+        amount: 1.0,
+        refunds: Some(vec![
+            Refund {
+                amount: 5e12,
+                status: "SUCCEEDED".into()
+            };
+            2
+        ]),
+    };
+    assert_eq!(
+        get_net_payment_amount(&payment, Some("KWD")),
+        Err(PricingError::OutOfRange {
+            value: 1e13,
+            exponent: 3
+        })
+    );
+}
