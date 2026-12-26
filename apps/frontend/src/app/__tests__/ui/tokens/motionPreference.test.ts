@@ -58,13 +58,17 @@ const WHOLE_VALUE = new Set(['none', 'inherit', 'initial', 'unset', 'revert', 'r
 const segments = (value: string): string[] =>
   value.split(/,(?![^(]*\))/).map((part) => part.trim());
 
+// A variable stands in for a duration or an easing. A segment that is nothing
+// but one variable may hold a whole transition, which cannot be read from here.
+const isVariable = (token: string): boolean => token.startsWith('var(');
+
 const animatesEverything = (prop: string, value: string): boolean => {
-  if (WHOLE_VALUE.has(value.trim()) || value.includes('var(')) return false;
+  if (WHOLE_VALUE.has(value.trim())) return false;
   if (prop === 'transition-property') return segments(value).includes('all');
   return segments(value).some((segment) => {
-    const properties = segment
-      .split(/\s+(?![^(]*\))/)
-      .filter((token) => !NOT_A_PROPERTY.test(token));
+    const tokens = segment.split(/\s+(?![^(]*\))/);
+    if (tokens.length === 1 && isVariable(tokens[0]!)) return false;
+    const properties = tokens.filter((token) => !isVariable(token) && !NOT_A_PROPERTY.test(token));
     return properties.length === 0 || properties.includes('all');
   });
 };
@@ -81,6 +85,8 @@ describe('stylesheet motion', () => {
     ['transition', '0.3s cubic-bezier(0.4, 0, 0.2, 1)'],
     ['transition', 'color 200ms, all 0.3s ease'],
     ['transition-property', 'color, all'],
+    ['transition', 'all var(--duration)'],
+    ['transition', 'var(--duration) ease'],
   ])('treats %s: %s as animating everything', (prop, value) => {
     expect(animatesEverything(prop, value)).toBe(true);
   });
@@ -91,6 +97,8 @@ describe('stylesheet motion', () => {
     ['transition', '200ms ease color'],
     ['transition', 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s ease'],
     ['transition-property', 'color, background'],
+    ['transition', 'color var(--duration) var(--easing)'],
+    ['transition', 'var(--card-transition)'],
   ])('accepts %s: %s', (prop, value) => {
     expect(animatesEverything(prop, value)).toBe(false);
   });

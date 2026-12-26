@@ -105,7 +105,7 @@ describe('page script dependencies', () => {
 // name. A bare <svg> is announced as an unnamed graphic, and so is one whose
 // label is empty or points at an element that is not on the page.
 const attributeOf = (tag: string, name: string): string | undefined =>
-  new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
+  new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
 const unnamedIcons = (html: string): string[] =>
   [...html.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/g)]
@@ -114,7 +114,10 @@ const unnamedIcons = (html: string): string[] =>
       if (attributeOf(tag, 'aria-hidden') === 'true') return false;
       if (attributeOf(tag, 'aria-label')?.trim()) return false;
       const labelledBy = attributeOf(tag, 'aria-labelledby')?.trim();
-      if (labelledBy && labelledBy.split(/\s+/).every((id) => html.includes(`id="${id}"`)))
+      if (
+        labelledBy &&
+        labelledBy.split(/\s+/).every((id) => new RegExp(`\\sid="${id}"`).test(html))
+      )
         return false;
       return !/<title>\s*\S[\s\S]*?<\/title>/.test(icon);
     })
@@ -132,6 +135,8 @@ describe('local page icons', () => {
     '<svg aria-label=" "><path d="M0 0" /></svg>',
     '<svg aria-labelledby="missing"><path d="M0 0" /></svg>',
     '<svg><title> </title><path d="M0 0" /></svg>',
+    '<svg data-aria-hidden="true"><path d="M0 0" /></svg>',
+    '<h2 data-id="heading">Sync</h2><svg aria-labelledby="heading"><path d="M0 0" /></svg>',
   ])('reports %s as unnamed', (icon) => {
     expect(unnamedIcons(icon)).toHaveLength(1);
   });
