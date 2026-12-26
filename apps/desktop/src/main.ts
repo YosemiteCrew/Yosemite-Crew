@@ -2194,7 +2194,6 @@ if (gotSingleInstanceLock) {
         logger,
         mainWindow,
         focusMainWindow,
-        activeContents,
         checkForUpdatesManually: (d) =>
           checkForUpdatesManually({ ...d, preferredChannel: settingsStore?.load().updateChannel }),
         cachedPrinterNames,
