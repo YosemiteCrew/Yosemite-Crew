@@ -1759,6 +1759,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "yc-database"
+version = "0.1.0"
+dependencies = [
+ "url",
+ "yc-shared",
+]
+
+[[package]]
 name = "yc-desktop"
 version = "0.1.0"
 dependencies = [

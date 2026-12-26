@@ -1,0 +1,12 @@
+[package]
+name = "yc-database"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+url = "2.5.9"
+yc-shared = { path = "../shared" }
