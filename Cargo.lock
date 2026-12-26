@@ -2272,6 +2272,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "yc-auth"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "http",
+ "openssl",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "yc-backend"
 version = "0.1.0"
 dependencies = [

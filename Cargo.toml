@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/agent-runtime",
+    "crates/auth",
     "crates/backend",
     "crates/database",
     "crates/desktop",

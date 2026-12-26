@@ -1,0 +1,15 @@
+[package]
+name = "yc-auth"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+http = "1.6.0"
+openssl = "0.10.83"
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
