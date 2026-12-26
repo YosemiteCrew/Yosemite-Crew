@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod companion;
 pub mod sync;
 
 use serde::{Deserialize, Serialize};
