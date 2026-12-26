@@ -9,6 +9,8 @@ use yc_backend::availability_api::{
     Request, Response, StorageError, WebAuth, persistence::dispatch,
 };
 
+#[path = "availability_postgres/identity.rs"]
+mod identity;
 #[path = "availability_postgres/series.rs"]
 mod series;
 
@@ -458,11 +460,12 @@ fn commit_failure_retries_only_transaction_conflicts_with_a_finite_limit() {
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
+use yc_backend::availability_api::persistence::identity::Principal;
 use yc_backend::availability_api::transport::{VerifiedSession, serve_postgres};
 
 fn identity(user: &str, profile: &str) -> VerifiedSession {
     VerifiedSession {
-        app_user_id: user.into(),
+        principal: Principal::Mapped(user.into()),
         auth_profile: Some(profile.into()),
     }
 }
@@ -526,6 +529,16 @@ impl Cluster {
     }
 
     fn response(&self, user: &str, method: &str, path: &str, input: Value) -> (u16, Value) {
+        self.verified(identity(user, "pims_web"), method, path, input)
+    }
+
+    fn verified(
+        &self,
+        session: VerifiedSession,
+        method: &str,
+        path: &str,
+        input: Value,
+    ) -> (u16, Value) {
         let socket = self.folder.path().join("data");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
@@ -534,7 +547,7 @@ impl Cluster {
             let response = serve_postgres(
                 http_request(method, path, input),
                 serde_json::from_value(json!(NOW)).unwrap(),
-                |_| Ok(Some(identity(user, "pims_web"))),
+                |_| Ok(Some(session)),
                 move || {
                     Config::new()
                         .host(socket.to_str().unwrap())

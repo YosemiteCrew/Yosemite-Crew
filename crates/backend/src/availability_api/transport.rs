@@ -163,7 +163,7 @@ where
 
 /// The identity and product profile supplied by the session provider.
 pub struct VerifiedSession {
-    pub app_user_id: String,
+    pub principal: super::persistence::identity::Principal,
     pub auth_profile: Option<String>,
 }
 
@@ -185,7 +185,7 @@ where
         if session.auth_profile.as_deref() != Some("pims_web") {
             return Err(message(403, "Session not valid for this resource"));
         }
-        Ok(session.app_user_id)
+        Ok(session.principal)
     };
     let result = match read(request, resolve).await {
         Err(error) => error,
