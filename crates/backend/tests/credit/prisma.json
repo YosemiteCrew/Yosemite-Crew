@@ -1,0 +1,247 @@
+{
+  "o/p": [
+    [
+      {
+        "currency": " KWD ",
+        "availableCredit": 6.001,
+        "lines": [
+          {
+            "receiptId": "dinar",
+            "provider": "STRIPE",
+            "paymentRef": "dinar",
+            "invoiceId": "k",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 6.001
+          }
+        ]
+      },
+      {
+        "currency": "EUR",
+        "availableCredit": 9.0,
+        "lines": [
+          {
+            "receiptId": "unused",
+            "provider": "STRIPE",
+            "paymentRef": "unused",
+            "invoiceId": "z",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 9.0
+          }
+        ]
+      },
+      {
+        "currency": "jpy",
+        "availableCredit": 101.0,
+        "lines": [
+          {
+            "receiptId": "yen",
+            "provider": "STRIPE",
+            "paymentRef": "yen",
+            "invoiceId": "j",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 101.0
+          }
+        ]
+      },
+      {
+        "currency": "usd",
+        "availableCredit": 4.01,
+        "lines": [
+          {
+            "receiptId": "later",
+            "provider": "STRIPE",
+            "paymentRef": "later",
+            "invoiceId": "z",
+            "capturedAt": "2024-01-02T00:00:00.000Z",
+            "availableCredit": 4.01
+          }
+        ]
+      },
+      {
+        "currency": "USD",
+        "availableCredit": 44.0,
+        "lines": [
+          {
+            "receiptId": "extra",
+            "provider": "STRIPE",
+            "paymentRef": "extra",
+            "invoiceId": "z",
+            "capturedAt": "2024-02-01T00:00:00.000Z",
+            "availableCredit": 10.0
+          },
+          {
+            "receiptId": "z",
+            "provider": "STRIPE",
+            "paymentRef": "z",
+            "invoiceId": "closed",
+            "capturedAt": "2024-01-01T00:00:00.123Z",
+            "availableCredit": 25.0
+          },
+          {
+            "receiptId": "ä",
+            "provider": "STRIPE",
+            "paymentRef": "ä",
+            "invoiceId": "cancel",
+            "capturedAt": "2024-01-01T00:00:00.123Z",
+            "availableCredit": 9.0
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "currency": "eur",
+        "availableCredit": 9.0,
+        "proposedAmount": 0.0,
+        "residualCredit": 9.0,
+        "outstandingBefore": 0.0,
+        "outstandingAfter": 0.0,
+        "lines": [],
+        "credits": [
+          {
+            "receiptId": "unused",
+            "version": 8,
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 9.0
+          }
+        ]
+      },
+      {
+        "currency": "jpy",
+        "availableCredit": 101.0,
+        "proposedAmount": 92.0,
+        "residualCredit": 9.0,
+        "outstandingBefore": 92.0,
+        "outstandingAfter": 0.0,
+        "lines": [{ "receiptId": "yen", "invoiceId": "j", "amount": 92.0 }],
+        "credits": [
+          {
+            "receiptId": "yen",
+            "version": 6,
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 101.0
+          }
+        ]
+      },
+      {
+        "currency": "kwd",
+        "availableCredit": 6.001,
+        "proposedAmount": 2.323,
+        "residualCredit": 3.678,
+        "outstandingBefore": 2.323,
+        "outstandingAfter": 0.0,
+        "lines": [{ "receiptId": "dinar", "invoiceId": "k", "amount": 2.323 }],
+        "credits": [
+          {
+            "receiptId": "dinar",
+            "version": 7,
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 6.001
+          }
+        ]
+      },
+      {
+        "currency": "usd",
+        "availableCredit": 38.01,
+        "proposedAmount": 38.01,
+        "residualCredit": 0.0,
+        "outstandingBefore": 45.99,
+        "outstandingAfter": 7.98,
+        "lines": [
+          { "receiptId": "z", "invoiceId": "old", "amount": 5.0 },
+          { "receiptId": "ä", "invoiceId": "ä", "amount": 8.99 },
+          { "receiptId": "ä", "invoiceId": "z", "amount": 0.01 },
+          { "receiptId": "z", "invoiceId": "z", "amount": 20.0 },
+          { "receiptId": "later", "invoiceId": "z", "amount": 4.01 }
+        ],
+        "credits": [
+          {
+            "receiptId": "z",
+            "version": 1,
+            "capturedAt": "2024-01-01T00:00:00.123Z",
+            "availableCredit": 25.0
+          },
+          {
+            "receiptId": "ä",
+            "version": 2,
+            "capturedAt": "2024-01-01T00:00:00.123Z",
+            "availableCredit": 9.0
+          },
+          {
+            "receiptId": "later",
+            "version": 3,
+            "capturedAt": "2024-01-02T00:00:00.000Z",
+            "availableCredit": 4.01
+          }
+        ]
+      }
+    ]
+  ],
+  "o/q": [
+    [
+      {
+        "currency": "USD",
+        "availableCredit": 50.0,
+        "lines": [
+          {
+            "receiptId": "wrongParent",
+            "provider": "STRIPE",
+            "paymentRef": "wrongParent",
+            "invoiceId": "other",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 50.0
+          }
+        ]
+      }
+    ],
+    []
+  ],
+  "missing/p": [
+    [
+      {
+        "currency": "usd",
+        "availableCredit": 16.0,
+        "lines": [
+          {
+            "receiptId": "platform",
+            "provider": "STRIPE",
+            "paymentRef": "platform",
+            "invoiceId": "orphan",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 8.0
+          },
+          {
+            "receiptId": "notMine",
+            "provider": "STRIPE",
+            "paymentRef": "notMine",
+            "invoiceId": "orphan",
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 8.0
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "currency": "usd",
+        "availableCredit": 8.0,
+        "proposedAmount": 4.0,
+        "residualCredit": 4.0,
+        "outstandingBefore": 4.0,
+        "outstandingAfter": 0.0,
+        "lines": [{ "receiptId": "platform", "invoiceId": "orphan", "amount": 4.0 }],
+        "credits": [
+          {
+            "receiptId": "platform",
+            "version": 15,
+            "capturedAt": "2024-01-01T00:00:00.000Z",
+            "availableCredit": 8.0
+          }
+        ]
+      }
+    ]
+  ],
+  "o/missing": [[], []],
+  "x/p": [[], []],
+  "/": [[], []]
+}
