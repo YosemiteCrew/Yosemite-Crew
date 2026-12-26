@@ -95,8 +95,17 @@ impl StatusInput {
 
 pub trait OfflineStore {
     fn dirty_rows(&mut self, table: &str) -> Result<Vec<Row>, String>;
-    fn mark_synced(&mut self, table: &str, ids: &[String]) -> Result<(), String>;
-    fn upsert(&mut self, table: &str, rows: Vec<Row>) -> Result<(), String>;
+    /// Only clear the exact versions accepted by the server.
+    fn mark_synced(&mut self, table: &str, uploaded: &[Row]) -> Result<(), String>;
+    fn checkpoint(&self, table: &str) -> Result<i64, String>;
+    /// Apply the complete batch and its checkpoint together, preserving pending edits.
+    fn apply_changes(
+        &mut self,
+        table: &str,
+        expected: i64,
+        next: i64,
+        rows: Vec<Row>,
+    ) -> Result<(), String>;
 }
 
 pub struct Acknowledgement {
@@ -104,9 +113,15 @@ pub struct Acknowledgement {
     pub errors: Option<Vec<String>>,
 }
 
+pub struct ChangeBatch {
+    pub rows: Vec<Row>,
+    /// Server position through which this response contains every change.
+    pub through: i64,
+}
+
 pub trait Transport {
     fn upsert_rows(&mut self, table: &str, rows: Vec<Row>) -> Result<Acknowledgement, String>;
-    fn fetch_changes(&mut self, table: &str, since: i64) -> Result<Vec<Row>, String>;
+    fn fetch_changes(&mut self, table: &str, since: i64) -> Result<ChangeBatch, String>;
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -133,34 +148,34 @@ pub struct Engine<S, T, C> {
     pub store: S,
     pub transport: T,
     pub now: C,
+    /// Completion times for the status display. Pulls resume from the store's checkpoint.
     pub last_sync_at: Timestamps,
 }
 
 impl<S: OfflineStore, T: Transport, C: FnMut() -> i64> Engine<S, T, C> {
     fn push(&mut self, table: &str) -> Result<SyncResult, String> {
         let mut result = SyncResult::empty(table);
-        let mut rows = self.store.dirty_rows(table)?;
+        let rows = self.store.dirty_rows(table)?;
         if rows.is_empty() {
             return Ok(result);
         }
-        let mut ids = Vec::with_capacity(rows.len());
-        for row in &mut rows {
+        let mut outgoing = rows.clone();
+        for row in &mut outgoing {
             row.retain(|key, _| key != "_dirty" && key != "_synced_at");
-            let id = match row.get("id") {
-                Some(Value::String(id)) => id.clone(),
-                Some(Value::Number(id)) => id.to_string(),
-                _ => return Err("Missing row identifier.".into()),
-            };
-            ids.push(id);
+            if !matches!(row.get("id"), Some(Value::String(_) | Value::Number(_))) {
+                return Err("Missing row identifier.".into());
+            }
         }
-        let ack = self.transport.upsert_rows(table, rows)?;
+        let ack = self.transport.upsert_rows(table, outgoing)?;
         if ack.success {
-            self.store.mark_synced(table, &ids)?;
-            result.pushed = ids.len();
+            self.store.mark_synced(table, &rows)?;
+            result.pushed = rows.len();
         } else {
-            result.errors = ack
-                .errors
-                .unwrap_or_else(|| vec!["Unknown server error".into()]);
+            result.errors = ack.errors.unwrap_or_default();
+            result.errors.retain(|error| !error.is_empty());
+            if result.errors.is_empty() {
+                result.errors.push("Unknown server error".into());
+            }
         }
         Ok(result)
     }
@@ -173,18 +188,19 @@ impl<S: OfflineStore, T: Transport, C: FnMut() -> i64> Engine<S, T, C> {
     }
 
     fn pull(&mut self, table: &str, since: Option<i64>) -> Result<usize, String> {
-        let since = since
-            .or_else(|| self.last_sync_at.get(table).copied())
-            .unwrap_or_default();
-        let mut rows = self.transport.fetch_changes(table, since)?;
-        let count = rows.len();
-        if count > 0 {
-            for row in &mut rows {
-                row.insert("_dirty".into(), 0.into());
-                row.insert("_synced_at".into(), (self.now)().into());
-            }
-            self.store.upsert(table, rows)?;
+        let expected = self.store.checkpoint(table)?;
+        let start = since.unwrap_or(expected);
+        let ChangeBatch { mut rows, through } = self.transport.fetch_changes(table, start)?;
+        if through < expected.max(start) {
+            return Err("Outdated server snapshot.".into());
         }
+        let count = rows.len();
+        for row in &mut rows {
+            row.insert("_dirty".into(), 0.into());
+            row.insert("_synced_at".into(), (self.now)().into());
+        }
+        let next = if since.is_none() { through } else { expected };
+        self.store.apply_changes(table, expected, next, rows)?;
         Ok(count)
     }
 
@@ -201,13 +217,14 @@ impl<S: OfflineStore, T: Transport, C: FnMut() -> i64> Engine<S, T, C> {
         let mut results = Vec::with_capacity(tables.len());
         for &table in tables {
             let mut result = self.push_dirty_rows(table);
-            let pull = self.pull_changes(table, None);
-            if pull.errors.is_empty() {
-                self.last_sync_at.insert(table.into(), (self.now)());
+            if result.errors.is_empty() {
+                let pull = self.pull_changes(table, None);
+                if pull.errors.is_empty() {
+                    self.last_sync_at.insert(table.into(), (self.now)());
+                }
+                result.pulled = pull.pulled;
+                result.errors = pull.errors;
             }
-            result.pulled = pull.pulled;
-            result.errors.extend(pull.errors);
-            result.errors.retain(|s| !s.is_empty());
             results.push(result);
         }
         results

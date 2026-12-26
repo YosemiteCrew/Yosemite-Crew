@@ -43,7 +43,11 @@ impl<C: FnMut() -> i64> MutationStore<C> {
             "CREATE TABLE IF NOT EXISTS mutations (
                 id TEXT NOT NULL, entityType TEXT, payload TEXT,
                 _dirty INTEGER NOT NULL DEFAULT 1, _synced_at INTEGER, PRIMARY KEY (id)
-             )",
+             );
+             CREATE TABLE IF NOT EXISTS sync_checkpoints (
+                table_name TEXT PRIMARY KEY NOT NULL, position INTEGER NOT NULL
+             );
+             INSERT OR IGNORE INTO sync_checkpoints VALUES ('mutations', 0)",
         )
         .map_err(database_error)?;
         Ok(Self { db, now })
@@ -119,34 +123,77 @@ impl<C: FnMut() -> i64> OfflineStore for MutationStore<C> {
         rows.collect::<Result<_, _>>().map_err(database_error)
     }
 
-    fn mark_synced(&mut self, table: &str, ids: &[String]) -> Result<(), String> {
+    fn mark_synced(&mut self, table: &str, uploaded: &[Row]) -> Result<(), String> {
         table_name(table)?;
-        if ids.is_empty() {
+        if uploaded.is_empty() {
             return Ok(());
         }
         let timestamp = (self.now)();
         let transaction = self.db.transaction().map_err(database_error)?;
         {
             let mut statement = transaction
-                .prepare("UPDATE mutations SET _dirty = 0, _synced_at = ?1 WHERE id = ?2")
+                .prepare(
+                    "UPDATE mutations SET _dirty = 0, _synced_at = ?1
+                     WHERE id = ?2 AND _dirty = 1 AND entityType IS ?3
+                     AND payload IS ?4 AND _synced_at IS ?5",
+                )
                 .map_err(database_error)?;
-            for id in ids {
-                statement
-                    .execute(params![timestamp, id])
+            for row in uploaded {
+                let updated = statement
+                    .execute(params![
+                        timestamp,
+                        text(row, "id")?,
+                        text(row, "entityType")?,
+                        text(row, "payload")?,
+                        row.get("_synced_at").and_then(Value::as_i64)
+                    ])
                     .map_err(database_error)?;
+                if updated != 1 {
+                    return Err("Local changes during upload.".into());
+                }
             }
         }
         transaction.commit().map_err(database_error)
     }
 
-    fn upsert(&mut self, table: &str, rows: Vec<Row>) -> Result<(), String> {
+    fn checkpoint(&self, table: &str) -> Result<i64, String> {
+        table_name(table)?;
+        self.db
+            .query_row(
+                "SELECT position FROM sync_checkpoints WHERE table_name = ?1",
+                [table],
+                |row| row.get(0),
+            )
+            .map_err(database_error)
+    }
+
+    fn apply_changes(
+        &mut self,
+        table: &str,
+        expected: i64,
+        next: i64,
+        rows: Vec<Row>,
+    ) -> Result<(), String> {
         table_name(table)?;
         let transaction = self.db.transaction().map_err(database_error)?;
+        let updated = transaction
+            .execute(
+                "UPDATE sync_checkpoints SET position = ?1
+                 WHERE table_name = ?2 AND position = ?3 AND position <= ?1",
+                params![next, table, expected],
+            )
+            .map_err(database_error)?;
+        if updated != 1 {
+            return Err("Outdated server snapshot.".into());
+        }
         {
             let mut statement = transaction
                 .prepare(
-                    "INSERT OR REPLACE INTO mutations (id, entityType, payload, _dirty, _synced_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO mutations (id, entityType, payload, _dirty, _synced_at)
+                     VALUES (?1, ?2, ?3, 0, ?4)
+                     ON CONFLICT(id) DO UPDATE SET entityType = excluded.entityType,
+                         payload = excluded.payload, _synced_at = excluded._synced_at
+                     WHERE mutations._dirty = 0",
                 )
                 .map_err(database_error)?;
             for row in rows {
@@ -159,20 +206,21 @@ impl<C: FnMut() -> i64> OfflineStore for MutationStore<C> {
                     return Err("Unknown mutation field".into());
                 }
                 let id = text(&row, "id")?.ok_or("Missing row identifier.")?;
-                let dirty = row.get("_dirty").and_then(Value::as_i64).unwrap_or(1);
                 let timestamp = row
                     .get("_synced_at")
                     .and_then(Value::as_i64)
                     .unwrap_or_else(&mut self.now);
-                statement
+                let written = statement
                     .execute(params![
                         id,
                         text(&row, "entityType")?,
                         text(&row, "payload")?,
-                        dirty,
                         timestamp
                     ])
                     .map_err(database_error)?;
+                if written != 1 {
+                    return Err("Pending local changes.".into());
+                }
             }
         }
         transaction.commit().map_err(database_error)

@@ -1,5 +1,7 @@
 use serde_json::{Value, from_value, json, to_value};
-use yc_shared::sync::{Acknowledgement, Engine, OfflineStore, Row, StatusInput, Transport};
+use yc_shared::sync::{
+    Acknowledgement, ChangeBatch, Engine, OfflineStore, Row, StatusInput, Timestamps, Transport,
+};
 
 fn summary(input: Value) -> Value {
     to_value(from_value::<StatusInput>(input).unwrap().summarize()).unwrap()
@@ -41,7 +43,8 @@ fn status_preserves_counts_timestamps_and_state_priority() {
 #[derive(Default)]
 struct Store {
     dirty: Vec<Row>,
-    marked: Vec<String>,
+    marked: Vec<Row>,
+    positions: Timestamps,
     saved: Vec<Row>,
 }
 
@@ -49,17 +52,29 @@ impl OfflineStore for Store {
     fn dirty_rows(&mut self, _: &str) -> Result<Vec<Row>, String> {
         Ok(self.dirty.clone())
     }
-    fn mark_synced(&mut self, table: &str, ids: &[String]) -> Result<(), String> {
+    fn mark_synced(&mut self, table: &str, uploaded: &[Row]) -> Result<(), String> {
         if table == "locked" {
             return Err("mark failed".into());
         }
-        self.marked.extend_from_slice(ids);
+        self.marked.extend_from_slice(uploaded);
         Ok(())
     }
-    fn upsert(&mut self, table: &str, rows: Vec<Row>) -> Result<(), String> {
+    fn checkpoint(&self, table: &str) -> Result<i64, String> {
+        Ok(self.positions.get(table).copied().unwrap_or_default())
+    }
+
+    fn apply_changes(
+        &mut self,
+        table: &str,
+        expected: i64,
+        next: i64,
+        rows: Vec<Row>,
+    ) -> Result<(), String> {
+        assert_eq!(self.checkpoint(table)?, expected);
         if table == "locked" {
             return Err("write failed".into());
         }
+        self.positions.insert(table.into(), next);
         self.saved.extend(rows);
         Ok(())
     }
@@ -85,6 +100,10 @@ impl Transport for Remote {
                 success: false,
                 errors: None,
             }),
+            "unknown" => Ok(Acknowledgement {
+                success: false,
+                errors: Some(vec![String::new()]),
+            }),
             "offline" => Err("send failed".into()),
             _ => Ok(Acknowledgement {
                 success: true,
@@ -92,25 +111,35 @@ impl Transport for Remote {
             }),
         }
     }
-    fn fetch_changes(&mut self, table: &str, since: i64) -> Result<Vec<Row>, String> {
+    fn fetch_changes(&mut self, table: &str, since: i64) -> Result<ChangeBatch, String> {
         self.calls.push(format!("pull {table} {since}"));
         if table == "offline" {
             return Err("read failed".into());
         }
-        Ok(self.incoming.clone())
+        Ok(ChangeBatch {
+            rows: self.incoming.clone(),
+            through: if table == "stale" {
+                since - 1
+            } else {
+                since + 100
+            },
+        })
     }
 }
 
 fn engine() -> Engine<Store, Remote, impl FnMut() -> i64> {
     let mut time = 2000;
     Engine {
-        store: Store::default(),
+        store: Store {
+            positions: [("visits".into(), 55)].into(),
+            ..Store::default()
+        },
         transport: Remote::default(),
         now: move || {
             time += 1;
             time
         },
-        last_sync_at: [("visits".into(), 55)].into(),
+        last_sync_at: [("visits".into(), 5000)].into(),
     }
 }
 
@@ -132,7 +161,9 @@ fn upload_strips_only_local_flags_and_marks_original_ids_after_acknowledgement()
         to_value(result).unwrap(),
         json!({"table":"visits","pushed":2,"pulled":0,"errors":[]})
     );
-    assert_eq!(e.store.marked, ["a", "7"]);
+    assert_eq!(e.store.marked, e.store.dirty);
+    assert_eq!(e.store.marked[0]["id"], "a");
+    assert_eq!(e.store.marked[1]["id"], 7);
     assert_eq!(
         to_value(e.transport.received).unwrap(),
         json!([{"id":"a","_label":"raw"},{"id":7,"data":null}])
@@ -148,6 +179,7 @@ fn pull_uses_explicit_zero_then_restored_time_and_stamps_each_local_row() {
         row(json!({"id":"next"})),
     ];
     assert_eq!(e.pull_changes("visits", Some(0)).pulled, 2);
+    assert_eq!(e.store.positions["visits"], 55);
     assert_eq!(
         to_value(&e.store.saved).unwrap(),
         json!([
@@ -157,7 +189,8 @@ fn pull_uses_explicit_zero_then_restored_time_and_stamps_each_local_row() {
     e.transport.incoming.clear();
     assert_eq!(e.pull_changes("visits", None).pulled, 0);
     assert_eq!(e.transport.calls, ["pull visits 0", "pull visits 55"]);
-    assert_eq!(e.last_sync_at["visits"], 55);
+    assert_eq!(e.store.positions["visits"], 155);
+    assert_eq!(e.last_sync_at["visits"], 5000);
 }
 
 #[test]
@@ -169,22 +202,26 @@ fn full_sync_continues_in_order_and_only_advances_successful_pulls() {
         e.transport.calls,
         [
             "push conflict",
-            "pull conflict 0",
             "push offline",
-            "pull offline 0",
             "push visits",
             "pull visits 55",
             "push visits",
-            "pull visits 2002"
+            "pull visits 155"
         ]
     );
     assert_eq!(result[0].errors, ["conflict"]);
-    assert_eq!(result[1].errors, ["send failed", "read failed"]);
+    assert_eq!(result[1].errors, ["send failed"]);
     assert_eq!((result[2].pushed, result[2].pulled), (1, 0));
-    assert_eq!(e.store.marked, ["one", "one"]);
-    assert_eq!(e.last_sync_at["conflict"], 2001);
-    assert_eq!(e.last_sync_at["visits"], 2003);
+    assert_eq!(
+        e.store.marked,
+        [row(json!({"id":"one"})), row(json!({"id":"one"}))]
+    );
+    assert_eq!(e.store.positions["visits"], 255);
+    assert_eq!(e.last_sync_at["visits"], 2002);
+    assert!(!e.last_sync_at.contains_key("conflict"));
     assert!(!e.last_sync_at.contains_key("offline"));
+    assert!(!e.store.positions.contains_key("conflict"));
+    assert!(!e.store.positions.contains_key("offline"));
 }
 
 #[test]
@@ -198,10 +235,21 @@ fn failed_writes_and_rejected_batches_never_count_as_synced() {
     assert!(e.transport.calls.is_empty());
     e.store.dirty = vec![row(json!({"id":"x"}))];
     assert_eq!(e.push_dirty_rows("denied").errors, ["Unknown server error"]);
+    assert_eq!(
+        e.full_sync(&["unknown"])[0].errors,
+        ["Unknown server error"]
+    );
+    assert!(!e.store.positions.contains_key("unknown"));
     e.transport.incoming = vec![row(json!({"id":"y"}))];
     let results = e.full_sync(&["locked"]);
-    assert_eq!(results[0].errors, ["mark failed", "write failed"]);
+    assert_eq!(results[0].errors, ["mark failed"]);
+    assert_eq!(e.pull_changes("locked", None).errors, ["write failed"]);
+    assert_eq!(e.pull_changes("offline", None).errors, ["read failed"]);
+    assert_eq!(
+        e.pull_changes("stale", None).errors,
+        ["Outdated server snapshot."]
+    );
     assert_eq!((results[0].pushed, results[0].pulled), (0, 0));
     assert!(e.store.marked.is_empty() && e.store.saved.is_empty());
-    assert!(!e.last_sync_at.contains_key("locked"));
+    assert!(!e.store.positions.contains_key("locked"));
 }
