@@ -64,6 +64,10 @@ jobs:
         working-directory: apps/frontend
         run: pnpm run report:build-routes
 
+      - name: Compare route build reports
+        working-directory: apps/frontend
+        run: cargo run --locked --quiet --bin yc-route-report -- --verify
+
       - name: Upload route build report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -81,7 +85,7 @@ jobs:
 
       - name: Wait for frontend server
         run: |
-          for attempt in {1..60}; do
+          for ((attempt=1; attempt<=60; attempt++)); do
             if curl --fail --silent --show-error http://127.0.0.1:3001/pet-businesses > /dev/null; then
               exit 0
             fi

@@ -1,0 +1,477 @@
+{
+  "selection": {
+    "productItemId": "set1",
+    "productKind": "PACKAGE",
+    "code": "PK-0001",
+    "currency": "USD",
+    "name": "Sample package",
+    "isBookable": true,
+    "leadCount": 1,
+    "supportCount": 0,
+    "additionalDiscountPercent": 0,
+    "grossAmount": 25,
+    "itemDiscountAmount": 2.5,
+    "additionalDiscountAmount": 0,
+    "finalAmount": 22.5,
+    "breakdownItemCount": 2,
+    "templateKinds": ["SOAP_NOTE", "INPATIENT_SCHEDULE"],
+    "templateBindings": [],
+    "appointmentKinds": ["OUTPATIENT", "INPATIENT"],
+    "billingItems": [
+      {
+        "productItemId": "sample1",
+        "name": "Sample",
+        "kind": "LAB_TEST",
+        "code": "LB-0001",
+        "currency": "USD",
+        "quantity": 2,
+        "unitPrice": 12.5,
+        "discountPercent": 10,
+        "grossAmount": 25,
+        "discountAmount": 2.5,
+        "finalAmount": 22.5,
+        "referenceUnitPrice": 0,
+        "packageProductItemId": "set1",
+        "isPackageComponent": true
+      }
+    ],
+    "includedItems": [
+      {
+        "productItemId": "sample2",
+        "name": "Sample",
+        "kind": "LAB_TEST",
+        "code": null,
+        "currency": null,
+        "quantity": 2,
+        "unitPrice": 12.5,
+        "discountPercent": 10,
+        "grossAmount": 25,
+        "discountAmount": 2.5,
+        "finalAmount": 22.5,
+        "referenceUnitPrice": null,
+        "packageProductItemId": "set1",
+        "isPackageComponent": true
+      }
+    ]
+  },
+  "resolved": {
+    "resourceType": "Parameters",
+    "parameter": [
+      {
+        "name": "productItemId",
+        "valueString": "set1"
+      },
+      {
+        "name": "name",
+        "valueString": "Sample package"
+      },
+      {
+        "name": "productKind",
+        "valueString": "PACKAGE"
+      },
+      {
+        "name": "code",
+        "valueString": "PK-0001"
+      },
+      {
+        "name": "currency",
+        "valueString": "USD"
+      },
+      {
+        "name": "isBookable",
+        "valueBoolean": true
+      },
+      {
+        "name": "leadCount",
+        "valueInteger": 1
+      },
+      {
+        "name": "supportCount",
+        "valueInteger": 0
+      },
+      {
+        "name": "additionalDiscountPercent",
+        "valueDecimal": 0
+      },
+      {
+        "name": "grossAmount",
+        "valueDecimal": 25
+      },
+      {
+        "name": "itemDiscountAmount",
+        "valueDecimal": 2.5
+      },
+      {
+        "name": "additionalDiscountAmount",
+        "valueDecimal": 0
+      },
+      {
+        "name": "finalAmount",
+        "valueDecimal": 22.5
+      },
+      {
+        "name": "breakdownItemCount",
+        "valueInteger": 2
+      },
+      {
+        "name": "templateKind",
+        "valueString": "SOAP_NOTE"
+      },
+      {
+        "name": "templateKind",
+        "valueString": "INPATIENT_SCHEDULE"
+      },
+      {
+        "name": "appointmentKind",
+        "valueString": "OUTPATIENT"
+      },
+      {
+        "name": "appointmentKind",
+        "valueString": "INPATIENT"
+      },
+      {
+        "name": "billingItems",
+        "part": [
+          {
+            "name": "item",
+            "part": [
+              {
+                "name": "productItemId",
+                "valueString": "sample1"
+              },
+              {
+                "name": "code",
+                "valueString": "LB-0001"
+              },
+              {
+                "name": "name",
+                "valueString": "Sample"
+              },
+              {
+                "name": "kind",
+                "valueString": "LAB_TEST"
+              },
+              {
+                "name": "quantity",
+                "valueInteger": 2
+              },
+              {
+                "name": "currency",
+                "valueString": "USD"
+              },
+              {
+                "name": "unitPrice",
+                "valueDecimal": 12.5
+              },
+              {
+                "name": "grossAmount",
+                "valueDecimal": 25
+              },
+              {
+                "name": "discountPercent",
+                "valueDecimal": 10
+              },
+              {
+                "name": "discountAmount",
+                "valueDecimal": 2.5
+              },
+              {
+                "name": "finalAmount",
+                "valueDecimal": 22.5
+              },
+              {
+                "name": "referenceUnitPrice",
+                "valueDecimal": 0
+              },
+              {
+                "name": "packageProductItemId",
+                "valueString": "set1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "includedItems",
+        "part": [
+          {
+            "name": "item",
+            "part": [
+              {
+                "name": "productItemId",
+                "valueString": "sample2"
+              },
+              {
+                "name": "name",
+                "valueString": "Sample"
+              },
+              {
+                "name": "kind",
+                "valueString": "LAB_TEST"
+              },
+              {
+                "name": "quantity",
+                "valueInteger": 2
+              },
+              {
+                "name": "unitPrice",
+                "valueDecimal": 12.5
+              },
+              {
+                "name": "grossAmount",
+                "valueDecimal": 25
+              },
+              {
+                "name": "discountPercent",
+                "valueDecimal": 10
+              },
+              {
+                "name": "discountAmount",
+                "valueDecimal": 2.5
+              },
+              {
+                "name": "finalAmount",
+                "valueDecimal": 22.5
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "results": {
+    "query": "sample",
+    "page": 1,
+    "pageSize": 5,
+    "total": 1,
+    "items": [
+      {
+        "id": "set1",
+        "organisationId": "practice",
+        "specialityId": "general",
+        "code": "PK-0001",
+        "name": "Sample package",
+        "description": "Description",
+        "kind": "PACKAGE",
+        "source": "CATALOG",
+        "status": "ACTIVE",
+        "isBookable": false,
+        "durationMinutes": 0,
+        "unitPrice": 25,
+        "currency": "USD",
+        "defaultDiscountPercent": 0,
+        "maxDiscountPercent": 20,
+        "totalAmount": 25,
+        "canBeAddedToPackage": false,
+        "blockReason": "Unavailable",
+        "nestedBreakdown": [
+          {
+            "id": "row1",
+            "type": "LAB_TEST",
+            "childItemId": "sample1",
+            "childItemKind": "LAB_TEST",
+            "childItemCode": "LB-0001",
+            "name": "Sample",
+            "childItemName": "Child",
+            "quantity": 2,
+            "currency": "USD",
+            "unitPrice": 12.5,
+            "grossAmount": 25,
+            "discountPercent": 0,
+            "discountAmount": 0,
+            "finalAmount": 25,
+            "pricingMode": "OVERRIDE_PRICE",
+            "overridePrice": 12.5,
+            "isOptional": false,
+            "sortOrder": 0
+          }
+        ]
+      }
+    ]
+  },
+  "search": {
+    "resourceType": "Parameters",
+    "parameter": [
+      {
+        "name": "query",
+        "valueString": "sample"
+      },
+      {
+        "name": "page",
+        "valueInteger": 1
+      },
+      {
+        "name": "pageSize",
+        "valueInteger": 5
+      },
+      {
+        "name": "total",
+        "valueInteger": 1
+      },
+      {
+        "name": "items",
+        "part": [
+          {
+            "name": "item",
+            "part": [
+              {
+                "name": "id",
+                "valueString": "set1"
+              },
+              {
+                "name": "organization",
+                "valueString": "Organization/practice"
+              },
+              {
+                "name": "specialty",
+                "valueString": "general"
+              },
+              {
+                "name": "code",
+                "valueString": "PK-0001"
+              },
+              {
+                "name": "name",
+                "valueString": "Sample package"
+              },
+              {
+                "name": "description",
+                "valueString": "Description"
+              },
+              {
+                "name": "kind",
+                "valueString": "PACKAGE"
+              },
+              {
+                "name": "source",
+                "valueString": "CATALOG"
+              },
+              {
+                "name": "status",
+                "valueString": "ACTIVE"
+              },
+              {
+                "name": "isBookable",
+                "valueBoolean": false
+              },
+              {
+                "name": "durationMinutes",
+                "valueInteger": 0
+              },
+              {
+                "name": "unitPrice",
+                "valueDecimal": 25
+              },
+              {
+                "name": "currency",
+                "valueString": "USD"
+              },
+              {
+                "name": "defaultDiscountPercent",
+                "valueDecimal": 0
+              },
+              {
+                "name": "maxDiscountPercent",
+                "valueDecimal": 20
+              },
+              {
+                "name": "totalAmount",
+                "valueDecimal": 25
+              },
+              {
+                "name": "canBeAddedToPackage",
+                "valueBoolean": false
+              },
+              {
+                "name": "blockReason",
+                "valueString": "Unavailable"
+              },
+              {
+                "name": "nestedBreakdown",
+                "part": [
+                  {
+                    "name": "item",
+                    "part": [
+                      {
+                        "name": "id",
+                        "valueString": "row1"
+                      },
+                      {
+                        "name": "kind",
+                        "valueString": "LAB_TEST"
+                      },
+                      {
+                        "name": "childItemId",
+                        "valueString": "sample1"
+                      },
+                      {
+                        "name": "childItemKind",
+                        "valueString": "LAB_TEST"
+                      },
+                      {
+                        "name": "childItemCode",
+                        "valueString": "LB-0001"
+                      },
+                      {
+                        "name": "name",
+                        "valueString": "Sample"
+                      },
+                      {
+                        "name": "childItemName",
+                        "valueString": "Child"
+                      },
+                      {
+                        "name": "quantity",
+                        "valueInteger": 2
+                      },
+                      {
+                        "name": "currency",
+                        "valueString": "USD"
+                      },
+                      {
+                        "name": "unitPrice",
+                        "valueDecimal": 12.5
+                      },
+                      {
+                        "name": "grossAmount",
+                        "valueDecimal": 25
+                      },
+                      {
+                        "name": "discountPercent",
+                        "valueDecimal": 0
+                      },
+                      {
+                        "name": "discountAmount",
+                        "valueDecimal": 0
+                      },
+                      {
+                        "name": "finalAmount",
+                        "valueDecimal": 25
+                      },
+                      {
+                        "name": "pricingMode",
+                        "valueString": "OVERRIDE_PRICE"
+                      },
+                      {
+                        "name": "overridePrice",
+                        "valueDecimal": 12.5
+                      },
+                      {
+                        "name": "isOptional",
+                        "valueBoolean": false
+                      },
+                      {
+                        "name": "sortOrder",
+                        "valueInteger": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
