@@ -100,3 +100,50 @@ describe('page script dependencies', () => {
     expect([...new Set(unmet)]).toEqual([]);
   });
 });
+
+// Decorative icons are hidden from assistive technology, or they carry a name.
+// A bare <svg> is announced as an unnamed graphic.
+describe('local page icons', () => {
+  test.each(htmlFiles)('%s names or hides every inline icon', (file) => {
+    const unnamed = [...readPage(file).matchAll(/<svg\b[^>]*>/g)]
+      .map((m) => m[0])
+      .filter((tag) => !/\b(aria-hidden|aria-label|aria-labelledby|role)=/.test(tag));
+    expect(unnamed).toEqual([]);
+  });
+});
+
+// A button that moves when pressed only eases that movement for people who have
+// not asked the system for less motion. The press itself still happens.
+describe('local page motion', () => {
+  const withoutMotionAllowedBlocks = (css: string): string => {
+    const marker = '@media (prefers-reduced-motion: no-preference) {';
+    let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (let start = rest.indexOf(marker); start !== -1; start = rest.indexOf(marker)) {
+      let depth = 1;
+      let end = start + marker.length;
+      while (depth > 0 && end < rest.length) {
+        if (rest[end] === '{') depth += 1;
+        if (rest[end] === '}') depth -= 1;
+        end += 1;
+      }
+      rest = rest.slice(0, start) + rest.slice(end);
+    }
+    return rest;
+  };
+  const transitionsOf = (css: string, selector: string): string[] =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((rule) => rule[1]!.trim() === selector)
+      .flatMap((rule) => [...rule[2]!.matchAll(/transition:([^;]+);/g)].map((m) => m[1]!));
+
+  test.each([
+    ['idle-lock.css', '.unlock'],
+    ['welcome.css', '.cta'],
+    ['whats-new.css', '.cta'],
+  ])('%s eases the %s press only when motion is allowed', (file, selector) => {
+    const css = readPage(file);
+    const always = transitionsOf(withoutMotionAllowedBlocks(css), selector);
+    expect(always.length).toBeGreaterThan(0);
+    expect(always.join(' ')).not.toContain('transform');
+    expect(transitionsOf(css, selector).join(' ')).toContain('transform');
+  });
+});
