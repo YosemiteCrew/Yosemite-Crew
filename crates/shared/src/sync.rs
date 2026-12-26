@@ -167,7 +167,7 @@ impl<S: OfflineStore, T: Transport, C: FnMut() -> i64> Engine<S, T, C> {
             }
         }
         let ack = self.transport.upsert_rows(table, outgoing)?;
-        if ack.success {
+        if ack.success && ack.errors.as_ref().is_none_or(Vec::is_empty) {
             self.store.mark_synced(table, &rows)?;
             result.pushed = rows.len();
         } else {

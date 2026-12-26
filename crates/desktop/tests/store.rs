@@ -233,3 +233,140 @@ fn a_change_after_the_server_snapshot_is_fetched_after_restart() {
     );
     assert_eq!(restarted.store.dirty_count().unwrap(), 0);
 }
+
+fn legacy_store(sql: &str) -> MutationStore<fn() -> i64> {
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(sql).unwrap();
+    let bytes = db.serialize(rusqlite::MAIN_DB).unwrap();
+    MutationStore::<fn() -> i64>::open(Some(&bytes), || 10).unwrap()
+}
+
+#[test]
+fn incompatible_schema_cannot_advance_a_checkpoint() {
+    let mut store = legacy_store("CREATE TABLE mutations (old_id TEXT)");
+    let batch = vec![row(json!({"id":"a"}))];
+    assert!(store.insert("a", None, None).is_err());
+    assert!(store.remove("a").is_err());
+    assert!(store.dirty_count().is_err());
+    assert!(store.dirty_rows("mutations").is_err());
+    assert!(store.mark_synced("mutations", &batch).is_err());
+    assert!(store.apply_changes("mutations", 0, 1, batch).is_err());
+    assert_eq!(store.checkpoint("mutations").unwrap(), 0);
+}
+
+#[test]
+fn incompatible_dirty_values_never_produce_a_partial_upload() {
+    for values in [
+        "NULL,NULL,NULL,1,0",
+        "'b',X'00',NULL,1,0",
+        "'b',NULL,X'00',1,0",
+        "'b',NULL,NULL,1.0,0",
+        "'b',NULL,NULL,1,'unknown'",
+    ] {
+        let mut store = legacy_store(&format!(
+            "CREATE TABLE mutations(id,entityType,payload,_dirty,_synced_at);
+             INSERT INTO mutations VALUES ('a',NULL,NULL,1,0),({values})"
+        ));
+        assert_eq!(store.dirty_count().unwrap(), 2);
+        assert!(store.dirty_rows("mutations").is_err());
+    }
+}
+
+#[test]
+fn malformed_acknowledgements_roll_back_the_whole_batch() {
+    let mut store = MutationStore::<fn() -> i64>::open(None, || 10).unwrap();
+    store.insert("a", None, None).unwrap();
+    store.insert("b", None, None).unwrap();
+    let pending = store.dirty_rows("mutations").unwrap();
+    for field in ["id", "entityType", "payload"] {
+        let mut sent = pending.clone();
+        sent[1].insert(field.into(), json!(false));
+        assert_eq!(
+            store.mark_synced("mutations", &sent),
+            Err(format!("Invalid {field}"))
+        );
+        assert_eq!(store.dirty_rows("mutations").unwrap(), pending);
+    }
+    let invalid = row(json!({"id":"c","entityType":[]}));
+    assert_eq!(
+        store.apply_changes("mutations", 0, 1, vec![invalid]),
+        Err("Invalid entityType".into())
+    );
+    assert_eq!(store.checkpoint("mutations").unwrap(), 0);
+}
+
+#[test]
+fn rejected_database_writes_preserve_local_work_after_restart() {
+    let mut store = legacy_store(
+        "CREATE TABLE mutations(id TEXT PRIMARY KEY, entityType TEXT, payload TEXT,
+          _dirty INTEGER CHECK(_dirty=1), _synced_at INTEGER);
+         INSERT INTO mutations VALUES ('a',NULL,'pending',1,0);
+         CREATE TRIGGER keep_pending BEFORE DELETE ON mutations
+         BEGIN SELECT RAISE(ABORT,'pending'); END;",
+    );
+    let pending = store.dirty_rows("mutations").unwrap();
+    assert!(store.remove("a").is_err());
+    assert!(store.mark_synced("mutations", &pending).is_err());
+    let batch = vec![row(json!({"id":"b"}))];
+    assert!(store.apply_changes("mutations", 0, 1, batch).is_err());
+    let saved = store.save().unwrap();
+    let mut reopened = MutationStore::<fn() -> i64>::open(Some(&saved), || 12).unwrap();
+    assert_eq!(reopened.checkpoint("mutations").unwrap(), 0);
+    assert_eq!(reopened.dirty_rows("mutations").unwrap(), pending);
+    assert!(stored_payload(&saved, "b").is_none());
+
+    let mut frozen = legacy_store(
+        "CREATE TABLE sync_checkpoints(table_name TEXT PRIMARY KEY, position INTEGER CHECK(position=0))",
+    );
+    assert!(frozen.apply_changes("mutations", 0, 1, vec![]).is_err());
+    assert_eq!(frozen.checkpoint("mutations").unwrap(), 0);
+}
+
+#[test]
+fn restored_store_accepts_only_current_batches_for_registered_tables() {
+    type Store = MutationStore<fn() -> i64>;
+    assert!(Store::open(Some(b"truncated"), || 0).is_err());
+    let mut store = Store::open(None, || 1).unwrap();
+    store.insert("a", None, Some("before")).unwrap();
+    let pending = store.dirty_rows("mutations").unwrap();
+    store.remove("a").unwrap();
+    store.insert("a", None, Some("after")).unwrap();
+    let bytes = store.save().unwrap();
+    let mut restored = Store::open(Some(&bytes), || 2).unwrap();
+    assert!(restored.mark_synced("mutations", &pending).is_err());
+    assert!(restored.dirty_rows("unknown").is_err());
+    assert!(restored.mark_synced("unknown", &pending).is_err());
+    assert!(
+        restored
+            .apply_changes("unknown", 0, 1, pending.clone())
+            .is_err()
+    );
+    assert!(restored.apply_changes("mutations", 0, 1, pending).is_err());
+    assert_eq!(restored.checkpoint("mutations").unwrap(), 0);
+    let current = restored.dirty_rows("mutations").unwrap();
+    restored.mark_synced("mutations", &[]).unwrap();
+    assert_eq!(restored.dirty_count().unwrap(), 1);
+    restored.mark_synced("mutations", &current).unwrap();
+    let remote = row(json!({"id":"a","payload":"server","_synced_at":3}));
+    restored
+        .apply_changes("mutations", 0, 1, vec![remote])
+        .unwrap();
+    assert!(restored.apply_changes("mutations", 0, 2, vec![]).is_err());
+    for invalid in [
+        json!({"id":"a","unexpected":true}),
+        json!({}),
+        json!({"id":1}),
+        json!({"id":"a","payload":false}),
+    ] {
+        assert!(
+            restored
+                .apply_changes("mutations", 1, 2, vec![row(invalid)])
+                .is_err()
+        );
+    }
+    assert_eq!(restored.checkpoint("mutations").unwrap(), 1);
+    assert_eq!(
+        stored_payload(&restored.save().unwrap(), "a").as_deref(),
+        Some("server")
+    );
+}

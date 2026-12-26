@@ -8,7 +8,7 @@ pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, PartialEq)]
 pub enum Delivery {
-    Accepted,
+    Accepted(String),
     Rejected(Option<String>),
     Failed(String),
 }
@@ -52,7 +52,7 @@ impl Daemon {
     pub fn connection_changed(
         &mut self,
         online: bool,
-        send: impl FnMut(&Change) -> Delivery,
+        send: impl FnMut(&str, &Change) -> Delivery,
     ) -> io::Result<Vec<(String, Delivery)>> {
         self.online = online;
         self.tick(online, send)
@@ -62,19 +62,32 @@ impl Daemon {
     pub fn tick(
         &mut self,
         is_online: bool,
-        mut send: impl FnMut(&Change) -> Delivery,
+        mut send: impl FnMut(&str, &Change) -> Delivery,
     ) -> io::Result<Vec<(String, Delivery)>> {
         let mut outcomes = Vec::new();
         if !self.running || !is_online {
             return Ok(outcomes);
         }
-        for entry in self.queue.peek(None)? {
-            let result = send(&entry.change);
-            if result == Delivery::Accepted {
-                self.queue.pop(&entry.id)?;
-            } else {
-                self.queue.mark_failed(&entry.id)?;
+        let (_delivery, batch) = self.queue.begin_delivery()?;
+        for entry in batch {
+            if !outcomes.is_empty() && !self.queue.all()?.contains(&entry) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Pending batch changed",
+                ));
             }
+            let result = send(&entry.id, &entry.change);
+            let accepted = match &result {
+                Delivery::Accepted(id) if id != &entry.id => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Unexpected change identifier",
+                    ));
+                }
+                Delivery::Accepted(_) => true,
+                _ => false,
+            };
+            self.queue.finish_delivery(&entry, accepted)?;
             outcomes.push((entry.id, result));
         }
         Ok(outcomes)

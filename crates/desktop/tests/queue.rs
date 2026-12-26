@@ -122,3 +122,56 @@ fn an_exhausted_retry_counter_does_not_wrap_or_discard_the_change() {
     assert!(q.mark_failed(&entry.id).is_err());
     assert_eq!(q.all().unwrap(), vec![entry]);
 }
+
+#[test]
+fn failed_clear_preserves_the_destination() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("sync-queue.json");
+    fs::create_dir(&path).unwrap();
+    let q = Queue::new(dir.path());
+    assert!(q.clear().is_err());
+    assert!(path.is_dir());
+    let invalid = Queue::new(&dir.path().join("sync-queue.lock"));
+    assert!(invalid.all().is_err());
+    assert!(invalid.clear().is_err());
+}
+
+#[test]
+fn a_restarted_writer_skips_ids_already_on_disk() {
+    let dir = tempdir().unwrap();
+    let q = Queue::new(dir.path());
+    let mut entry = q.push(change("old"), 42).unwrap();
+    let seq: u64 = entry.id.rsplit('-').next().unwrap().parse().unwrap();
+    // Reserve a range because other writers also consume sequence numbers.
+    let saved: Vec<_> = (1..=128)
+        .map(|offset| {
+            entry.id = format!("mutation-42-{}", seq + offset);
+            entry.clone()
+        })
+        .collect();
+    fs::write(
+        dir.path().join("sync-queue.json"),
+        serde_json::to_vec(&saved).unwrap(),
+    )
+    .unwrap();
+    let added = Queue::new(dir.path()).push(change("new"), 42).unwrap();
+    assert!(saved.iter().all(|m| m.id != added.id));
+    assert_eq!(q.all().unwrap().len(), saved.len() + 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_save_preserves_the_previous_batch() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let q = Queue::new(dir.path());
+    let first = q.push(change("first"), 1).unwrap();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    if tempfile::NamedTempFile::new_in(dir.path()).is_err() {
+        assert!(q.push(change("second"), 2).is_err());
+        assert!(q.mark_failed(&first.id).is_err());
+        assert!(q.pop(&first.id).is_err());
+    }
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(Queue::new(dir.path()).all().unwrap(), [first]);
+}

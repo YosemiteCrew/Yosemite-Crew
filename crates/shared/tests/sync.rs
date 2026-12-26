@@ -104,6 +104,14 @@ impl Transport for Remote {
                 success: false,
                 errors: Some(vec![String::new()]),
             }),
+            "partial" if self.calls.len() == 1 => Ok(Acknowledgement {
+                success: true,
+                errors: Some(vec!["second change pending".into()]),
+            }),
+            "partial" => Ok(Acknowledgement {
+                success: true,
+                errors: Some(vec![]),
+            }),
             "offline" => Err("send failed".into()),
             _ => Ok(Acknowledgement {
                 success: true,
@@ -222,6 +230,28 @@ fn full_sync_continues_in_order_and_only_advances_successful_pulls() {
     assert!(!e.last_sync_at.contains_key("offline"));
     assert!(!e.store.positions.contains_key("conflict"));
     assert!(!e.store.positions.contains_key("offline"));
+}
+
+#[test]
+fn partial_acceptance_keeps_the_batch_and_does_not_advance_the_checkpoint() {
+    let mut e = engine();
+    e.store.dirty = vec![row(json!({"id":"first"})), row(json!({"id":"second"}))];
+    let result = e.full_sync(&["partial"]);
+    assert_eq!(result[0].errors, ["second change pending"]);
+    assert_eq!(result[0].pushed, 0);
+    assert!(e.store.marked.is_empty());
+    assert!(!e.store.positions.contains_key("partial"));
+    assert!(!e.last_sync_at.contains_key("partial"));
+    assert_eq!(e.transport.calls, ["push partial"]);
+
+    let accepted = e.full_sync(&["partial"]);
+    assert_eq!(accepted[0].pushed, 2);
+    assert!(accepted[0].errors.is_empty());
+    assert_eq!(e.store.positions["partial"], 100);
+    assert_eq!(e.transport.received.len(), 4);
+    assert_eq!(e.transport.received[..2], e.store.dirty);
+    assert_eq!(e.transport.received[2..], e.store.dirty);
+    assert_eq!(e.store.marked, e.store.dirty);
 }
 
 #[test]

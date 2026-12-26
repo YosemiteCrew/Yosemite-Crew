@@ -1770,6 +1770,7 @@ dependencies = [
 name = "yc-desktop"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "reqwest",
  "rusqlite",
  "serde",

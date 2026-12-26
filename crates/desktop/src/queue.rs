@@ -1,6 +1,10 @@
 //! The desktop's persistent queue of changes waiting for a connection.
+mod recovery;
+pub use recovery::RecoveryPlan;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -45,10 +49,45 @@ impl Mutation {
     pub fn failed(&self) -> bool {
         self.retry_count >= MAX_RETRIES
     }
+
+    fn retry(&mut self) -> io::Result<()> {
+        self.retry_count = self
+            .retry_count
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "Invalid retry count"))?;
+        Ok(())
+    }
 }
 
 pub struct Queue {
     directory: PathBuf,
+}
+
+fn file_options() -> fs::OpenOptions {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    options
+}
+
+fn regular_file(file: File) -> io::Result<File> {
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            "Expected a regular file",
+        ));
+    }
+    Ok(file)
 }
 
 impl Queue {
@@ -63,8 +102,24 @@ impl Queue {
     }
 
     pub fn all(&self) -> io::Result<Vec<Mutation>> {
-        match File::open(self.path()) {
-            Ok(file) => Ok(serde_json::from_reader(file)?),
+        match self
+            .validate_directory()
+            .and_then(|_| file_options().open(self.path()))
+        {
+            Ok(file) => {
+                let entries: Vec<Mutation> = serde_json::from_reader(regular_file(file)?)?;
+                let mut ids = HashSet::with_capacity(entries.len());
+                if entries
+                    .iter()
+                    .any(|entry| entry.id.trim().is_empty() || !ids.insert(&entry.id))
+                {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidData,
+                        "Ambiguous pending change",
+                    ));
+                }
+                Ok(entries)
+            }
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
             Err(error) => Err(error),
         }
@@ -76,23 +131,52 @@ impl Queue {
         Ok(entries)
     }
 
-    fn writer(&self) -> io::Result<File> {
+    fn validate_directory(&self) -> io::Result<()> {
+        if !self.directory.symlink_metadata()?.is_dir() {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "Expected a queue directory",
+            ));
+        }
+        Ok(())
+    }
+
+    fn lock_options(&self) -> io::Result<fs::OpenOptions> {
         fs::create_dir_all(&self.directory)?;
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(self.directory.join("sync-queue.lock"))?;
+        self.validate_directory()?;
+        let mut options = file_options();
+        options.create(true).truncate(false).write(true);
+        Ok(options)
+    }
+
+    fn writer(&self) -> io::Result<File> {
+        let lock = regular_file(
+            self.lock_options()?
+                .open(self.directory.join("sync-queue.lock"))?,
+        )?;
         lock.lock()?;
         Ok(lock)
     }
 
-    fn save(&self, entries: &[Mutation]) -> io::Result<()> {
+    pub(crate) fn begin_delivery(&self) -> io::Result<(File, Vec<Mutation>)> {
+        let lock = regular_file(
+            self.lock_options()?
+                .open(self.directory.join("sync-delivery.lock"))?,
+        )?;
+        lock.try_lock()?;
+        let _writer = self.writer()?;
+        Ok((lock, self.peek(None)?))
+    }
+
+    fn stage(&self, entries: &(impl Serialize + ?Sized)) -> io::Result<NamedTempFile> {
         let mut next = NamedTempFile::new_in(&self.directory)?;
         serde_json::to_writer(&mut next, entries)?;
         next.as_file().sync_all()?;
-        next.persist(self.path())?;
+        Ok(next)
+    }
+
+    fn save(&self, entries: &[Mutation]) -> io::Result<()> {
+        self.stage(entries)?.persist(self.path())?;
         Ok(())
     }
 
@@ -140,11 +224,22 @@ impl Queue {
             let Some(entry) = entries.iter_mut().find(|entry| entry.id == id) else {
                 return Ok(None);
             };
-            entry.retry_count = entry
-                .retry_count
-                .checked_add(1)
-                .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "Invalid retry count"))?;
+            entry.retry()?;
             Ok(Some(entry.clone()))
+        })
+    }
+
+    pub(crate) fn finish_delivery(&self, sent: &Mutation, accepted: bool) -> io::Result<()> {
+        self.update(|entries| {
+            let index = entries.iter().position(|row| row == sent).ok_or_else(|| {
+                io::Error::new(ErrorKind::InvalidData, "Pending change was replaced")
+            })?;
+            if accepted {
+                entries.remove(index);
+            } else {
+                entries[index].retry()?;
+            }
+            Ok(())
         })
     }
 

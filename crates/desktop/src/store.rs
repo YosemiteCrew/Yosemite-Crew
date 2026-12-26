@@ -1,5 +1,5 @@
 //! Offline storage for the mutation table used by the desktop application.
-use rusqlite::{Connection, MAIN_DB, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use serde_json::{Value, json};
 use yc_shared::sync::{OfflineStore, Row};
 
@@ -31,6 +31,45 @@ fn text<'a>(row: &'a Row, field: &str) -> Result<Option<&'a str>, String> {
 }
 
 impl<C: FnMut() -> i64> MutationStore<C> {
+    pub(crate) fn require_owner(&mut self, practice: &str, staff: &str) -> Result<(), String> {
+        if practice.trim().is_empty() || staff.trim().is_empty() {
+            return Err("Missing practice or staff member.".into());
+        }
+        let tx = self.db.transaction().map_err(database_error)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_owner (
+                slot INTEGER PRIMARY KEY CHECK (slot = 1),
+                practice TEXT NOT NULL, staff TEXT NOT NULL
+            )",
+        )
+        .map_err(database_error)?;
+        let matches = tx
+            .query_row(
+                "SELECT practice = ?1 AND staff = ?2 FROM sync_owner WHERE slot = 1",
+                [practice, staff],
+                |row| row.get::<_, bool>(0),
+            )
+            .optional()
+            .map_err(database_error)?;
+        match matches {
+            Some(false) => return Err("The saved work belongs to another profile.".into()),
+            Some(true) => {}
+            None => {
+                let inserted = tx
+                    .execute(
+                        "INSERT INTO sync_owner (slot, practice, staff)
+                     SELECT 1, ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM mutations)",
+                        [practice, staff],
+                    )
+                    .map_err(database_error)?;
+                if inserted == 0 {
+                    return Err("Review the original profile before syncing saved work.".into());
+                }
+            }
+        }
+        tx.commit().map_err(database_error)
+    }
+
     pub fn open(saved: Option<&[u8]>, now: C) -> Result<Self, String> {
         let mut db = Connection::open_in_memory().map_err(database_error)?;
         db.pragma_update(None, "trusted_schema", false)
