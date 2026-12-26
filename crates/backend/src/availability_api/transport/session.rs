@@ -1,0 +1,125 @@
+//! Staff request handling for a verified session and a current practice membership.
+use super::{Bytes, Full, HeaderMap, Method, Response, Timestamp, encode, message, read};
+use crate::availability_api::{
+    StorageError,
+    persistence::{identity::Principal, web},
+};
+use http_body_util::BodyExt;
+use std::{num::NonZeroU16, sync::Arc};
+use tokio::sync::Semaphore;
+use yc_auth::{Context, Grace, Outcome, Primary, Provider, REQUIRE_WEB_AUTH, Session, guard};
+
+/// The host must pass this outcome to the provider's error handler.
+pub struct Forward {
+    pub error: yc_auth::Error,
+    pub headers: HeaderMap,
+}
+
+pub struct StaffRequests {
+    primary: Arc<dyn Primary + Send>,
+    grace: Option<Arc<Grace>>,
+    slots: Arc<Semaphore>,
+}
+
+fn principal(session: Session) -> Principal {
+    match session.provider {
+        Provider::SuperTokens => Principal::SuperTokens {
+            user_id: session.app_user_id,
+            recipe_user_id: session.provider_user_id,
+            verified_email: session
+                .email
+                .filter(|_| session.email_verified == Some(true)),
+        },
+        Provider::Cognito | Provider::Firebase => Principal::Mapped(session.app_user_id),
+    }
+}
+
+fn session_headers(source: HeaderMap) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for key in [
+        "set-cookie",
+        "anti-csrf",
+        "front-token",
+        "st-access-token",
+        "st-refresh-token",
+        "access-control-expose-headers",
+    ] {
+        for value in source.get_all(key) {
+            let mut value = value.clone();
+            value.set_sensitive(true);
+            headers.append(key, value);
+        }
+    }
+    headers
+}
+
+impl StaffRequests {
+    pub fn new(
+        primary: impl Primary + Send + 'static,
+        grace: Option<Grace>,
+        capacity: NonZeroU16,
+    ) -> Self {
+        Self {
+            primary: Arc::new(primary),
+            grace: grace.map(Arc::new),
+            slots: Arc::new(Semaphore::new(usize::from(capacity.get()))),
+        }
+    }
+
+    /// Keep the permit until the blocking work ends, even if the request is cancelled.
+    pub async fn serve<B, C>(
+        &self,
+        request: http::Request<B>,
+        now: Timestamp,
+        checkout: impl FnOnce() -> Result<C, StorageError> + Send + 'static,
+    ) -> Result<http::Response<Full<Bytes>>, Forward>
+    where
+        B: BodyExt,
+        B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+        C: std::ops::DerefMut<Target = postgres::Client>,
+    {
+        let head = request.method() == Method::HEAD;
+        let uri = request.uri().clone();
+        let input = match read(request, |headers| Ok(headers.clone())).await {
+            Ok(input) => input,
+            Err(error) => return Ok(encode(error, head)),
+        };
+        let primary = Arc::clone(&self.primary);
+        let grace = self.grace.clone();
+        let permit = Arc::clone(&self.slots)
+            .acquire_owned()
+            .await
+            .expect("private request semaphore remains open");
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let mut pending = HeaderMap::new();
+            let mut ctx = Context {
+                method: &input.method,
+                uri: &uri,
+                headers: &input.auth,
+                response: &mut pending,
+            };
+            let decision = guard(
+                &mut ctx,
+                REQUIRE_WEB_AUTH,
+                Some(primary.as_ref()),
+                grace.as_deref(),
+            );
+            let headers = session_headers(pending);
+            let result = match decision {
+                Outcome::Next(Some(session)) => match checkout() {
+                    Ok(mut db) => web(&mut db, input.request(now), &principal(*session)),
+                    Err(error) => error.into(),
+                },
+                Outcome::Next(None) => message(401, "Authentication required"),
+                Outcome::Reply(status, body) => Response { status, body },
+                Outcome::Forward(error) => return Err(Forward { error, headers }),
+            };
+            let mut response = encode(result, head);
+            response.headers_mut().extend(headers);
+            Ok(response)
+        })
+        .await
+        .unwrap_or_else(|_| Ok(encode(message(500, "Internal server error."), head)))
+    }
+}

@@ -1,3 +1,6 @@
+#[path = "identity/session.rs"]
+mod staff_requests;
+
 use super::{Client, Cluster, ORIGINAL, Principal, Value, VerifiedSession, json, thread};
 use yc_backend::availability_api::persistence::identity::sign_in_blocked;
 

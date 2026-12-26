@@ -18,8 +18,9 @@ percent-encoding = "2"
 postgres = { version = "0.19", features = ["with-chrono-0_4", "with-serde_json-1"] }
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
+yc-auth = { path = "../auth" }
 yc-shared = { path = "../shared" }
 
 [dev-dependencies]

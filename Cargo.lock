@@ -2299,6 +2299,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "yc-auth",
  "yc-shared",
 ]
 

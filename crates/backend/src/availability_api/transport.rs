@@ -1,4 +1,6 @@
 //! HTTP request and response handling for practitioner availability.
+pub mod session;
+
 use super::{Request, Response, Storage, Timestamp, WebAuth, handle, message};
 use bytes::Bytes;
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
