@@ -192,6 +192,25 @@ describe("opening activity and dated refunds", () => {
     });
     expect(result.currencies[0]).toMatchObject(settled);
   });
+  it("counts a payment dated before the invoice was recorded", () => {
+    const created = revision({ recordedAt: new Date("2026-08-10") });
+    expect(
+      historical([created], { ...owner, payments: [payment] }).currencies[0],
+    ).toMatchObject(settled);
+    // The first owner keeps it after the invoice moves to another client.
+    const transfer = revision({
+      id: 2n,
+      parentId: "next",
+      recordedAt: PERIOD_START,
+    });
+    expect(
+      historical([created, transfer], {
+        ...owner,
+        statementParentId: "next",
+        payments: [payment],
+      }).currencies[0].closingBalance,
+    ).toBe(100);
+  });
   it("does not give a later owner the baseline payment", () => {
     const transfer = revision({
       id: 2n,
@@ -1795,6 +1814,27 @@ describe("ClientStatementService.generate", () => {
       ]);
       await expect(generate()).rejects.toMatchObject({ statusCode: 409 });
       expect(mockedPrisma.clientStatement.create).not.toHaveBeenCalled();
+    });
+    it("ignores a released allocation that moved no money", async () => {
+      mockedPrisma.providerReceiptAllocation.findMany.mockResolvedValue([
+        allocation(),
+        allocation({ amount: 0, paymentId: null, appliedAt: null }),
+      ]);
+      await generate();
+      const currency =
+        mockedPrisma.clientStatement.create.mock.calls[0][0].data.snapshot
+          .currencies[0];
+      expect(currency.closingBalance).toBe(60);
+      expect(currency.entries).toHaveLength(1);
+    });
+    it.each([
+      ["a dated", { amount: 0, paymentId: null }],
+      ["a paid", { amount: 0, appliedAt: null }],
+    ])("refuses %s zero-value allocation", async (_name, changed) => {
+      mockedPrisma.providerReceiptAllocation.findMany.mockResolvedValue([
+        allocation(changed),
+      ]);
+      await expect(generate()).rejects.toMatchObject({ statusCode: 409 });
     });
     it("refuses conflicting duplicate payment allocations", async () => {
       mockedPrisma.providerReceiptAllocation.findMany.mockResolvedValue([

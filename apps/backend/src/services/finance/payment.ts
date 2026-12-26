@@ -1556,18 +1556,29 @@ type WebhookRefundInput = {
 const dateRefundRevision = async (
   tx: PaymentTxClient,
   invoiceId: string,
-  recordedAt: Date,
+  occurredAt: Date,
 ) => {
   const revision = await tx.invoiceRevision.findFirst({
     where: { invoiceId, status: "REFUNDED" },
     orderBy: { id: "desc" },
     select: { id: true },
   });
-  if (revision)
-    await tx.invoiceRevision.update({
-      where: { id: revision.id },
-      data: { recordedAt },
-    });
+  if (!revision) return;
+  // An amendment or reassignment written before this revision stays ahead of
+  // it, so the refund is never dated earlier than a change it followed.
+  const previous = await tx.invoiceRevision.findFirst({
+    where: { invoiceId, id: { lt: revision.id } },
+    orderBy: { recordedAt: "desc" },
+    select: { recordedAt: true },
+  });
+  const recordedAt =
+    previous && previous.recordedAt > occurredAt
+      ? previous.recordedAt
+      : occurredAt;
+  await tx.invoiceRevision.update({
+    where: { id: revision.id },
+    data: { recordedAt },
+  });
 };
 const recordPaymentRefunds = async (
   tx: PaymentTxClient,

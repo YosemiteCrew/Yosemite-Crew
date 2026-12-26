@@ -145,11 +145,12 @@ const invoiceOwnershipPredicate = (
   const revisions = [...(invoice.revisions ?? [])]
     .sort(chronological)
     .reverse();
+  // Activity dated before the first recorded revision (cash received before
+  // the invoice was entered, say) belongs to the invoice's first owner.
   const earliest = revisions.at(-1);
-  const baseline = earliest?.baseline ? earliest : undefined;
   return (at) => {
     const owner =
-      revisions.find((revision) => revision.recordedAt <= at) ?? baseline;
+      revisions.find((revision) => revision.recordedAt <= at) ?? earliest;
     if (!owner) return false;
     return (
       owner.organisationId === (invoice.statementOrganisationId ?? null) &&
@@ -1135,6 +1136,15 @@ const loadDepositHistory = async (
   );
 };
 
+// A reservation released because the invoice was already covered moved no
+// money, so it has no payment or date to check.
+const movedMoney = (allocation: {
+  amount: number;
+  paymentId: string | null;
+  appliedAt: Date | null;
+}) =>
+  allocation.amount !== 0 || !!allocation.paymentId || !!allocation.appliedAt;
+
 const matchReceiptPayments = (
   receipts: readonly {
     id: string;
@@ -1457,7 +1467,7 @@ export const ClientStatementService = {
             ),
           ),
         );
-        for (const allocation of allocations) {
+        for (const allocation of allocations.filter(movedMoney)) {
           const payment = invoicePayments.get(
             JSON.stringify([allocation.invoiceId, allocation.paymentId]),
           );

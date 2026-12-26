@@ -6250,6 +6250,54 @@ describe("FinancePaymentService", () => {
     });
   });
 
+  it.each([
+    ["an earlier", "2026-09-10T00:00:00.000Z", "2026-09-15T10:30:00.000Z"],
+    ["a later", "2026-09-20T00:00:00.000Z", "2026-09-20T00:00:00.000Z"],
+  ])(
+    "keeps a refund after %s change to the invoice",
+    async (_name, previousAt, expected) => {
+      (prisma.invoice.findFirst as jest.Mock).mockResolvedValueOnce({
+        id: "inv_order",
+        status: "PAID",
+        metadata: {},
+      });
+      (prisma.invoice.findUnique as jest.Mock).mockResolvedValue({
+        id: "inv_order",
+        status: "PAID",
+        metadata: {},
+      });
+      (prisma.payment.findFirst as jest.Mock).mockResolvedValueOnce({
+        id: "pay_order",
+        provider: "STRIPE",
+      });
+      (prisma.invoice.update as jest.Mock).mockResolvedValueOnce({
+        id: "inv_order",
+        status: "REFUNDED",
+      });
+      (prisma.invoiceRevision.findFirst as jest.Mock)
+        .mockResolvedValueOnce({ id: 42n })
+        .mockResolvedValueOnce({ recordedAt: new Date(previousAt) });
+
+      await FinancePaymentService.markInvoiceRefundedFromWebhook({
+        invoiceId: "inv_order",
+        chargeId: "ch_order",
+        amount: 20,
+        currency: "usd",
+        occurredAt: new Date("2026-09-15T10:30:00.000Z"),
+      });
+
+      expect(prisma.invoiceRevision.findFirst).toHaveBeenLastCalledWith({
+        where: { invoiceId: "inv_order", id: { lt: 42n } },
+        orderBy: { recordedAt: "desc" },
+        select: { recordedAt: true },
+      });
+      expect(prisma.invoiceRevision.update).toHaveBeenCalledWith({
+        where: { id: 42n },
+        data: { recordedAt: new Date(expected) },
+      });
+    },
+  );
+
   it("marks an invoice refunded with null charge, reason, and metadata", async () => {
     (prisma.invoice.findFirst as jest.Mock).mockResolvedValueOnce({
       id: "inv_p2",
