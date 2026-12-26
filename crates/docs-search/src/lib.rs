@@ -1,4 +1,5 @@
 mod markup;
+pub mod navigation;
 mod ranking;
 
 pub use ranking::{Match, SearchDoc, SearchMode, rank};
