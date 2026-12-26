@@ -71,6 +71,33 @@ impl Export {
     }
 }
 
+/// Compare the mount request with the address supplied by the portal build.
+/// Only an address that can be used as one literal argument may be displayed.
+pub fn portal_address<'a>(configured: &'a str, requested: &str) -> Option<&'a str> {
+    let base = configured.trim_end_matches('/');
+    if requested.trim_end_matches('/') != base {
+        return None;
+    }
+    if base.is_empty() {
+        return Some(base);
+    }
+    let (_, authority) = base.split_once("://")?;
+    if authority.starts_with('/')
+        || base.split('/').any(|part| matches!(part, "." | ".."))
+        || !base
+            .chars()
+            .all(|c| c.is_alphanumeric() || "-._~:/".contains(c))
+    {
+        return None;
+    }
+    let url = url::Url::parse(base).ok()?;
+    match url.scheme() {
+        "https" => Some(base),
+        "http" if matches!(url.host_str(), Some("localhost" | "127.0.0.1")) => Some(base),
+        _ => None,
+    }
+}
+
 /// The only variable in the export is the portal's configured API address.
 pub fn configuration(index: usize, address: &str) -> Option<Export> {
     let label = *LABELS.get(index)?;

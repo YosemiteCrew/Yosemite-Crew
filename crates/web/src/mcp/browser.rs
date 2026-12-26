@@ -121,6 +121,9 @@ pub struct McpBindings {
 /// Attach to the portal's existing labelled page after access is granted.
 #[wasm_bindgen]
 pub fn mount_mcp(root: Element, base: String) -> Result<McpBindings, JsValue> {
+    let base = super::portal_address(option_env!("NEXT_PUBLIC_BASE_URL").unwrap_or(""), &base)
+        .ok_or_else(|| JsValue::from_str("Invalid portal API address"))?
+        .to_owned();
     let panel = child(&root, "template")?.dyn_into::<HtmlTemplateElement>()?;
     let hint = child(&root, "template + template")?.dyn_into::<HtmlTemplateElement>()?;
     let filled_hint = hint
