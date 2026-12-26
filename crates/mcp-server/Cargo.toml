@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 percent-encoding = "2"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "gzip", "deflate", "brotli", "system-proxy"] }
-rmcp = { version = "2.2.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io"] }
 ryu-js = "1"
 serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt"] }

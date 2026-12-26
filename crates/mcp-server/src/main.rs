@@ -1,18 +1,26 @@
 mod api;
 mod params;
+mod published;
 mod result;
 
 use api::Api;
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     model::{
-        CallToolRequestParams, CallToolResult, Implementation, ListToolsResult,
-        PaginatedRequestParams, ServerCapabilities, ServerInfo, Tool,
+        CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult,
+        PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool,
     },
     service::RequestContext,
     transport::stdio,
 };
-use std::process::ExitCode;
+use std::{borrow::Cow, process::ExitCode, sync::LazyLock};
+
+// Keep the handshake versions accepted by the published client, including its earliest revision.
+static VERSIONS: LazyLock<Vec<ProtocolVersion>> = LazyLock::new(|| {
+    let mut versions = vec![serde_json::from_value("2024-10-07".into()).expect("protocol date")];
+    versions.extend_from_slice(ProtocolVersion::known_up_to(&ProtocolVersion::V_2025_11_25));
+    versions
+});
 
 struct Server {
     api: Api,
@@ -20,12 +28,16 @@ struct Server {
 }
 
 impl ServerHandler for Server {
-    fn get_info(&self) -> ServerInfo {
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(&VERSIONS)
+    }
+
+    fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_tool_list_changed()
             .build();
-        ServerInfo::new(capabilities).with_server_info(Implementation::new(
+        ServerConfig::new(capabilities).with_server_info(Implementation::new(
             "yosemite-crew",
             env!("CARGO_PKG_VERSION"),
         ))
@@ -47,7 +59,7 @@ impl ServerHandler for Server {
         &self,
         request: CallToolRequestParams,
         _: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResponse, ErrorData> {
         let Some(tool) = self.get_tool(&request.name) else {
             return Ok(result::error(format!(
                 "MCP error -32602: Tool {} not found",
@@ -66,11 +78,11 @@ impl ServerHandler for Server {
 }
 
 async fn run() -> Result<(), &'static str> {
-    let server = Server {
+    let server = published::Published(Server {
         api: Api::new()?,
         tools: serde_json::from_str(include_str!("../tools.json"))
             .map_err(|_| "Invalid tool list.")?,
-    };
+    });
     let service = server
         .serve(stdio())
         .await

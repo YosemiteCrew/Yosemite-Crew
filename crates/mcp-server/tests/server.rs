@@ -27,6 +27,10 @@ struct Session {
 
 impl Session {
     fn open() -> Self {
+        Self::with_version("2025-11-25")
+    }
+
+    fn with_version(version: &str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let base = format!("http://{}/practice/", listener.local_addr().unwrap());
@@ -54,7 +58,7 @@ impl Session {
             info: Value::Null,
         };
         session.send(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
-            "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}
+            "protocolVersion":version,"capabilities":{},"clientInfo":{"name":"fixture","version":"1"}
         }}));
         session.info = session.receive(1);
         session.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
@@ -128,6 +132,16 @@ impl Drop for Session {
 fn message(result: &Value) -> &str {
     assert_eq!(result["isError"], true, "{result}");
     result["content"][0]["text"].as_str().unwrap()
+}
+
+#[test]
+fn older_clients_keep_their_protocol_and_unknown_dates_get_the_latest_handshake() {
+    for version in ["2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18"] {
+        let session = Session::with_version(version);
+        assert_eq!(session.info["protocolVersion"], version);
+    }
+    let unknown = Session::with_version("2099-01-01");
+    assert_eq!(unknown.info["protocolVersion"], "2025-11-25");
 }
 
 #[test]

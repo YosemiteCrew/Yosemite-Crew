@@ -1,14 +1,14 @@
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 use serde_json::Value;
 
-pub fn success(text: String) -> CallToolResult {
+pub fn success(text: String) -> CallToolResponse {
     let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
     result.is_error = None;
-    result
+    result.into()
 }
 
-pub fn error(text: String) -> CallToolResult {
-    CallToolResult::error(vec![ContentBlock::text(text)])
+pub fn error(text: String) -> CallToolResponse {
+    CallToolResult::error(vec![ContentBlock::text(text)]).into()
 }
 
 pub fn failure(status: u16, body: &Value, appointment: bool) -> String {
