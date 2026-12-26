@@ -276,11 +276,43 @@ const invoiceRevisionsThrough = (
   return revisions.filter((revision) => revision.recordedAt <= periodEnd);
 };
 
-type ChargeRefund = {
-  id: string;
-  amount: number;
-  currency: string;
-  createdAt: Date;
+const fundingThrough = (invoice: StatementInvoice, direct: Movement[]) => {
+  const events = invoice.payments.map((payment) => ({
+    at: payment.paidAt ?? payment.createdAt,
+    currency: currencyKey(payment.currency ?? invoice.currency),
+    amount: payment.amount,
+  }));
+  const paymentIds = new Set(invoice.payments.map((payment) => payment.id));
+  for (const deposit of invoice.deposits ?? []) {
+    if (!paymentIds.has(deposit.id))
+      events.push({
+        at: deposit.occurredAt,
+        currency: invoiceCurrencyAt(invoice, deposit.occurredAt),
+        amount: deposit.amount,
+      });
+  }
+  for (const entry of direct) {
+    if (entry.kind === "RECEIPT") events.push(entry);
+  }
+  for (const note of invoice.creditNotes) {
+    const currency = invoiceCurrencyAt(invoice, note.createdAt);
+    events.push({ at: note.createdAt, currency, amount: note.amount });
+    if (note.voidedAt)
+      events.push({ at: note.voidedAt, currency, amount: -note.amount });
+  }
+  events.sort((a, b) => a.at.getTime() - b.at.getTime());
+  const balances = new Map<string, number>();
+  let index = 0;
+  return (at: Date, currency: string) => {
+    while (index < events.length && events[index].at <= at) {
+      const event = events[index++];
+      balances.set(
+        event.currency,
+        add(event.currency, balances.get(event.currency) ?? 0, event.amount),
+      );
+    }
+    return balances.get(currency) ?? 0;
+  };
 };
 
 type ChargeRevision = Revision & { refundId?: string };
@@ -290,7 +322,7 @@ const chargeRevisions = (
   invoice: StatementInvoice,
   revisions: Revision[],
   periodEnd: Date,
-  directRefunds: ChargeRefund[],
+  directEntries: Movement[],
 ): ChargeRevision[] => {
   const refunds = invoice.payments
     .flatMap((payment) =>
@@ -301,10 +333,20 @@ const chargeRevisions = (
         ),
       })),
     )
-    .concat(directRefunds)
+    .concat(
+      directEntries
+        .filter((entry) => entry.kind === "RECEIPT_REFUND")
+        .map((entry) => ({
+          id: entry.id,
+          amount: entry.amount,
+          currency: entry.currency,
+          createdAt: entry.at,
+        })),
+    )
     .filter((refund) => refund.createdAt <= periodEnd)
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   if (!refunds.length) return revisions;
+  const fundedAt = fundingThrough(invoice, directEntries);
   const totals = new Map<string, number>();
   const result: ChargeRevision[] = [];
   let index = 0;
@@ -325,7 +367,15 @@ const chargeRevisions = (
       continue;
     }
     const currency = currencyKey(revision.currency);
-    result.push(refundedCharge(revision, totals.get(currency)));
+    // Closing a refunded invoice also releases any balance that was never paid.
+    const fundedRevision = {
+      ...revision,
+      totalAmount: Math.min(
+        revision.totalAmount,
+        fundedAt(revision.recordedAt, currency),
+      ),
+    };
+    result.push(refundedCharge(fundedRevision, totals.get(currency)));
     const next = revisions[position + 1]?.recordedAt;
     while (
       index < refunds.length &&
@@ -335,7 +385,7 @@ const chargeRevisions = (
       applyRefund(refund);
       if (refund.currency === currency)
         result.push({
-          ...refundedCharge(revision, totals.get(currency)),
+          ...refundedCharge(fundedRevision, totals.get(currency)),
           recordedAt: refund.createdAt,
           baseline: false,
           refundId: refund.id,
@@ -449,7 +499,7 @@ const buildInvoiceMovements = (
   invoice: StatementInvoice,
   periodStart: Date,
   periodEnd: Date,
-  directRefunds: ChargeRefund[],
+  directEntries: Movement[],
 ): { movements: Movement[]; dueDates: Map<string, Date> } => {
   const currency = currencyKey(invoice.currency);
   const belongsAt = invoiceOwnershipPredicate(invoice);
@@ -463,7 +513,7 @@ const buildInvoiceMovements = (
           periodEnd,
         ),
         periodEnd,
-        directRefunds,
+        directEntries,
       )
     : [];
   const { movements, dueDates } = buildInvoiceCharges(
@@ -760,7 +810,7 @@ const prepareReceipts = (input: {
   receipts?: readonly StatementReceipt[];
 }) => {
   const summaries: ReceiptSummary[] = [];
-  const directRefunds = new Map<string, ChargeRefund[]>();
+  const directEntries = new Map<string, Movement[]>();
   const ownership = new Map(
     input.invoices.map((invoice) => [
       invoice.id,
@@ -776,19 +826,11 @@ const prepareReceipts = (input: {
     const entries = receiptMovements(receipt, payments);
     summaries.push({ receipt, entries, direct });
     if (!direct) continue;
-    const refunds = directRefunds.get(receipt.invoiceId) ?? [];
-    for (const entry of entries) {
-      if (entry.kind === "RECEIPT_REFUND")
-        refunds.push({
-          id: entry.id,
-          amount: entry.amount,
-          currency: entry.currency,
-          createdAt: entry.at,
-        });
-    }
-    directRefunds.set(receipt.invoiceId, refunds);
+    const movements = directEntries.get(receipt.invoiceId) ?? [];
+    movements.push(...entries);
+    directEntries.set(receipt.invoiceId, movements);
   }
-  return { summaries, directRefunds };
+  return { summaries, directEntries };
 };
 
 const appendReceiptMovements = (
@@ -821,13 +863,13 @@ export const buildClientStatementSnapshot = (input: {
   receipts?: readonly StatementReceipt[];
 }): ClientStatementSnapshot => {
   const byCurrency = new Map<string, CurrencyAccumulator>();
-  const { summaries, directRefunds } = prepareReceipts(input);
+  const { summaries, directEntries } = prepareReceipts(input);
   for (const invoice of input.invoices) {
     const invoiceSummary = buildInvoiceMovements(
       invoice,
       input.periodStart,
       input.periodEnd,
-      directRefunds.get(invoice.id) ?? [],
+      directEntries.get(invoice.id) ?? [],
     );
     const currencies = new Set([
       ...invoiceSummary.dueDates.keys(),

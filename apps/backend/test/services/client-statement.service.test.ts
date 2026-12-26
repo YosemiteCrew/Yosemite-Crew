@@ -215,6 +215,88 @@ describe("opening activity and dated refunds", () => {
       ],
       { ...owner, payments: [{ ...payment, refunds }] },
     ).currencies[0];
+  it.each([
+    { paid: 40, returned: 40, other: 0, credit: 0, opening: 60 },
+    { paid: 40, returned: 10, other: 0, credit: 0, opening: 60 },
+    { paid: 60, returned: 60, other: 40, credit: 0, opening: 0 },
+    { paid: 80, returned: 30, other: 0, credit: 20, opening: 0 },
+    { paid: 80, returned: 80, other: 0, credit: 20, opening: 0 },
+  ])(
+    "closes a refunded invoice with $paid paid, $returned returned, $other additional payment and $credit credited",
+    ({ paid, returned, other, credit, opening }) => {
+      const result = historical(
+        [
+          revision(),
+          revision({ id: 2n, status: "REFUNDED", recordedAt: refundedAt }),
+        ],
+        {
+          ...owner,
+          payments: [
+            {
+              ...payment,
+              amount: paid,
+              refunds: [
+                { id: "refund", amount: returned, createdAt: refundedAt },
+              ],
+            },
+            ...(other ? [{ ...payment, id: "second", amount: other }] : []),
+          ],
+          creditNotes: credit
+            ? [{ id: "note", amount: credit, createdAt: paidAt }]
+            : [],
+        },
+      ).currencies[0];
+      expect(result).toMatchObject({
+        openingBalance: opening,
+        closingBalance: 0,
+        aging: { totalOutstanding: 0 },
+      });
+      expect(result.entries).toContainEqual(
+        expect.objectContaining({
+          kind: "INVOICE",
+          direction: "CREDIT",
+          amount: opening + returned,
+          occurredAt: refundedAt.toISOString(),
+        }),
+      );
+    },
+  );
+  it("counts deposits once and excludes credits voided before the refund", () => {
+    const result = historical(
+      [
+        revision(),
+        revision({ id: 2n, status: "REFUNDED", recordedAt: refundedAt }),
+      ],
+      {
+        ...owner,
+        payments: [
+          {
+            ...payment,
+            amount: 40,
+            refunds: [{ id: "refund", amount: 10, createdAt: refundedAt }],
+          },
+        ],
+        depositCollectedAmount: 60,
+        deposits: [
+          { id: payment.id, amount: 40, occurredAt: paidAt },
+          { id: "separate", amount: 20, occurredAt: paidAt },
+        ],
+        creditNotes: [
+          {
+            id: "voided",
+            amount: 15,
+            createdAt: paidAt,
+            voidedAt: new Date("2026-08-10"),
+          },
+        ],
+      },
+    ).currencies[0];
+    expect(result).toMatchObject({
+      openingBalance: 40,
+      closingBalance: 0,
+      aging: { totalOutstanding: 0 },
+    });
+  });
   it.each([30, 100])(
     "reverses exactly the refunded %i of a paid invoice",
     (amount) => {
