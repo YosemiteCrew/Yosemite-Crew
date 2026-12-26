@@ -1,5 +1,7 @@
 #[path = "support/postgres.rs"]
 mod test_db;
+#[path = "catalog_postgres/web.rs"]
+mod web;
 
 use postgres::{Client, IsolationLevel, Transaction};
 use serde_json::{Value as V, json};
