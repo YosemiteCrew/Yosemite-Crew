@@ -332,6 +332,40 @@ describe("opening activity and dated refunds", () => {
       expect(result.closingBalance).toBe(0);
       expect(charges(result)).toEqual([["CREDIT", 100, "2026-09-05"]]);
     });
+    it("takes a prepayment returned before the invoice off its first charge", () => {
+      const entered = revision({ status: "PAID", recordedAt: amendedAt });
+      const prepaid = {
+        payments: [
+          {
+            ...payment,
+            paidAt: returnedAt,
+            refunds: [
+              { id: "refund", amount: 100, createdAt: new Date("2026-09-06") },
+            ],
+          },
+        ],
+      };
+      const before = through(new Date("2026-09-11"), [entered], {
+        ...prepaid,
+        refundClosesLater: true,
+      });
+      expect(before.closingBalance).toBe(0);
+      expect(charges(before)).toEqual([]);
+      const after = through(
+        PERIOD_END,
+        [
+          entered,
+          revision({
+            id: 2n,
+            status: "REFUNDED",
+            recordedAt: new Date("2026-09-12"),
+          }),
+        ],
+        prepaid,
+      );
+      expect(after.closingBalance).toBe(0);
+      expect(charges(after)).toEqual([]);
+    });
     it("charges a reopened invoice in full again", () => {
       const result = through(PERIOD_END, [
         paid,
@@ -1139,15 +1173,18 @@ describe("dated invoice revisions", () => {
         }),
       ]);
       mockedPrisma.invoiceRevision.findMany.mockImplementation(
-        async ({ select, distinct }) =>
-          distinct && !select
+        async ({ where, select, distinct }) => {
+          if (select && where.recordedAt?.gt && !where.status)
+            return [{ invoiceId: "early" }];
+          return distinct && !select
             ? [
                 {
                   ...revision({ parentId, recordedAt: enteredAt }),
                   invoiceId: "early",
                 },
               ]
-            : [],
+            : [];
+        },
       );
     };
     const inPeriod = {
@@ -1164,6 +1201,20 @@ describe("dated invoice revisions", () => {
             paidAt: { lte: cutOff },
             invoice: { organisationId: ORG, createdAt: { gt: cutOff } },
           },
+        }),
+      );
+      expect(mockedPrisma.invoiceRevision.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organisationId: ORG,
+            parentId: PARENT,
+            recordedAt: { gt: cutOff },
+          },
+        }),
+      );
+      expect(mockedPrisma.payment.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ invoiceId: { in: ["early"] } }),
         }),
       );
       expect(mockedPrisma.invoice.findMany).toHaveBeenCalledWith(
@@ -1190,14 +1241,81 @@ describe("dated invoice revisions", () => {
         expect.objectContaining({ where: inPeriod }),
       );
     });
-    it("bounds early payments before loading their invoices", async () => {
-      mockedPrisma.payment.findMany.mockResolvedValue(
-        Array.from({ length: 10_000 }, (_, index) => ({
-          invoiceId: `early-${index}`,
-        })),
+    const ownedLater = (owned: { invoiceId: string }[]) => {
+      const history =
+        mockedPrisma.invoiceRevision.findMany.getMockImplementation();
+      mockedPrisma.invoiceRevision.findMany.mockImplementation(async (args) =>
+        args?.select && args.where.recordedAt?.gt && !args.where.status
+          ? owned
+          : history?.(args),
       );
+    };
+    const manyInvoices = Array.from({ length: 10_000 }, (_, index) => ({
+      invoiceId: `early-${index}`,
+    }));
+    it("bounds a client's own later invoices before loading them", async () => {
+      mockedPrisma.payment.findMany.mockResolvedValue([{ invoiceId: "any" }]);
+      ownedLater(manyInvoices);
       await expect(generate()).rejects.toMatchObject({ statusCode: 422 });
-      expect(mockedPrisma.invoiceRevision.findMany).toHaveBeenCalledTimes(1);
+      expect(mockedPrisma.payment.findMany).toHaveBeenCalledTimes(1);
+      expect(mockedPrisma.invoice.findMany).not.toHaveBeenCalled();
+    });
+    it("does not count other clients' early payments towards the limit", async () => {
+      mockedPrisma.payment.findMany
+        .mockResolvedValueOnce([{ invoiceId: "theirs" }])
+        .mockResolvedValueOnce([]);
+      ownedLater([]);
+      await generate();
+      expect(mockedPrisma.payment.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ invoiceId: { in: [] } }),
+        }),
+      );
+      expect(mockedPrisma.clientStatement.create).toHaveBeenCalled();
+    });
+    it("owes nothing for a prepayment returned before the invoice was entered", async () => {
+      const entered = invoice({
+        createdAt: enteredAt,
+        finalizedAt: enteredAt,
+        payments: [
+          {
+            id: "cash",
+            amount: 100,
+            paidAt: new Date("2026-09-05T00:00:00.000Z"),
+            createdAt: enteredAt,
+            refunds: [
+              {
+                id: "refund",
+                amount: 100,
+                createdAt: new Date("2026-09-06T00:00:00.000Z"),
+              },
+            ],
+          },
+        ],
+      });
+      mockedPrisma.invoice.findMany.mockResolvedValue([entered]);
+      const history =
+        mockedPrisma.invoiceRevision.findMany.getMockImplementation();
+      mockedPrisma.invoiceRevision.findMany.mockImplementation(async (args) =>
+        args?.where?.status === "REFUNDED"
+          ? [
+              {
+                invoiceId: "invoice-1",
+                status: "REFUNDED",
+                recordedAt: new Date("2026-09-12T00:00:00.000Z"),
+              },
+            ]
+          : history?.(args),
+      );
+      await generate({ periodEnd: new Date("2026-09-11T00:00:00.000Z") });
+      const currency = snapshotCurrency();
+      expect(currency).toMatchObject({
+        closingBalance: 0,
+        aging: { totalOutstanding: 0 },
+      });
+      expect(
+        currency.entries.map(({ kind }: { kind: string }) => kind),
+      ).toEqual(["PAYMENT", "REFUND"]);
     });
     it("owes nothing for money returned before the refunded status was recorded", async () => {
       mockedPrisma.invoice.findMany.mockResolvedValue([

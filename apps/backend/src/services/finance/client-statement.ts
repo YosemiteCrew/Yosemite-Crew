@@ -381,18 +381,17 @@ const chargeRevisions = (
   };
   const returnEarly = (refund: (typeof refunds)[number]) => {
     if (
-      current === undefined ||
-      refund.currency !== currencyKey(current.currency) ||
-      !(
-        invoice.refundClosesLater ||
-        closes.some((closedAt) => closedAt > refund.createdAt)
-      )
+      !invoice.refundClosesLater &&
+      !closes.some((closedAt) => closedAt > refund.createdAt)
     )
       return;
     early.set(
       refund.currency,
       add(refund.currency, early.get(refund.currency) ?? 0, refund.amount),
     );
+    // Before the invoice has a charge there is nothing to reduce yet: the
+    // returned amount comes off the first charge instead.
+    if (current === undefined) return;
     result.push({
       ...lessEarly(current),
       recordedAt: refund.createdAt,
@@ -1265,25 +1264,46 @@ const loadEarlyPaidInvoices = async (
   tx: Prisma.TransactionClient,
   input: StatementPeriodInput,
 ) => {
-  const paid = await tx.payment.findMany({
+  const early: Prisma.PaymentWhereInput = {
+    status: { in: [...INCLUDED_PAYMENT_STATUSES] },
+    paidAt: { lte: input.periodEnd },
+    invoice: {
+      organisationId: input.organisationId,
+      createdAt: { gt: input.periodEnd },
+    },
+  };
+  const any = await tx.payment.findMany({
+    where: early,
+    select: { invoiceId: true },
+    take: 1,
+  });
+  if (any.length === 0) return [];
+  // Narrow to this client's own invoices before applying the size limit, so
+  // other clients of the same practice never count towards it.
+  const owned = await tx.invoiceRevision.findMany({
     where: {
-      status: { in: [...INCLUDED_PAYMENT_STATUSES] },
-      paidAt: { lte: input.periodEnd },
-      invoice: {
-        organisationId: input.organisationId,
-        createdAt: { gt: input.periodEnd },
-      },
+      organisationId: input.organisationId,
+      parentId: input.parentId,
+      recordedAt: { gt: input.periodEnd },
     },
     select: { invoiceId: true },
     distinct: ["invoiceId"],
     take: MAX_STATEMENT_ROWS,
   });
-  if (paid.length === 0) return [];
-  if (paid.length >= MAX_STATEMENT_ROWS)
+  if (owned.length >= MAX_STATEMENT_ROWS)
     throw new ClientStatementError(
       "This client account exceeds the supported statement size.",
       422,
     );
+  const paid = await tx.payment.findMany({
+    where: {
+      ...early,
+      invoiceId: { in: owned.map(({ invoiceId }) => invoiceId) },
+    },
+    select: { invoiceId: true },
+    distinct: ["invoiceId"],
+  });
+  if (paid.length === 0) return [];
   const first = await tx.invoiceRevision.findMany({
     where: { invoiceId: { in: paid.map(({ invoiceId }) => invoiceId) } },
     orderBy: { id: "asc" },
