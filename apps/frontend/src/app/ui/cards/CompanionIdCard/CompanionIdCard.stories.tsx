@@ -145,7 +145,7 @@ export const StaffCard: Story = {
     await expect(valueFor(canvas.getByText('Microchip'))).toBe('953010001234567');
     await expect(valueFor(canvas.getByText('Neutered'))).toBe('Yes');
     await expect(valueFor(canvas.getByText('Insurance'))).toBe('Petplan');
-    await expect(valueFor(canvas.getByText('Weight (lbs)'))).toBe('24');
+    await expect(valueFor(canvas.getByText('Weight (kg)'))).toBe('24');
 
     /* Two severities, two tints. Read after the frame settles rather than in the
        same tick as the mount. */

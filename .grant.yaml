@@ -66,11 +66,6 @@ ignore-packages:
   # BSD. Owner: maintainers.
   # Re-review by: 2027-02-09 (or on version bump, whichever is first).
   - multi-sort-stream
-  # package.json says MPL-1.1; the underlying snowball stemmer files carry the
-  # Mozilla MPL-1.1/GPL-2.0/LGPL-2.1 tri-license and are used unmodified,
-  # only inside the generated docs search bundle. Owner: maintainers.
-  # Re-review by: 2026-11-01.
-  - lunr-languages
   # Accepted by the maintainers on 2026-10-03: the stream-chat family (GetStream's
   # Source Code License Agreement) and the @calcom/embed family (Cal.com Commercial
   # license) are vendor SDKs for the paid chat and booking services the product

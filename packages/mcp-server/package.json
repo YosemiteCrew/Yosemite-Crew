@@ -50,15 +50,15 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.30.0",
-    "axios": "^1.19.0",
-    "zod": "^4.6.5"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "axios": "^1.22.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "26.6.2",
+    "@types/node": "26.6.3",
     "jest": "^30.5.2",
-    "ts-jest": "^29.4.12",
+    "ts-jest": "^29.4.14",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   }

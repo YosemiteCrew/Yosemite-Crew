@@ -1,16 +1,11 @@
 import {
   createPrintService,
   createLabelPrintService,
-  PdfGenerator,
   PrintJob,
   LabelSpec,
 } from '../src/utils/printing';
 
 describe('createPrintService', () => {
-  const mockPdfGen: PdfGenerator = {
-    generatePdf: jest.fn().mockResolvedValue({ path: '/tmp/test.pdf', size: 100, pages: 1 }),
-  };
-
   let idCounter = 0;
 
   const makeDeps = () => ({
@@ -24,7 +19,7 @@ describe('createPrintService', () => {
   });
 
   test('queuePrint adds a job and returns its id', () => {
-    const svc = createPrintService(mockPdfGen, makeDeps());
+    const svc = createPrintService(makeDeps());
     const job: PrintJob = {
       id: '',
       template: '{{name}}',
@@ -36,19 +31,19 @@ describe('createPrintService', () => {
   });
 
   test('cancelPrint removes a pending job', () => {
-    const svc = createPrintService(mockPdfGen, makeDeps());
+    const svc = createPrintService(makeDeps());
     const id = svc.queuePrint({ id: '', template: 'test', data: {} });
     expect(svc.cancelPrint(id)).toBe(true);
     expect(svc.getPendingJobs()).toHaveLength(0);
   });
 
   test('cancelPrint returns false for unknown job', () => {
-    const svc = createPrintService(mockPdfGen, makeDeps());
+    const svc = createPrintService(makeDeps());
     expect(svc.cancelPrint('nonexistent')).toBe(false);
   });
 
   test('getPendingJobs returns copy of pending jobs', () => {
-    const svc = createPrintService(mockPdfGen, makeDeps());
+    const svc = createPrintService(makeDeps());
     svc.queuePrint({ id: 'a', template: 't1', data: {} });
     svc.queuePrint({ id: 'b', template: 't2', data: {} });
     expect(svc.getPendingJobs()).toHaveLength(2);
@@ -58,7 +53,7 @@ describe('createPrintService', () => {
   });
 
   test('createPrintService return type has correct methods', () => {
-    const svc = createPrintService(mockPdfGen, makeDeps());
+    const svc = createPrintService(makeDeps());
     expect(typeof svc.queuePrint).toBe('function');
     expect(typeof svc.cancelPrint).toBe('function');
     expect(typeof svc.getPendingJobs).toBe('function');

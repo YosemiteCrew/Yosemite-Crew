@@ -347,7 +347,6 @@ import {
 } from '../utils/printing';
 import { createDockMenuTemplate } from '../platform/macos-niceties';
 import { createJumpList, createWindowsNiceties } from '../platform/windows-niceties';
-import fs from 'node:fs';
 
 export interface NativeSurfacesServices {
   secondaryDisplays: SecondaryDisplayManager | null;
@@ -366,7 +365,6 @@ export interface NativeSurfacesDeps {
   logger: DesktopLogger;
   mainWindow: Electron.BrowserWindow | null;
   focusMainWindow: () => void;
-  activeContents: () => Electron.WebContents | null;
   checkForUpdatesManually: (deps: { logger: DesktopLogger }) => Promise<unknown>;
   cachedPrinterNames: string[];
   refreshPrinters: () => void;
@@ -426,15 +424,7 @@ export const setupNativeSurfaces = (deps: NativeSurfacesDeps): NativeSurfacesSer
     },
   });
 
-  const printService = createPrintService({
-    generatePdf: async (_html: string, outputPath: string) => {
-      const wc = deps.activeContents();
-      if (!wc) throw new Error('no-window');
-      const data = await wc.printToPDF({});
-      fs.writeFileSync(outputPath, data);
-      return { path: outputPath, size: data.length, pages: 0 };
-    },
-  });
+  const printService = createPrintService();
   const labelPrintService = createLabelPrintService({
     getPrinters: () => deps.cachedPrinterNames,
   });

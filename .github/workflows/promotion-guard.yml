@@ -10,84 +10,47 @@ name: Promotion Guard
 #
 # Mark it required on main's ruleset for it to block rather than merely report.
 on:
-  pull_request_target:
+  pull_request:
     # `edited` matters: retargeting an existing PR onto main emits edited (with
     # changes.base), not opened or synchronize. Without it the guard never runs
     # for a retargeted PR, which - once the check is required - leaves that PR
     # waiting forever on a status instead of getting the actionable error.
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
     branches: [main]
-  # A pull_request_target check is a snapshot of the moment it ran. It re-runs
+  # A pull request check is a snapshot of the moment it ran. It re-runs
   # when the HEAD moves (`synchronize`) but never when the BASE does, so a
   # promotion that passed the ancestry check below stays green after main
   # advances - and can then merge while dev is missing the newer main commit,
   # which is the state the check exists to refuse. Re-evaluate on main pushes.
   push:
     branches: [main]
+  # Bot pull requests opened against main are moved to dev from here. A pull
+  # request event from a bot or a fork only ever gets a read-only token, so the
+  # move cannot happen in the guard job itself.
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
 
 concurrency:
-  group: promotion-guard-${{ github.event.pull_request.number || github.sha }}
+  group: promotion-guard-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: true
 
-# pull_request_target runs against the BASE repository, so it must never check
-# out or execute the pull request's code. It only reads branch metadata and
-# retargets the pull request through the API below.
+# Nothing here checks out or runs repository code: every job only reads branch
+# metadata through the API. Each job asks for the one write scope it needs.
 permissions:
   contents: read
-  pull-requests: write
-  statuses: write
 
 jobs:
   guard:
     name: Only dev may merge into main
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
     steps:
-      # Bots first, and deliberately BEFORE the main-direct escape hatch, so no
-      # label a human applies can wave a bot's pull request into main.
-      #
-      # Dependabot SECURITY updates ignore `target-branch: dev` and always open
-      # against the default branch - that is a GitHub behaviour we cannot
-      # configure away, and it is how #2131 landed on main leaving dev on the
-      # vulnerable version. Blocking those PRs alone would leave the fix
-      # stranded, so retarget them at dev where they can actually be merged.
-      - name: Retarget bot pull requests at dev
-        id: retarget
-        if: github.event.pull_request.user.type == 'Bot'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          BASE_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-
-          # A fork branch cannot be retargeted usefully, and we will not grant it
-          # a path into main. Leave it for the guard below to reject.
-          if [[ "${HEAD_REPO}" != "${BASE_REPO}" ]]; then
-            echo "retargeted=false" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-
-          echo "::notice::${AUTHOR} opened this against main. Retargeting at dev."
-          gh pr edit "${PR}" --repo "${BASE_REPO}" --base dev
-
-          gh pr comment "${PR}" --repo "${BASE_REPO}" --body "$(cat <<'BODY'
-          Retargeted from `main` to `dev` automatically.
-
-          `main` only ever takes changes from `dev`. Dependabot security updates ignore the `target-branch: dev` setting and always open against the default branch, so this is corrected here rather than in configuration.
-
-          Nothing is needed from you: review and merge this into `dev`, and the next `dev` to `main` promotion carries it. If the diff no longer applies cleanly against `dev`, close this and let the `dev`-targeted update supersede it.
-          BODY
-          )"
-
-          echo "retargeted=true" >> "${GITHUB_OUTPUT}"
-
       - name: Check the head branch
-        if: steps.retarget.outputs.retargeted != 'true'
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -96,13 +59,14 @@ jobs:
           # A deliberate, human-applied escape hatch for the rare direct-to-main
           # change (an emergency hotfix, or a dependabot.yml sync that has to
           # take effect before the next promotion). Checked AFTER the bot branch
-          # above, so it can only ever release a human's pull request.
+          # below, so no label a human applies can wave a bot's pull request
+          # into main.
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -euo pipefail
 
           if [[ "${IS_BOT}" == "true" ]]; then
-            echo "::error::A bot pull request (${HEAD_REPO}:${HEAD_REF}) cannot merge into main, and the 'main-direct' label does not apply to it. It should have been retargeted at dev automatically; if it was not, retarget it by hand."
+            echo "::error::A bot pull request (${HEAD_REPO}:${HEAD_REF}) cannot merge into main, and the 'main-direct' label does not apply to it. It is retargeted at dev automatically within the hour; to move it sooner, retarget it by hand."
             exit 1
           fi
 
@@ -132,8 +96,8 @@ jobs:
       # on 2026-08-30 back-merge #2568 sat unmerged and dev was missing a commit
       # that main had while a promotion was being prepared on top of it.
       #
-      # Read through the compare API rather than a checkout: this workflow runs as
-      # pull_request_target and must never fetch the pull request's code.
+      # Read through the compare API rather than a checkout: this job never
+      # fetches the pull request's code.
       # Publishes `promotion-guard/dev-contains-main` on EVERY pull request into
       # main, including the ones it does not apply to.
       #
@@ -149,10 +113,9 @@ jobs:
       # required on main's ruleset, such a pull request would then sit forever on
       # a `promotion-guard/dev-contains-main` status that no event will ever
       # write, instead of showing the actionable rejection the step above already
-      # produced. The retarget guard is kept: a bot pull request that was moved to
-      # dev is no longer a pull request into main and needs no status at all.
+      # produced.
       - name: dev must contain main
-        if: always() && steps.retarget.outputs.retargeted != 'true'
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BASE_REPO: ${{ github.repository }}
@@ -162,11 +125,16 @@ jobs:
         run: |
           set -euo pipefail
 
+          # A bot or fork pull request runs with a read-only token and cannot
+          # write the status. That only ever happens for a head that is not dev,
+          # which the step above has already refused, so it is reported and not
+          # fatal. A failed ancestry check still fails this job further down.
           post() { # post <state> <description>
             gh api -X POST "repos/${BASE_REPO}/statuses/${HEAD_SHA}" \
               -f state="$1" \
               -f context="promotion-guard/dev-contains-main" \
-              -f description="$2" >/dev/null
+              -f description="$2" >/dev/null \
+              || echo "::warning::Could not write the promotion-guard/dev-contains-main status."
           }
 
           # The escape hatch and non-promotions are not subject to the ancestry
@@ -217,6 +185,9 @@ jobs:
     if: github.event_name == 'push' && github.repository_owner == 'YosemiteCrew'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
     steps:
       - name: Restate dev-contains-main on every open promotion
         env:
@@ -272,3 +243,65 @@ jobs:
               -f context="promotion-guard/dev-contains-main" \
               -f description="${DESC}" >/dev/null
           done <<< "${PRS}"
+
+  # Dependabot security updates ignore `target-branch: dev` and always open
+  # against the default branch - that is a GitHub behaviour we cannot configure
+  # away, and it is how #2131 landed on main leaving dev on the older version.
+  # The guard job refuses those pull requests, but refusing alone would leave the
+  # update stranded, so move them to dev where they can actually be merged.
+  #
+  # Scheduled runs use the workflow file on the default branch, so this job is
+  # the copy on main and a pull request cannot change what it does.
+  retarget:
+    name: Retarget bot pull requests at dev
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.repository_owner == 'YosemiteCrew'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Move bot pull requests from main to dev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # A fork branch cannot be retargeted usefully, and we will not grant it
+          # a path into main. Leave it for the guard job to reject.
+          PRS="$(gh pr list --repo "${BASE_REPO}" --base main --state open --limit 200 \
+                   --json number,author,isCrossRepository \
+                   --jq '.[] | select(.author.is_bot and (.isCrossRepository | not)) | .number')"
+
+          if [[ -z "${PRS}" ]]; then
+            echo "No bot pull request is open against main."
+            exit 0
+          fi
+
+          # One pull request that cannot be moved (closed or retargeted since the
+          # listing) must not stop the ones after it. Failures are reported at
+          # the end, and the next run picks up anything still open against main.
+          FAILED=""
+          while read -r NUMBER; do
+            [[ -z "${NUMBER}" ]] && continue
+            echo "::notice::Retargeting #${NUMBER} at dev."
+            if ! gh pr edit "${NUMBER}" --repo "${BASE_REPO}" --base dev; then
+              FAILED="${FAILED} #${NUMBER}"
+              continue
+            fi
+
+            gh pr comment "${NUMBER}" --repo "${BASE_REPO}" --body "$(cat <<'BODY'
+          Retargeted from `main` to `dev` automatically.
+
+          `main` only ever takes changes from `dev`. Dependabot security updates ignore the `target-branch: dev` setting and always open against the default branch, so this is corrected here rather than in configuration.
+
+          Nothing is needed from you: review and merge this into `dev`, and the next `dev` to `main` promotion carries it. If the diff no longer applies cleanly against `dev`, close this and let the `dev`-targeted update supersede it.
+          BODY
+            )" || echo "::warning::Moved #${NUMBER} but could not comment on it."
+          done <<< "${PRS}"
+
+          if [[ -n "${FAILED}" ]]; then
+            echo "::error::Could not retarget:${FAILED}"
+            exit 1
+          fi

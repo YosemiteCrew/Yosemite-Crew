@@ -17,16 +17,6 @@ export interface PrintOptions {
   silent?: boolean;
 }
 
-export interface PdfOutput {
-  path: string;
-  size: number;
-  pages: number;
-}
-
-export interface PdfGenerator {
-  generatePdf: (html: string, outputPath: string, opts?: PrintOptions) => Promise<PdfOutput>;
-}
-
 export interface PrintService {
   queuePrint: (job: PrintJob) => string;
   cancelPrint: (jobId: string) => boolean;
@@ -64,7 +54,7 @@ interface PrintDeps {
 let jobCounter = 0;
 const defaultGenerateId = (): string => `print-${Date.now()}-${++jobCounter}`;
 
-export const createPrintService = (_pdfGen: PdfGenerator, deps: PrintDeps = {}): PrintService => {
+export const createPrintService = (deps: PrintDeps = {}): PrintService => {
   const generateId = deps.generateId || defaultGenerateId;
   const pendingJobs: PrintJob[] = [];
   const completedJobs: PrintJob[] = [];
