@@ -1,3 +1,4 @@
+pub mod appointment;
 pub mod catalog;
 pub mod companion;
 pub mod parent;
