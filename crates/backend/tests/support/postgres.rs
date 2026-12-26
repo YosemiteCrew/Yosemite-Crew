@@ -5,7 +5,9 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 fn output(exe: &Path, flag: &str) -> String {
@@ -17,6 +19,7 @@ fn output(exe: &Path, flag: &str) -> String {
 pub(super) struct Cluster {
     pub(super) root: PathBuf,
     bin: PathBuf,
+    child: Child,
 }
 impl Cluster {
     pub(super) fn start() -> Self {
@@ -54,47 +57,73 @@ impl Cluster {
             "{}",
             String::from_utf8_lossy(&init.stderr)
         );
-        // Guard before starting. A failed or uncertain stop must leave the data directory intact.
-        let cluster = Self {
+        let log = fs::File::create(dir.path().join("server.log")).unwrap();
+        let child = Command::new(bin.join("postgres"))
+            .env_clear()
+            .current_dir(dir.path())
+            .args(["-D", "data", "-k"])
+            .arg(dir.path())
+            .args([
+                "-h",
+                "",
+                "-c",
+                "jit=off",
+                "-c",
+                "unix_socket_permissions=0700",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .unwrap();
+        let mut cluster = Self {
             root: dir.keep(),
             bin,
+            child,
         };
-        let start = cluster
-            .ctl()
-            .args([
-                "-l",
-                "server.log",
-                "-o",
-                "-k .. -h '' -c jit=off -c unix_socket_permissions=0700",
-                "start",
-            ])
-            .output()
-            .unwrap();
-        assert!(
-            start.status.success(),
-            "{}",
-            String::from_utf8_lossy(&start.stderr)
-        );
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let config = cluster.config();
+        while let Err(error) = config.connect(NoTls) {
+            assert!(
+                cluster.child.try_wait().unwrap().is_none() && Instant::now() < deadline,
+                "startup failed: {error}"
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
         cluster
+    }
+    fn config(&self) -> Config {
+        let mut config = Config::new();
+        config
+            .host_path(&self.root)
+            .user(&output(Path::new("/usr/bin/id"), "-un"))
+            .dbname("postgres")
+            .connect_timeout(Duration::from_secs(2));
+        config
+    }
+    fn reaped(&mut self) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return status.success(),
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+                _ => return false,
+            }
+        }
     }
     fn ctl(&self) -> Command {
         let mut command = Command::new(self.bin.join("pg_ctl"));
         command
             .env_clear()
             .current_dir(&self.root)
-            .args(["-D", "data", "-w"]);
+            .args(["-D", "data"]);
         command
     }
     pub(super) fn connect(&self) -> postgres::Client {
         self.session(true)
     }
     pub(super) fn session(&self, create_role: bool) -> postgres::Client {
-        let mut app = Config::new()
-            .host_path(&self.root)
-            .user(&output(Path::new("/usr/bin/id"), "-un"))
-            .dbname("postgres")
-            .connect(NoTls)
-            .unwrap();
+        let mut app = self.config().connect(NoTls).unwrap();
         let local=app.query_one(r#"SELECT current_setting('data_directory'),
             inet_server_addr() IS NULL AND inet_client_addr() IS NULL
             AND current_setting('listen_addresses')=''
@@ -130,11 +159,13 @@ impl Cluster {
 }
 impl Drop for Cluster {
     fn drop(&mut self) {
-        let stopped = self
+        let requested = self
             .ctl()
-            .args(["-m", "fast", "stop"])
+            .args(["-m", "fast", "-W", "stop"])
             .output()
-            .is_ok_and(|r| r.status.success())
+            .is_ok_and(|r| r.status.success());
+        let stopped = self.reaped()
+            && requested
             && self
                 .ctl()
                 .arg("status")
@@ -146,6 +177,9 @@ impl Drop for Cluster {
             );
         if stopped {
             if let Err(error) = fs::remove_dir_all(&self.root) {
+                if !thread::panicking() {
+                    panic!("cluster cleanup failed: {error}");
+                }
                 eprintln!("cluster cleanup failed: {error}");
             }
         } else if std::thread::panicking() {
