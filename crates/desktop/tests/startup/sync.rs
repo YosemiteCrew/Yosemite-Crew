@@ -154,6 +154,18 @@ impl Backend for Lab {
             epoch: self.epoch.clone(),
         }
     }
+    fn queued_account(&self, edit: &Mutation) -> Option<Account> {
+        assert!(self.queue().all().unwrap().contains(edit));
+        let mut original = account();
+        match self.mode {
+            "unbound" => return None,
+            "another practice" => original.practice = "second".into(),
+            "retire at lookup" => self.epoch.set(2),
+            _ => {}
+        }
+        Some(original)
+    }
+
     fn queue_receipt(&self, owner: &Identity, edit: &Mutation) -> Option<(Identity, Mutation)> {
         self.sent.set(self.sent.get() + 1);
         let mut copy = edit.clone();
@@ -312,6 +324,46 @@ fn queue_requires_exact_confirmation_and_live_identity() {
     assert_eq!(q.all().unwrap()[0].id, edit.id);
     assert_eq!(q.all().unwrap()[0].retry_count, 3);
 }
+#[test]
+fn restarting_sync_cannot_transfer_another_accounts_edits() {
+    let (mut b, mut w, k) = lab();
+    let q = b.queue();
+    let edit = q.push(change(), 1).unwrap();
+    let first = b.start(&mut w, k);
+    w.stop_sync(first);
+    b.other = true;
+    let mut second = b.start(&mut w, k);
+    assert!(second.connection_changed(&w, &b).is_err());
+    assert_eq!(b.sent.get(), 0);
+    assert_eq!(q.all().unwrap().as_slice(), std::slice::from_ref(&edit));
+    w.stop_sync(second);
+
+    b.other = false;
+    let mut restored = b.start(&mut w, k);
+    for mode in ["unbound", "another practice"] {
+        b.mode = mode;
+        assert!(restored.connection_changed(&w, &b).is_err());
+        assert_eq!(b.sent.get(), 0);
+        assert_eq!(q.all().unwrap().as_slice(), std::slice::from_ref(&edit));
+    }
+    b.mode = "";
+    restored.queue_tick(&w, &b, 30_000).unwrap();
+    assert_eq!(b.sent.get(), 1);
+    assert!(q.all().unwrap().is_empty());
+}
+
+#[test]
+fn session_change_during_queue_lookup_prevents_delivery() {
+    let (mut b, mut w, k) = lab();
+    let q = b.queue();
+    let edit = q.push(change(), 1).unwrap();
+    let mut worker = b.start(&mut w, k);
+    b.mode = "retire at lookup";
+    assert_eq!(worker.queue_tick(&w, &b, 30_000), Err(Error::Stale));
+    assert_eq!(b.sent.get(), 0);
+    assert_eq!(q.all().unwrap(), [edit]);
+}
+
 #[test]
 fn failing_replacement_leaves_original_snapshot() {
     let (mut b, mut w, k) = lab();

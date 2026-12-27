@@ -31,6 +31,9 @@ pub trait Backend: PageHost {
     fn load(&self, owner: &Identity) -> io::Result<Option<Vec<u8>>>;
     fn replace(&self, owner: &Identity, expected: Option<&[u8]>, next: &[u8]) -> io::Result<()>;
     fn session(&self, owner: &Identity) -> Self::Session;
+    /// Resolve the account recorded when this exact edit was saved.
+    /// Return None if the original account cannot be established.
+    fn queued_account(&self, edit: &Mutation) -> Option<Account>;
     fn queue_receipt(&self, owner: &Identity, edit: &Mutation) -> Option<(Identity, Mutation)>;
 }
 
@@ -325,6 +328,10 @@ impl<S: UploadSession> Worker<S> {
                 .map_err(|_| io::ErrorKind::PermissionDenied)
         };
         let sent = self.daemon.checked_batch(&mut |edit| {
+            live()?;
+            if host.queued_account(edit).as_ref() != Some(&self.owner.account) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             live()?;
             let proof = host.queue_receipt(&self.owner, edit);
             live()?;
