@@ -210,13 +210,93 @@ fn category(org: &V) -> &'static str {
     }
 }
 
-fn business(host: &impl Host, row: &V, org: &V, id: &V) -> V {
-    let address_obj = if org["address"].is_array() {
+fn primary_address(org: &V) -> &V {
+    if org["address"].is_array() {
         &org["address"][0]
     } else {
         &org["address"]
+    }
+}
+
+fn coordinate<'a>(address: &'a V, key: &str, index: usize) -> Option<&'a V> {
+    address
+        .get(key)
+        .filter(|v| !v.is_null())
+        .or_else(|| address["location"]["coordinates"].get(index))
+}
+
+fn whole_number(value: &V) -> Option<V> {
+    let number = if let Some(number) = value.as_f64() {
+        number
+    } else {
+        let raw = super::text(value)?;
+        let radix = match raw.as_bytes() {
+            [b'0', b'x' | b'X', ..] => 16,
+            [b'0', b'o' | b'O', ..] => 8,
+            [b'0', b'b' | b'B', ..] => 2,
+            _ => 0,
+        };
+        if radix == 0 {
+            raw.parse::<f64>().ok()?
+        } else {
+            let digits = &raw[2..];
+            if digits.is_empty() {
+                return None;
+            }
+            digits.chars().try_fold(0.0, |acc, digit| {
+                Some(acc * f64::from(radix) + f64::from(digit.to_digit(radix)?))
+            })?
+        }
     };
-    let coordinates = &address_obj["location"]["coordinates"];
+    if number < 0.0 || number.fract() != 0.0 {
+        return None;
+    }
+    Some(if number < u64::MAX as f64 {
+        V::from(number as u64)
+    } else {
+        V::from(number)
+    })
+}
+
+fn arrival_settings(target: &mut V, org: &V) {
+    const BASE: &str = "https://yosemitecrew.com/fhir/StructureDefinition/appointment-";
+    let extensions = array(&org["extension"]);
+    for (field, suffix) in [
+        ("appointmentCheckInBufferMinutes", "buffer-minutes"),
+        ("appointmentCheckInRadiusMeters", "radius-meters"),
+    ] {
+        let from_extension = || {
+            ["checkin", "check-in"].into_iter().find_map(|prefix| {
+                let url = format!("{BASE}{prefix}-{suffix}");
+                let ext = extensions.iter().rfind(|item| item["url"] == url)?;
+                whole_number(first([
+                    &ext["valueInteger"],
+                    &ext["valueDecimal"],
+                    &ext["valueString"],
+                ]))
+            })
+        };
+        if let Some(number) = whole_number(&org[field]).or_else(from_extension) {
+            target[field] = number;
+        }
+    }
+}
+
+pub(super) fn visit_details(row: &mut V, resource: &V, org: &V) {
+    let address = coalesce(primary_address(org), &resource["location"]["address"]);
+    row["businessLat"] = coordinate(address, "latitude", 1)
+        .cloned()
+        .unwrap_or_default();
+    row["businessLng"] = coordinate(address, "longitude", 0)
+        .cloned()
+        .unwrap_or_default();
+    row["businessGooglePlacesId"] = coalesce(&org["googlePlacesId"], &org["placeId"]).clone();
+    row["invoiceId"] = resource["invoiceId"].clone();
+    arrival_settings(row, org);
+}
+
+fn business(host: &impl Host, row: &V, org: &V, id: &V) -> V {
+    let address_obj = primary_address(org);
     let distance = first([
         &row["distanceInMeters"],
         &row["distance"],
@@ -262,14 +342,11 @@ fn business(host: &impl Host, row: &V, org: &V, id: &V) -> V {
         result["phone"] = value.clone()
     }
     for (field, key, i) in [("lat", "latitude", 1), ("lng", "longitude", 0)] {
-        if let Some(value) = address_obj
-            .get(key)
-            .filter(|v| !v.is_null())
-            .or_else(|| coordinates.get(i))
-        {
+        if let Some(value) = coordinate(address_obj, key, i) {
             result[field] = value.clone();
         }
     }
+    arrival_settings(&mut result, org);
     let extension = array(&org["extension"])
         .iter()
         .find(|e| e["url"] == "https://example.org/fhir/StructureDefinition/organisation-image");

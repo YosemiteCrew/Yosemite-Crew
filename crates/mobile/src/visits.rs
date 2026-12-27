@@ -453,7 +453,7 @@ fn map_appointment(host: &impl Host, incoming: &V) -> Result<V, Error> {
         V::String(s) => s,
         _ => return Err(Error::Malformed),
     };
-    Ok(json!({
+    let mut row = json!({
         "id":coalesce(&r["id"],coalesce(&r["_id"],&json!(""))),
         "companionId":c.companion_id.as_deref().or_else(||actor_id(patient)).unwrap_or_default(),
         "businessId":actor_id(business).unwrap_or_default(),
@@ -482,7 +482,9 @@ fn map_appointment(host: &impl Host, incoming: &V) -> Result<V, Error> {
         "organisationAddress":if location.trim_matches(space).is_empty(){address(&org["address"])}else{location},
         "businessPhoto":photo.as_str().and_then(|s|host.media(Media::Candidate(s))),
         "createdAt":stamp("createdAt"),"updatedAt":stamp("updatedAt")
-    }))
+    });
+    practices::visit_details(&mut row, r, org);
+    Ok(row)
 }
 
 fn normalize(s: &str) -> String {

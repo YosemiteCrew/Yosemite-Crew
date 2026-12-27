@@ -249,6 +249,91 @@ fn resource_fallbacks() {
 }
 
 #[test]
+fn visit_coordinates_use_the_practice_before_the_booking_location() {
+    let visit = json!({"id":"visit","invoiceId":"reference",
+        "location":{"address":{"latitude":1,"longitude":2,"line":["Visit"]}}});
+    let host = fixture(json!({"data":[
+        {"appointment":visit, "organisation":{"address":[{"latitude":0,"location":{"coordinates":[20,10]}}, {"latitude":4}],"placeId":"fallback"}},
+        {"appointment":visit, "organization":{"address":[],"googlePlacesId":"preferred","placeId":"other"}},
+        {"appointment":visit, "organisation":{"address":{"longitude":0}}},
+        {"id":"bare"}
+    ]}));
+    let rows = client(&host).list_appointments("pet").unwrap();
+    for (i, (lat, lng)) in [(json!(0), 20), (json!(1), 2), (V::Null, 0)]
+        .into_iter()
+        .enumerate()
+    {
+        let row = &rows[i];
+        assert_eq!(row["businessLat"], lat);
+        assert_eq!(row["businessLng"], lng);
+        assert_eq!(row["organisationAddress"], "Visit");
+        assert_eq!(row["invoiceId"], "reference");
+    }
+    assert_eq!(rows[0]["businessGooglePlacesId"], "fallback");
+    assert_eq!(rows[1]["businessGooglePlacesId"], "preferred");
+    for key in [
+        "businessLat",
+        "businessLng",
+        "businessGooglePlacesId",
+        "invoiceId",
+    ] {
+        assert_eq!(rows[3].get(key), Some(&V::Null));
+    }
+}
+
+#[test]
+fn practices_and_visits_resolve_the_same_arrival_settings() {
+    const BUFFER: &str = "appointmentCheckInBufferMinutes";
+    const RADIUS: &str = "appointmentCheckInRadiusMeters";
+    let base = "https://yosemitecrew.com/fhir/StructureDefinition/appointment";
+    let extensions = json!([
+        {"url":format!("{base}-checkin-buffer-minutes"),"valueInteger":1},
+        {"url":format!("{base}-checkin-buffer-minutes"),"valueString":" 2.0 "},
+        {"url":format!("{base}-check-in-buffer-minutes"),"valueInteger":90},
+        {"url":format!("{base}-checkin-radius-meters"),"valueInteger":-1,"valueString":"17"},
+        {"url":format!("{base}-check-in-radius-meters"),"valueDecimal":50},
+        null
+    ]);
+    for (value, expected) in [
+        (json!(0), Some(0)),
+        (json!("\u{feff}+5"), Some(5)),
+        (json!("6e1"), Some(60)),
+        (json!("0b101"), Some(5)),
+        (json!("0Xaa"), Some(170)),
+        (json!("0O30"), Some(24)),
+        (json!("0x"), None),
+        (json!("0b2"), None),
+        (json!(false), None),
+        (json!(-1), None),
+        (json!(2.5), None),
+        (json!("Infinity"), None),
+        (json!("  "), None),
+        (V::Null, None),
+    ] {
+        for with_extensions in [false, true] {
+            let mut org = json!({"id":"practice",(BUFFER):value,(RADIUS):value});
+            if with_extensions {
+                org["extension"] = extensions.clone();
+            }
+            let directory = fixture(json!({"data":[{"org":org}]}));
+            let appointments =
+                fixture(json!({"data":[{"organisation":org,"appointment":{"id":"visit"}}]}));
+            let clinics = client(&directory)
+                .fetch_nearby_businesses(Nearby::default())
+                .unwrap();
+            let visits = client(&appointments).list_appointments("pet").unwrap();
+            for (key, fallback) in [(BUFFER, 2), (RADIUS, 50)] {
+                let value = expected
+                    .or(with_extensions.then_some(fallback))
+                    .map(V::from);
+                assert_eq!(clinics["businesses"][0].get(key), value.as_ref());
+                assert_eq!(visits[0].get(key), value.as_ref());
+            }
+        }
+    }
+}
+
+#[test]
 fn conversion_precedence() {
     let h = fixture(json!({"data":[
         {"id":"shared","description":"","status":"in  progress","participant":[{"actor":{"reference":"Patient/other"}}]},
