@@ -88,6 +88,29 @@ describe('desktop-download route handler', () => {
     expect((await call()).url).toBe(`${REPO}/releases`);
   });
 
+  it('gives up on a lookup that does not answer and sends the release list, uncached', async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchMock = jest.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const pending = call();
+      await jest.advanceTimersByTimeAsync(3000);
+      const res = await pending;
+
+      expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+      expect(res.url).toBe(`${REPO}/releases`);
+      expect(res.init?.headers?.['Cache-Control']).toBe('no-store');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('rejects any query string without doing the lookup', async () => {
     const fetchMock = respond(MIXED);
     globalThis.fetch = fetchMock;

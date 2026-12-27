@@ -19,6 +19,12 @@ const RELEASES_API =
   'https://api.github.com/repos/YosemiteCrew/Yosemite-Crew/releases?per_page=100';
 const GITHUB_USER_AGENT = 'YosemiteCrew-Web (https://www.yosemitecrew.com, 1.0)';
 const RELEASE_LIST_URL = `${REPO_URL}/releases`;
+/**
+ * How long the lookup may take before the visitor is sent to the release list.
+ * One page of 100 releases is read, which covers years of releases across all
+ * products; a desktop release older than that page also ends at the release list.
+ */
+const LOOKUP_TIMEOUT_MS = 3000;
 
 export async function GET(request: Request): Promise<NextResponse> {
   const rejected = rejectUnexpectedParams(request, {});
@@ -28,6 +34,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     const res = await fetch(RELEASES_API, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': GITHUB_USER_AGENT },
       cache: 'no-store',
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     });
     const url = res.ok ? newestDesktopReleaseUrl(await res.json()) : null;
     if (url) return NextResponse.redirect(url, { status: 302, headers: CACHED_HEADERS });
