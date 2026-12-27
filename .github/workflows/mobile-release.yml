@@ -617,8 +617,9 @@ jobs:
           fi
 
           # The upload tool can print an error and still exit 0, so its output
-          # is checked as well as its status.
-          bash scripts/ci/fail-on-reported-error.sh \
+          # is checked as well as its status, and the step passes only when
+          # the tool reports that the upload succeeded.
+          bash scripts/ci/fail-on-reported-error.sh --expect '^UPLOAD SUCCEEDED' \
             xcrun altool --upload-app -f "${RUNNER_TEMP}/export/mobileAppYC.ipa" \
             -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ISSUER_ID"
 
