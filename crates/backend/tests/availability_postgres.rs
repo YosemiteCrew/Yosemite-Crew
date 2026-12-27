@@ -7,6 +7,8 @@ use yc_backend::availability_api::{
     Request, Response, StorageError, WebAuth, persistence::dispatch,
 };
 
+#[path = "availability_postgres/finance.rs"]
+mod finance;
 #[path = "availability_postgres/identity.rs"]
 mod identity;
 #[path = "availability_postgres/series.rs"]

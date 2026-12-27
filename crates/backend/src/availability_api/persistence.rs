@@ -1,5 +1,6 @@
-//! Store a practitioner's availability as one operation per request.
+//! Handle each practice request in a single transaction.
 pub(super) mod developer;
+mod finance;
 pub mod identity;
 mod membership;
 mod series;
@@ -47,6 +48,9 @@ pub(super) fn web(
             Err(error) => return error.into(),
         };
         let auth = membership::Practitioner { user: &user, store };
+        if let Some(path) = request.path.strip_prefix("/v1/finance/organisation/") {
+            return finance::handle(&auth, &request, path).unwrap_or_else(|error| error);
+        }
         if let Some(path) = request.path.strip_prefix("/fhir/v1/appointment/pms/") {
             return series::handle(store, &auth, &request, path);
         }
