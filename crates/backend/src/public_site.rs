@@ -1,4 +1,5 @@
 //! Public site responses. The caller supplies uncached reads and the current locale.
+mod desktop;
 mod stats;
 
 use crate::platform_status::{self, decode, upstream};
@@ -10,6 +11,9 @@ const CACHE: &str = "public, s-maxage=300, stale-while-revalidate=300, max-age=0
 const NO_STORE: &str = "no-store";
 const USERS: &str = "/api/community/cloud-users";
 const RELEASES: &str = "/api/community/github-releases";
+const DOWNLOAD: &str = "/api/community/desktop-download";
+const RELEASE_PAGE: &str =
+    "https://api.github.com/repos/YosemiteCrew/Yosemite-Crew/releases?per_page=100";
 const MEMBERS: &str = "/api/community/discord-members";
 const STATS: &str = "/api/community/github-stats";
 const HEALTH: &str = "/api/health";
@@ -137,9 +141,11 @@ impl Site<'_> {
             HEALTH => self.health(),
             platform_status::PATH => platform_status::get(fetch_uncached).await,
             MEMBERS => members(fetch_uncached).await,
-            USERS | STATS | RELEASES => {
+            USERS | STATS | RELEASES | DOWNLOAD => {
                 if let Some(error) = self.reject(query, path == RELEASES) {
                     error
+                } else if path == DOWNLOAD {
+                    desktop::redirect(fetch_uncached).await
                 } else if path == USERS {
                     let info = decode(
                         fetch_uncached(upstream("https://admin.yosemitecrew.com/api/cloud-users"))
@@ -158,7 +164,7 @@ impl Site<'_> {
                 } else {
                     let list = query == "list=1";
                     let target = if list {
-                        "https://api.github.com/repos/YosemiteCrew/Yosemite-Crew/releases?per_page=100"
+                        RELEASE_PAGE
                     } else {
                         "https://api.github.com/repos/YosemiteCrew/Yosemite-Crew/releases/latest"
                     };

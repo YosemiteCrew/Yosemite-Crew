@@ -28,8 +28,10 @@ async fn get(path: &str, replies: &[(u16, &str)], status: u16, cache: &str) -> V
             assert_eq!(read.method(), Method::GET);
             assert!(read.headers().get(header::AUTHORIZATION).is_none());
             let index = calls.get();
-            let (code, raw) = replies[index];
             calls.set(index + 1);
+            let Some(&(code, raw)) = replies.get(index) else {
+                return ready(Err(()));
+            };
             ready(if code == 0 {
                 Err(())
             } else {
@@ -41,7 +43,7 @@ async fn get(path: &str, replies: &[(u16, &str)], status: u16, cache: &str) -> V
         })
         .await
         .unwrap();
-    assert_eq!(calls.get(), replies.len(), "{path}");
+    assert_eq!(calls.get(), replies.len(), "lookup count for {path}");
     assert_eq!(result.status(), status, "{path}");
     assert_eq!(result.headers()[header::CONTENT_TYPE], "application/json");
     assert_eq!(result.headers()[header::CACHE_CONTROL], cache, "{path}");
@@ -315,4 +317,199 @@ async fn all_three_statistics_requests_start_before_any_response_is_required() {
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], NO_STORE);
     assert_eq!(calls.get(), 3);
+}
+
+const DOWNLOAD: &str = "/api/community/desktop-download";
+const RELEASE_LIST: &str = "https://github.com/YosemiteCrew/Yosemite-Crew/releases";
+
+fn build(tag: &str, date: &str) -> Value {
+    json!({
+        "tag_name": tag,
+        "html_url": format!("{RELEASE_LIST}/tag/{tag}"),
+        "published_at": date,
+        "assets": [
+            {"name":"desktop.exe","state":"uploaded"},
+            {"name":"desktop.dmg","state":"uploaded"}
+        ]
+    })
+}
+
+fn check_redirect(response: Response<Vec<u8>>, target: Option<&str>) {
+    assert_eq!(response.status(), 302);
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        target.unwrap_or(RELEASE_LIST)
+    );
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        if target.is_some() { CACHE } else { NO_STORE }
+    );
+    assert!(response.body().is_empty());
+}
+
+async fn download(method: Method, data: Value, target: Option<&str>) {
+    let calls = Cell::new(0);
+    let response = site()
+        .read(
+            &Request::builder()
+                .method(method)
+                .uri(DOWNLOAD)
+                .body(())
+                .unwrap(),
+            NOW,
+            |read| {
+                assert_eq!(read.method(), Method::GET);
+                assert_eq!(
+                    read.uri(),
+                    "https://api.github.com/repos/YosemiteCrew/Yosemite-Crew/releases?per_page=100"
+                );
+                assert_eq!(
+                    read.headers()[header::ACCEPT],
+                    "application/vnd.github+json"
+                );
+                assert_eq!(
+                    read.headers()[header::USER_AGENT],
+                    "YosemiteCrew-Web (https://www.yosemitecrew.com, 1.0)"
+                );
+                assert!(!read.headers().contains_key(header::AUTHORIZATION));
+                calls.set(calls.get() + 1);
+                ready(Ok::<_, ()>(Response::new(
+                    serde_json::to_vec(&data).unwrap(),
+                )))
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(calls.get(), 1);
+    check_redirect(response, target);
+}
+
+#[tokio::test]
+async fn desktop_download_uses_published_time_and_keeps_the_first_equal_release() {
+    let mut current = build("v0.1.0-beta.8", "2026-12-27T08:00:00Z");
+    current["prerelease"] = json!(true);
+    let target = current["html_url"].as_str();
+    let tied = build("v1.0.0", "2026-12-27T10:00:00+02:00");
+    let older = build("v2.23.1", "2026-12-27T07:59:59.999Z");
+    for method in [Method::GET, Method::HEAD] {
+        download(method, json!([older, current, tied]), target).await;
+    }
+    let fresh = build("v1.22.345+2", "2026-12-27T08:00:00.001Z");
+    for list in [json!([fresh, current]), json!([current, fresh])] {
+        download(Method::GET, list, fresh["html_url"].as_str()).await;
+    }
+}
+
+#[tokio::test]
+async fn desktop_download_requires_both_uploaded_installers_in_the_same_release() {
+    let old = build("v1.0.0", "2026-12-27T08:00:00Z");
+    let mut next = build("v1.1.0", "2026-12-30T00:00:00Z");
+    let exe = next["assets"][0].clone();
+    let dmg = next["assets"][1].clone();
+    for assets in [
+        json!(null),
+        json!([]),
+        json!([exe]),
+        json!([dmg]),
+        json!([exe, {"name":"app.dmg","state":"starter"}]),
+        json!([dmg, {"name":"app.exe","state":"starter"}]),
+        json!([dmg, {"name":"app.exe.blockmap","state":"uploaded"}]),
+        json!([exe,null,{"name":1,"state":"uploaded"},{"name":"app.DMG","state":"uploaded"}]),
+    ] {
+        next["assets"] = assets;
+        download(Method::GET, json!([next, old]), old["html_url"].as_str()).await;
+    }
+    let mut first = next.clone();
+    first["assets"] = json!([dmg]);
+    download(Method::HEAD, json!([first, next]), None).await;
+}
+
+#[tokio::test]
+async fn desktop_download_skips_other_products_drafts_and_invalid_release_links() {
+    let stamp = "2026-12-27T08:00:00Z";
+    let good = build("v1.0.0", stamp);
+    let mut bad = vec![Value::Null, json!(3)];
+    for tag in [
+        "V1.0.0",
+        "mobile-v1.2.3",
+        "v1",
+        "v.2.3",
+        "v1a.1.3",
+        "v1..3",
+        "v1.2.",
+        "v1.2.x",
+        "v1.2.3\n",
+    ] {
+        bad.push(build(tag, stamp));
+    }
+    for (key, value) in [
+        ("draft", json!(true)),
+        ("published_at", json!("invalid")),
+        ("published_at", json!(1)),
+        ("html_url", json!(null)),
+        (
+            "html_url",
+            json!("https://example.invalid/releases/tag/v1.0.0"),
+        ),
+        ("html_url", json!(format!("{RELEASE_LIST}/tag/v1.0.1"))),
+    ] {
+        let mut row = good.clone();
+        row[key] = value;
+        bad.push(row);
+    }
+    download(Method::GET, json!(bad), None).await;
+    bad.push(good.clone());
+    download(Method::GET, Value::Array(bad), good["html_url"].as_str()).await;
+    download(Method::GET, json!({"message":"unavailable"}), None).await;
+}
+
+#[tokio::test]
+async fn desktop_download_rejects_queries_before_lookup_and_never_caches_failures() {
+    for (query, reason) in [
+        ("list=1", "parameter: list"),
+        ("b&b", "parameter: b"),
+        ("b=1&a=1", "parameter: a, b"),
+        ("&", "string"),
+        ("%61=1", "parameter: a"),
+        ("=%2F", "parameter: "),
+    ] {
+        let path = format!("{DOWNLOAD}?{query}");
+        assert_eq!(
+            get(&path, &[], 400, NO_STORE).await,
+            json!({"error":format!("Unsupported query {reason}")})
+        );
+    }
+    for status in [0u16, 200, 503] {
+        let response = site()
+            .read(&Request::get(DOWNLOAD).body(()).unwrap(), NOW, |_| {
+                ready(if status == 0 {
+                    Err(())
+                } else {
+                    let body = if status == 200 {
+                        vec![b'{']
+                    } else {
+                        serde_json::to_vec(&[build("v1.1.0", "2026-12-27T08:00:00Z")]).unwrap()
+                    };
+                    Ok(Response::builder().status(status).body(body).unwrap())
+                })
+            })
+            .await
+            .unwrap();
+        check_redirect(response, None);
+    }
+}
+
+#[tokio::test]
+async fn desktop_download_cancels_a_stalled_lookup_after_three_seconds() {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let site = site();
+    let request = Request::get(DOWNLOAD).body(()).unwrap();
+    let lookup = site.read(&request, NOW, |_| std::future::pending::<Result<_, ()>>());
+    let response = tokio::time::timeout(Duration::from_secs(6), lookup)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(start.elapsed() >= Duration::from_secs(3));
+    check_redirect(response, None);
 }
