@@ -24,6 +24,7 @@ pub mod pages;
 pub mod palette;
 mod routing;
 pub mod settings;
+pub mod shortcuts;
 #[cfg(unix)]
 pub mod sync;
 use routing::Batch;
@@ -186,6 +187,7 @@ pub struct Desktop<S> {
     principal: u64,
     policy: Navigation,
     offline: Url,
+    shortcuts: Option<shortcuts::Manager>,
     window: Option<Window>,
     dirty: Option<String>,
     signed_in: bool,
@@ -219,6 +221,7 @@ impl<S: Storage> Desktop<S> {
             principal,
             policy,
             offline,
+            shortcuts: None,
             window: None,
             dirty: None,
             signed_in: false,
@@ -380,6 +383,7 @@ impl<S: Storage> Desktop<S> {
         if !self.closing {
             self.sync_worker = None;
             self.closing = true;
+            self.shortcuts = None;
             w.navigation.signed_out();
             w.tabs.clear_previews();
             if w.bar != 0 && self.idle.as_ref().is_none_or(|lock| lock.biometric) {
@@ -405,6 +409,7 @@ impl<S: Storage> Desktop<S> {
             return Err(Error::Busy);
         }
         self.sync_worker = None;
+        self.shortcuts = None;
         self.revoked = true;
         self.pending_page = None;
         self.replace(FileKind::Locked, Some(b""))?;
@@ -426,6 +431,7 @@ impl<S: Storage> Desktop<S> {
             match step {
                 Step::Tab(Effect::Save(data)) => self.dirty = Some(data.clone()),
                 Step::SignedIn(value) => {
+                    self.shortcuts = None;
                     if !value {
                         self.sync_worker = None;
                         self.storage.clear_pages().map_err(|_| Error::Storage)?;
