@@ -1,4 +1,4 @@
-//! Appointment reads. The host binds the API origin and session, never a response URL.
+//! Appointment discovery and changes. The host binds the API origin and session, never a response URL.
 use serde_json::{Value as V, json};
 use std::fmt::Write;
 
@@ -143,30 +143,38 @@ fn encode(s: &str) -> String {
 }
 
 impl<H: Host> Visits<'_, H> {
-    fn send(&self, path: String, method: Method<'_>) -> Result<V, Error> {
-        let origin = match (self.platform, self.origin) {
+    fn resolve_origin(&self, origin: Origin) -> Origin {
+        match (self.platform, origin) {
             (Platform::Android, Origin::Localhost | Origin::Loopback | Origin::AnyLocal) => {
                 Origin::Emulator
             }
-            _ => self.origin,
-        };
+            _ => origin,
+        }
+    }
+
+    fn send(&self, path: String, method: Method<'_>) -> Result<V, Error> {
         self.host.read(Request {
-            origin,
+            origin: self.resolve_origin(self.origin),
             path,
             session: self.session,
             method,
         })
     }
 
-    fn get(&self, prefix: &str, id: &str) -> Result<V, Error> {
+    fn authenticated_segment(&self, id: &str) -> Result<String, Error> {
         if self.session == Session::Absent {
             return Err(Error::SessionRequired);
         }
         if matches!(id, "." | "..") {
             return Err(Error::InvalidId);
         }
+        Ok(encode(id))
+    }
+
+    fn get(&self, prefix: &str, id: &str) -> Result<V, Error> {
+        let segment = self.authenticated_segment(id)?;
         self.send(
-            format!("/fhir/v1/appointment/mobile/{prefix}{}", encode(id)),
+            format!("/fhir/v1/appointment/mobile/{prefix}{segment}"),
             Method::Get,
         )
     }
@@ -182,7 +190,11 @@ impl<H: Host> Visits<'_, H> {
 
     pub fn get_appointment(&self, id: &str) -> Result<V, Error> {
         let body = self.get("", id)?;
-        let mut item = coalesce(&body["data"], &body);
+        self.appointment_response(&body)
+    }
+
+    fn appointment_response(&self, body: &V) -> Result<V, Error> {
+        let mut item = coalesce(&body["data"], body);
         while item["resourceType"] != "Appointment" && !truthy(&item["id"]) && !truthy(&item["_id"])
         {
             let Some(inner) = ["appointment", "data"]
@@ -710,3 +722,9 @@ pub fn find_slot_by_label<'a>(
         .iter()
         .find(|s| key(&format_slot_label(calendar, s, date)) == target)
 }
+
+mod practices;
+pub use practices::*;
+
+mod feedback;
+pub use feedback::*;

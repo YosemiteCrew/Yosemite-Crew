@@ -416,3 +416,428 @@ fn calendar_labels() {
     assert_eq!(find_slot_by_label(&h, days, date, ""), None);
     assert_eq!(find_slot_by_label(&h, days, date, "other"), None);
 }
+
+impl ChangeHost for Fixture {
+    fn pms_origin(&self) -> Option<Origin> {
+        Some(Origin::Loopback)
+    }
+
+    fn patch_once(&self, r: AppointmentPatch<'_>) -> Result<V, Error> {
+        let body = r.body();
+        self.calls.borrow_mut().push(json!([
+            "PATCH",
+            r.path(),
+            body,
+            true,
+            r.origin == Origin::Emulator,
+            body.is_some()
+        ]));
+        match self.error {
+            Some(Error::Cancelled) => Err(Error::Cancelled),
+            Some(Error::Network) => Err(Error::Network),
+            Some(Error::Http(code)) => Err(Error::Http(code)),
+            _ => Ok(self.body.clone()),
+        }
+    }
+}
+
+fn change() -> Reschedule<'static> {
+    Reschedule {
+        start_time: "2026-03-01T23:45Z",
+        end_time: "2026-03-02T00:15Z",
+        is_emergency: false,
+        concern: "",
+    }
+}
+
+#[test]
+fn nearby() {
+    let h = fixture(json!({"data":[
+        {"org":{"id":"a","name":"Example","type":[{"coding":[{"code":"groomer"}]}],
+            "address":[{"city":"Example","line":["Demo"],"latitude":0,"location":{"coordinates":[2,1]}}],
+            "telecom":[{"system":"url","value":"https://site.invalid"},{"system":"phone","value":"demo"}],
+            "email":"demo.invalid","openHours":"test","placeId":"abc","description":"Example",
+            "extension":[{"url":"https://example.org/fhir/StructureDefinition/organisation-image","valueUrl":"https://media.invalid/image"}]},
+            "distanceInMeters":1609.344,"rating":4},
+        {"type":"boarding","_id":"b","distance":0,"rating":0,"address":{"longitude":3,"location":{"coordinates":[2,1]}}},
+        {"organisationType":"breeder","distance":"12","phoneNo":"demo"},{}
+    ],"meta":{"page":0}}));
+    let api = client(&h);
+    let r = api
+        .fetch_nearby_businesses(Nearby {
+            page: Some(0.0),
+            lat: Some(-0.0),
+            lng: Some(-1.25),
+            limit: Some(10.0),
+        })
+        .unwrap();
+    assert_eq!(
+        h.calls.borrow()[0],
+        json!([
+            "GET",
+            "/fhir/v1/organization/mobile/getNearby?page=0&lat=0&lng=-1.25&limit=10",
+            null,
+            true,
+            true
+        ])
+    );
+    assert_eq!(r["meta"], json!({"page":0}));
+    let b = &r["businesses"];
+    assert_eq!(
+        b[0],
+        json!({
+            "id":"a","name":"Example","category":"groomer","address":"Demo, Example","distanceMi":1.0,
+            "distanceMeters":1609.344,"rating":4,"lat":0,"lng":2,"googlePlacesId":"abc","specialties":[],
+            "website":"https://site.invalid","phone":"demo","email":"demo.invalid","openHours":"test",
+            "photo":"https://media.invalid/image","description":"Example"
+        })
+    );
+    assert_eq!(b[1]["category"], "boarder");
+    assert_eq!(b[1]["lat"], 1);
+    assert_eq!(b[1]["lng"], 3);
+    assert!(b[1].get("distanceMi").is_none());
+    assert_eq!(b[2]["category"], "breeder");
+    assert!(b[2].get("rating").is_none());
+    assert_eq!(
+        b[3],
+        json!({"id":"","name":"Business","category":"hospital","address":"","distanceMeters":0,"rating":0,"specialties":[],"googlePlacesId":null})
+    );
+    api.fetch_nearby_businesses(Nearby::default()).unwrap();
+    assert_eq!(
+        h.calls.borrow()[1][1],
+        "/fhir/v1/organization/mobile/getNearby"
+    );
+}
+
+#[test]
+fn service_search() {
+    let h = fixture(json!({"meta":true,"data":[{"_id":"biz","specialties":[
+        {"coding":[{"code":"gp","display":"General"}],"services":[
+            {"id":"s","_id":"x","name":"Exam","productItemId":"p","cost":240,"finalAmount":228,
+            "currency":"USD","description":"Demo","appointmentKinds":["NEW"]},
+            {"display":"Other","cost":0,"price":90}]},
+        {"services":[{"price":10},{}]}]}]}));
+    let mut api = client(&h);
+    api.session = Session::Absent;
+    api.platform = Platform::Other;
+    let r = api
+        .search_businesses_by_service("A+B %20&/é~!*", Some(1e-7), Some(1e21))
+        .unwrap();
+    assert_eq!(
+        h.calls.borrow()[0],
+        json!([
+            "GET",
+            "/fhir/v1/service/organisation/search?serviceName=A%2BB+%2520%26%2F%C3%A9%7E%21*&lat=1e-7&lng=1e%2B21",
+            null,
+            false,
+            false
+        ])
+    );
+    assert!(r.get("meta").is_none());
+    assert_eq!(r["businesses"][0]["specialties"], json!(["General"]));
+    let services = &r["services"];
+    assert_eq!(
+        services[0],
+        json!({"id":"x","name":"Exam","specialty":"General","specialityId":"gp","businessId":"biz",
+        "productItemId":"p","basePrice":228,"currency":"USD","description":"Demo","appointmentKinds":["NEW"]})
+    );
+    assert_eq!(services[1]["basePrice"], 0);
+    assert_eq!(services[1]["id"], "biz-gp-service");
+    assert_eq!(services[2]["basePrice"], 10);
+    assert_eq!(services[3]["id"], "biz-undefined-service");
+    assert!(services[3].get("basePrice").is_none());
+    api.session = Session::Present;
+    api.search_businesses_by_service("", Some(f64::INFINITY), Some(f64::NEG_INFINITY))
+        .unwrap();
+    assert_eq!(
+        h.calls.borrow()[1],
+        json!([
+            "GET",
+            "/fhir/v1/service/organisation/search?serviceName=&lat=Infinity&lng=-Infinity",
+            null,
+            true,
+            false
+        ])
+    );
+}
+
+#[test]
+fn package_breakdown() {
+    let h = fixture(
+        json!([{"org":{"id":"b","specialities":[{"name":"ignored"}]},
+        "specialitiesWithServices":[{"_id":"s","text":"Care","services":[
+            {"id":"p","kind":"package","currency":"USD","appointmentKinds":["A"],"packageItems":[
+                {"id":"a","name":"Item A","childProductName":"Child","finalAmount":0,"grossAmount":40},
+                {"childProductItemId":"b","grossAmount":30,"overridePrice":25,"currency":"EUR"},
+                {"sortOrder":2,"overridePrice":10},{}]},
+            {"kind":"PACKAGE","cost":12,"packageItems":[{"finalAmount":1}]},
+            {"id":null,"kind":"PACKAGE","packageItems":[{}]}]}]},
+        {"specialty":[{"services":[{"kind":"PACKAGE"}]}]}]),
+    );
+    let r = client(&h)
+        .fetch_nearby_businesses(Nearby::default())
+        .unwrap();
+    assert_eq!(r["services"], json!([]));
+    let p = &r["packages"];
+    assert_eq!(
+        p[0],
+        json!({"id":"p","businessId":"b","name":"Package","specialty":"Care","specialityId":"s",
+        "currency":"USD","appointmentKinds":["A"],"totalPrice":40.0,"items":[
+        {"id":"a","name":"Child","price":0,"currency":"USD"},
+        {"id":"b","name":"Item","price":30,"currency":"EUR"},
+        {"id":"p-item-2","name":"Item","price":10,"currency":"USD"},
+        {"id":"p-item-0","name":"Item","price":0,"currency":"USD"}]})
+    );
+    assert_eq!(p[1]["id"], "b-s-pkg");
+    assert_eq!(p[1]["totalPrice"], 12);
+    assert_eq!(p[1]["items"][0]["id"], "undefined-item-0");
+    assert_eq!(p[2]["items"][0]["id"], "null-item-0");
+    assert!(p[3].get("specialityId").is_none());
+    assert_eq!(p[3]["items"], json!([]));
+}
+
+#[test]
+fn discovery_errors() {
+    let h = fixture(json!({"data":{"items":[]}, "meta":null}));
+    assert_eq!(
+        client(&h)
+            .fetch_nearby_businesses(Nearby::default())
+            .unwrap(),
+        json!({"businesses":[],"services":[],"packages":[],"meta":null})
+    );
+    for bad in [
+        json!({"specialties":{}}),
+        json!({"specialities":[{"services":[{"kind":"package","packageItems":[{"finalAmount":{}}]}]}]}),
+    ] {
+        assert_eq!(
+            client(&fixture(json!([bad]))).search_businesses_by_service("x", None, None),
+            Err(Error::Malformed)
+        );
+    }
+    let h = Fixture {
+        error: Some(Error::Http(302)),
+        ..Default::default()
+    };
+    assert_eq!(
+        client(&h).search_businesses_by_service("a", None, None),
+        Err(Error::Http(302))
+    );
+    assert_eq!(h.calls.borrow().len(), 1);
+}
+
+#[test]
+fn patch_operations() {
+    let h = fixture(
+        json!({"data":{"appointment":{"data":{"id":"shared","status":"rescheduled","start":"2026-03-01T23:45Z"}}}}),
+    );
+    let mut api = client(&h);
+    api.origin = Origin::Configured;
+    let result = api.reschedule_appointment("a/b ?#", change()).unwrap();
+    assert_eq!(result["status"], "RESCHEDULED");
+    assert_eq!(result["companionId"], "pet");
+    assert_eq!(result["time"], "05:15");
+    assert_eq!(
+        h.calls.borrow()[0],
+        json!(["PATCH","/fhir/v1/appointment/mobile/a%2Fb%20%3F%23/reschedule",
+        {"startTime":"2026-03-01T23:45Z","endTime":"2026-03-02T00:15Z","isEmergency":false,"concern":""},true,true,true])
+    );
+    let h = fixture(json!({"appointment":{"_id":"x","status":"canceled"}}));
+    let result = client(&h).cancel_appointment("a%2Fb").unwrap();
+    assert_eq!(result["status"], "CANCELLED");
+    assert_eq!(result["id"], "x");
+    assert_eq!(
+        *h.calls.borrow(),
+        [json!([
+            "PATCH",
+            "/fhir/v1/appointment/mobile/a%252Fb/cancel",
+            null,
+            true,
+            true,
+            false
+        ])]
+    );
+}
+
+#[test]
+fn patch_boundaries() {
+    let mut h = Fixture::default();
+    let mut api = client(&h);
+    api.session = Session::Absent;
+    assert_eq!(
+        api.reschedule_appointment("x", change()),
+        Err(Error::SessionRequired)
+    );
+    assert_eq!(api.cancel_appointment("x"), Err(Error::SessionRequired));
+    api.session = Session::Present;
+    assert_eq!(api.cancel_appointment(".."), Err(Error::InvalidId));
+    assert!(h.calls.borrow().is_empty());
+    h.error = Some(Error::Cancelled);
+    assert_eq!(
+        client(&h).reschedule_appointment("x", change()),
+        Err(Error::Cancelled)
+    );
+    assert_eq!(h.calls.borrow().len(), 1);
+    h.error = Some(Error::Http(307));
+    assert_eq!(client(&h).cancel_appointment("x"), Err(Error::Http(307)));
+    assert_eq!(h.calls.borrow().len(), 2);
+    h.error = Some(Error::Network);
+    assert_eq!(client(&h).cancel_appointment("x"), Err(Error::Network));
+    assert_eq!(h.calls.borrow().len(), 3);
+    let stop = fixture(json!({"id":"stop"}));
+    assert_eq!(client(&stop).cancel_appointment("x"), Err(Error::Cancelled));
+    assert_eq!(stop.calls.borrow().len(), 1);
+}
+
+impl FeedbackHost for Fixture {
+    fn authenticated_feedback_once(
+        &self,
+        origin: Origin,
+        path: &str,
+        method: FeedbackMethod,
+    ) -> Result<Option<V>, Error> {
+        let (verb, body) = match method {
+            FeedbackMethod::Get => ("GET", V::Null),
+            FeedbackMethod::Post(body) => ("POST", body),
+            FeedbackMethod::Put(body) => ("PUT", body),
+        };
+        self.calls
+            .borrow_mut()
+            .push(json!([verb, path, body, origin == Origin::Emulator]));
+        match self.error {
+            Some(Error::Cancelled) => Err(Error::Cancelled),
+            Some(Error::Http(code)) => Err(Error::Http(code)),
+            _ => Ok(Some(self.body.clone())),
+        }
+    }
+}
+
+#[test]
+fn organisation_status() {
+    let h = fixture(
+        json!({"data":{"hasRated":{"rating":4,"review":"nested"},"rating":0,"review":null}}),
+    );
+    let api = client(&h);
+    assert_eq!(
+        api.get_organisation_rating_status("a/?").unwrap(),
+        json!({"isRated":true,"rating":0,"review":"nested"})
+    );
+    assert_eq!(
+        h.calls.borrow()[0],
+        json!([
+            "GET",
+            "/v1/organisation-rating/a%2F%3F/is-rated",
+            null,
+            true
+        ])
+    );
+    for (body, rated) in [
+        (json!({"hasRated":false,"isRated":true}), false),
+        (json!({"isRated":1}), true),
+        (V::Null, false),
+    ] {
+        assert_eq!(
+            client(&fixture(body))
+                .get_organisation_rating_status("")
+                .unwrap(),
+            json!({"isRated":rated,"rating":null,"review":null})
+        );
+    }
+}
+
+#[test]
+fn practitioner_detail() {
+    let h =
+        fixture(json!({"feedback":{"isRated":[],"rating":0,"review":"","practitionerName":"É"}}));
+    assert_eq!(
+        client(&h).get_practitioner_feedback("a/%").unwrap(),
+        json!({"isRated":true,"rating":0,"review":"","practitionerName":"É"})
+    );
+    assert_eq!(
+        h.calls.borrow()[0],
+        json!(["POST","/v1/organisation-rating/practitioner-feedback",{"appointmentId":"a/%"},true])
+    );
+    assert_eq!(
+        client(&fixture(json!({})))
+            .get_practitioner_feedback("")
+            .unwrap(),
+        json!({"isRated":false,"rating":null,"review":null,"practitionerName":null})
+    );
+    assert_eq!(
+        client(&fixture(V::Null)).get_practitioner_feedback("a"),
+        Err(Error::Malformed)
+    );
+}
+
+#[test]
+fn parent_feedback() {
+    let batch = |value| {
+        let h = fixture(json!({"feedbackByAppointment":value}));
+        let result = client(&h).get_practitioner_feedback_for_parent().unwrap();
+        assert_eq!(
+            *h.calls.borrow(),
+            [json!([
+                "POST",
+                "/v1/organisation-rating/practitioner-feedback/batch",
+                {},
+                true
+            ])]
+        );
+        result
+    };
+    let items = batch(json!({"one":{"rating":4},"two":null}));
+    assert_eq!(items["one"]["rating"], 4);
+    assert_eq!(items["two"]["isRated"], false);
+    assert_eq!(batch(V::Null), json!({}));
+    assert_eq!(batch(json!([{"review":"fine"}]))["0"]["review"], "fine");
+    assert_eq!(batch(json!("🐾")).as_object().unwrap().len(), 2);
+}
+
+#[test]
+fn feedback_writes() {
+    let h = fixture(json!("ok"));
+    let mut api = client(&h);
+    api.platform = Platform::Other;
+    assert_eq!(
+        api.rate_organisation("É#", 4.5, "").unwrap(),
+        Some(json!("ok"))
+    );
+    assert_eq!(
+        api.save_practitioner_feedback("a/%2F", 0.0, "🐾").unwrap(),
+        Some(json!("ok"))
+    );
+    assert_eq!(
+        *h.calls.borrow(),
+        [
+            json!(["POST","/v1/organisation-rating/%C3%89%23",{"rating":4.5,"review":""},false]),
+            json!(["PUT","/v1/organisation-rating/appointment/a%2F%252F/practitioner-feedback",{"rating":0.0,"review":"🐾"},false])
+        ]
+    );
+}
+
+#[test]
+fn feedback_access() {
+    let mut h = fixture(V::Null);
+    let mut api = client(&h);
+    assert_eq!(api.rate_organisation("..", 1.0, ""), Err(Error::InvalidId));
+    api.session = Session::Absent;
+    assert_eq!(
+        api.get_practitioner_feedback_for_parent(),
+        Err(Error::SessionRequired)
+    );
+    assert_eq!(
+        api.save_practitioner_feedback("x", 1.0, ""),
+        Err(Error::SessionRequired)
+    );
+    assert!(h.calls.borrow().is_empty());
+    h.error = Some(Error::Http(307));
+    assert_eq!(
+        client(&h).rate_organisation("x", 1.0, ""),
+        Err(Error::Http(307))
+    );
+    h.error = Some(Error::Cancelled);
+    assert_eq!(
+        client(&h).get_practitioner_feedback("x"),
+        Err(Error::Cancelled)
+    );
+    assert_eq!(h.calls.borrow().len(), 2);
+}
