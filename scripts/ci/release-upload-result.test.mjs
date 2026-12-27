@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./fail-on-reported-error.sh', import.meta.url));
@@ -14,10 +17,13 @@ const workflow = readFileSync(
 );
 
 /** Runs the wrapper around a shell snippet and returns its status and output. */
-const run = (snippet) => {
-  const result = spawnSync('bash', [script, 'bash', '-c', snippet], { encoding: 'utf8' });
+const run = (snippet, { expect, env } = {}) => {
+  const args = [script, ...(expect ? ['--expect', expect] : []), 'bash', '-c', snippet];
+  const result = spawnSync('bash', args, { encoding: 'utf8', env: { ...process.env, ...env } });
   return { status: result.status, output: result.stdout + result.stderr };
 };
+
+const SUCCESS = 'UPLOAD SUCCEEDED|No errors uploading';
 
 /** The text of one named step, up to the next step. */
 export const stepText = (text, name) => {
@@ -55,6 +61,55 @@ test('a failing command keeps its own status', () => {
 
 test('the word error inside ordinary text does not fail', () => {
   assert.equal(run('echo "No errors uploading app.ipa"; echo "TERROR: not a level"').status, 0);
+});
+
+test('with an expected line, a run that prints it passes', () => {
+  assert.equal(run('echo "UPLOAD SUCCEEDED with no errors"', { expect: SUCCESS }).status, 0);
+});
+
+test('with an expected line, a quiet exit 0 fails', () => {
+  const { status, output } = run('echo "something unrecognised"', { expect: SUCCESS });
+  assert.equal(status, 1);
+  assert.match(output, /did not report success/);
+});
+
+test('with an expected line, an error still fails even next to a success line', () => {
+  const snippet = 'echo "UPLOAD SUCCEEDED"; echo "ERROR: refused"';
+  assert.equal(run(snippet, { expect: SUCCESS }).status, 1);
+});
+
+test('the command is not run when the output cannot be captured', () => {
+  const marker = join(mkdtempSync(join(tmpdir(), 'upload-result-')), 'ran');
+  const { status, output } = run(`touch "${marker}"`, {
+    env: { TMPDIR: '/nonexistent-dir-for-test' },
+  });
+  assert.equal(status, 1);
+  assert.match(output, /could not be captured/);
+  assert.throws(() => readFileSync(marker));
+});
+
+test('a capture that fails part way fails the run', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'upload-result-bin-'));
+  writeFileSync(join(bin, 'tee'), '#!/bin/sh\ncat >/dev/null\nexit 1\n');
+  chmodSync(join(bin, 'tee'), 0o755);
+  const { status, output } = run('echo "UPLOAD SUCCEEDED"', {
+    env: { PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(status, 1);
+  assert.match(output, /could not be captured/);
+});
+
+test('output that cannot be read back fails the run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'upload-result-tmp-'));
+  const { status, output } = run(`echo "UPLOAD SUCCEEDED"; rm -f "${dir}"/*`, {
+    env: { TMPDIR: dir },
+  });
+  assert.equal(status, 1);
+  assert.match(output, /could not be read/);
+});
+
+test('--expect without a pattern is a usage error', () => {
+  assert.equal(spawnSync('bash', [script, '--expect'], { encoding: 'utf8' }).status, 2);
 });
 
 test('no command is a usage error', () => {
