@@ -1,3 +1,6 @@
+#[path = "upload/commands.rs"]
+mod commands;
+
 use reqwest::{Url, blocking::Response, header::HeaderValue};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};

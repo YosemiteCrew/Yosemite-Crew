@@ -1,4 +1,6 @@
 //! The desktop mutation endpoint accepts uploads only.
+pub mod commands;
+
 use crate::store::MutationStore;
 use reqwest::{
     Url,
@@ -48,6 +50,8 @@ struct Sender<S> {
 
 pub struct DesktopSync<C, S> {
     engine: Engine<MutationStore<C>, Sender<S>, C>,
+    last_manual: Vec<SyncResult>,
+    last_attempt: Option<i64>,
 }
 
 pub struct MutationUpload {
@@ -99,6 +103,8 @@ impl MutationUpload {
         let mut store = MutationStore::open(saved, now.clone())?;
         store.require_owner(&profile.practice, &profile.staff)?;
         Ok(DesktopSync {
+            last_manual: Vec::new(),
+            last_attempt: None,
             engine: Engine {
                 store,
                 transport: Sender {
@@ -136,7 +142,14 @@ impl<C: FnMut() -> i64, S: UploadSession> DesktopSync<C, S> {
     }
 
     pub fn sync(&mut self) -> Vec<SyncResult> {
-        self.engine.full_sync(&["mutations"])
+        let results = self.engine.full_sync(&["mutations"]);
+        // Settings shows the time of the attempt even when edits still need sending.
+        self.last_attempt = if results.iter().all(|result| result.errors.is_empty()) {
+            self.last_sync_at().get("mutations").copied()
+        } else {
+            Some((self.engine.now)())
+        };
+        results
     }
 }
 
