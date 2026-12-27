@@ -2366,6 +2366,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "yc-release-result"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "yc-route-report"
 version = "0.1.0"
 dependencies = [
