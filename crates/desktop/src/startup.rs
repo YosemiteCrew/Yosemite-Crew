@@ -18,6 +18,7 @@ mod profile;
 #[cfg(unix)]
 pub use profile::Profile;
 pub mod controls;
+pub mod displays;
 pub mod idle;
 pub mod menu;
 #[cfg(unix)]

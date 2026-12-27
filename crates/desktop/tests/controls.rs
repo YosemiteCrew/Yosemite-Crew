@@ -578,3 +578,6 @@ mod menu_cases;
 
 #[path = "controls/updates.rs"]
 mod update_cases;
+
+#[path = "controls/displays.rs"]
+mod display_cases;
