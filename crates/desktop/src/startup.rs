@@ -28,6 +28,7 @@ pub mod settings;
 pub mod shortcuts;
 #[cfg(unix)]
 pub mod sync;
+pub mod updates;
 use routing::Batch;
 
 #[derive(Clone, Copy)]

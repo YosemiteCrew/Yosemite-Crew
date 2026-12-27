@@ -575,3 +575,6 @@ mod shortcut_cases;
 
 #[path = "controls/menu.rs"]
 mod menu_cases;
+
+#[path = "controls/updates.rs"]
+mod update_cases;
