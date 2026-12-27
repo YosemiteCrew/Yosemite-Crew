@@ -572,3 +572,6 @@ mod palette_cases;
 
 #[path = "controls/shortcuts.rs"]
 mod shortcut_cases;
+
+#[path = "controls/menu.rs"]
+mod menu_cases;

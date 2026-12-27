@@ -19,6 +19,7 @@ mod profile;
 pub use profile::Profile;
 pub mod controls;
 pub mod idle;
+pub mod menu;
 #[cfg(unix)]
 pub mod pages;
 pub mod palette;
@@ -169,6 +170,7 @@ pub enum Event<'a> {
 struct Window {
     key: Key,
     control_epoch: Key,
+    menu: Option<Key>,
     page: Page,
     published: bool,
     entered: bool,
@@ -345,6 +347,7 @@ impl<S: Storage> Desktop<S> {
         self.window = Some(Window {
             key,
             control_epoch: key,
+            menu: None,
             page,
             published: false,
             entered: false,
