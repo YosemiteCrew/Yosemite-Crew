@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use url::Url;
 mod display;
 pub mod guard;
+pub mod home;
 pub mod mcp;
 #[cfg(target_arch = "wasm32")]
 mod playground;
