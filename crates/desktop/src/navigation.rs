@@ -14,6 +14,7 @@ const DOCUMENTS: [&str; 3] = [
     "https://portal.idexx.com",
 ];
 
+#[derive(Clone)]
 pub struct Navigation {
     start: Url,
     allowed: BTreeSet<String>,
@@ -70,6 +71,18 @@ impl Decision {
 }
 
 impl Navigation {
+    /// Check every proposed top-level navigation and redirect before loading.
+    pub fn allows(&self, raw: &str) -> bool {
+        let Ok(url) = Url::parse(raw) else {
+            return false;
+        };
+        let decision = self.decide(raw);
+        url.username().is_empty()
+            && url.password().is_none()
+            && decision.reason == Reason::Allowed
+            && decision.url.as_ref() == Some(&url)
+    }
+
     pub fn from_settings(mut value: impl FnMut(&str) -> Option<String>) -> Self {
         let start = value("YC_DESKTOP_START_URL")
             .as_deref()

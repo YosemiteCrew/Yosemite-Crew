@@ -2,9 +2,8 @@
 pub mod commands;
 mod layout;
 pub mod surfaces;
-use crate::navigation::{Navigation, Reason};
+use crate::navigation::Navigation;
 pub use layout::{Layout, Orientation, Rect};
-use reqwest::Url;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -25,7 +24,7 @@ pub struct Tab {
     pub muted: bool,
     pub created: i64,
     #[serde(skip)]
-    view: u64,
+    pub(crate) view: u64,
     #[serde(skip)]
     status: u16,
 }
@@ -217,14 +216,7 @@ impl Workspace {
 
     /// Check every proposed top-level navigation and redirect before loading.
     pub fn allows(&self, raw: &str) -> bool {
-        let Ok(url) = Url::parse(raw) else {
-            return false;
-        };
-        let decision = self.policy.decide(raw);
-        url.username().is_empty()
-            && url.password().is_none()
-            && decision.reason == Reason::Allowed
-            && decision.url.as_ref() == Some(&url)
+        self.policy.allows(raw)
     }
 
     fn index(&self, id: &str) -> Result<usize, Error> {
