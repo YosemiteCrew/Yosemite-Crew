@@ -148,6 +148,13 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
+      # The Android build needs the Java release the project is built with. The
+      # runner's default moves on its own schedule and has already moved past
+      # what the Gradle wrapper can run, so it is set here rather than inherited.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '17'
       - name: Install pnpm
         run: corepack enable
       - name: Install dependencies

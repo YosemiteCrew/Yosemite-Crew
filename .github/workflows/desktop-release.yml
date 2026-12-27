@@ -252,7 +252,7 @@ jobs:
 
   macos:
     needs: verify
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     permissions:
       contents: write
@@ -307,7 +307,7 @@ jobs:
         run: |
           set -euo pipefail
           # Every bundle, not the first one found. `build.mac.target` is dmg+zip
-          # with no `arch` list today, so macos-14 yields exactly one - but if an
+          # with no `arch` list today, so the runner yields exactly one - but if an
           # arch list is ever added this would otherwise silently verify half the
           # output and pass.
           COUNT=$(find dist -maxdepth 2 -type d -name '*.app' | wc -l | tr -d ' ')
