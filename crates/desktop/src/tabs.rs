@@ -1,6 +1,7 @@
 //! Tab state and ordered view operations for one desktop window.
 pub mod commands;
 mod layout;
+pub mod surfaces;
 use crate::navigation::{Navigation, Reason};
 pub use layout::{Layout, Orientation, Rect};
 use reqwest::Url;
@@ -149,6 +150,7 @@ pub struct Workspace {
     next_view: u64,
     session: u64,
     pending: VecDeque<Effect>,
+    previews: surfaces::Previews,
 }
 
 impl Workspace {
@@ -164,6 +166,7 @@ impl Workspace {
             next_view: 1,
             session: 1,
             pending: VecDeque::new(),
+            previews: surfaces::Previews::default(),
         }
     }
 
@@ -332,6 +335,7 @@ impl Workspace {
         if let Some(old) = self.active.replace(id.clone())
             && old != id
         {
+            self.previews.cancel();
             self.pending.push_back(Effect::Detach(old));
         }
         if !bar && self.split.as_ref() == Some(&id) {
@@ -392,13 +396,17 @@ impl Workspace {
         Ok(())
     }
 
-    fn close(&mut self, id: &str, bar: bool) -> Result<(), Error> {
-        let i = self.index(id)?;
+    fn retire(&mut self, i: usize) {
         let tab = self.tabs.remove(i);
+        self.previews.forget(tab.view);
         if !tab.pinned {
             self.closed.push_front(tab);
             self.closed.truncate(20);
         }
+    }
+
+    fn close(&mut self, id: &str, bar: bool) -> Result<(), Error> {
+        self.retire(self.index(id)?);
         let primary = self.active.as_deref() == Some(id);
         let secondary = self.split.as_deref() == Some(id);
         if primary || (secondary && !bar) {
@@ -451,6 +459,7 @@ impl Workspace {
             Event::Favicon(s) => tab.favicon = s.into(),
             Event::Audible(on) => tab.audible = on,
             Event::Started => {
+                self.previews.forget(view);
                 tab.loading = true;
                 tab.offline = false;
                 tab.error = None;
@@ -474,6 +483,7 @@ impl Workspace {
             }
             | Event::Failed { code: -3, .. } => return Ok(false),
             Event::InPage { url, .. } | Event::Navigated { url, .. } => {
+                self.previews.forget(view);
                 if !self.allows(url) {
                     return Err(Error::Forbidden);
                 }
@@ -490,6 +500,7 @@ impl Workspace {
                 description,
                 ..
             } => {
+                self.previews.forget(view);
                 tab.loading = false;
                 tab.offline = matches!(
                     code,
@@ -629,6 +640,7 @@ impl Workspace {
             }
             Action::SignOut => {
                 self.pending.clear();
+                self.previews = surfaces::Previews::default();
                 self.tabs.clear();
                 self.closed.clear();
                 self.active = None;

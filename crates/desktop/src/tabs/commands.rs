@@ -67,7 +67,7 @@ impl Workspace {
         self.session
     }
 
-    fn trusted(&self, caller: &Caller<'_>) -> bool {
+    pub(super) fn trusted(&self, caller: &Caller<'_>) -> bool {
         if caller.locked || caller.session != self.session {
             return false;
         }
