@@ -433,3 +433,6 @@ fn restart_restores_session_and_routes_misses_to_retry() {
         .unwrap();
     assert_eq!(h.loads.last().unwrap(), OLD);
 }
+
+#[path = "sync.rs"]
+mod sync;

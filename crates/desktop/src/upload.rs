@@ -54,6 +54,7 @@ pub struct DesktopSync<C, S> {
     last_attempt: Option<i64>,
 }
 
+#[derive(Clone)]
 pub struct MutationUpload {
     endpoint: Option<Url>,
     client: Client,
@@ -131,6 +132,21 @@ impl<C: FnMut() -> i64, S: UploadSession> DesktopSync<C, S> {
 
     pub fn save(&mut self) -> Result<Vec<u8>, String> {
         self.engine.store.save()
+    }
+
+    pub(crate) fn carry_history(&mut self, previous: &Self) {
+        self.last_manual = previous
+            .last_manual
+            .iter()
+            .map(|r| SyncResult {
+                table: r.table.clone(),
+                pushed: r.pushed,
+                pulled: r.pulled,
+                errors: r.errors.clone(),
+            })
+            .collect();
+        self.last_attempt = previous.last_attempt;
+        self.engine.last_sync_at = previous.engine.last_sync_at.clone();
     }
 
     pub fn pending(&self) -> Result<i64, String> {

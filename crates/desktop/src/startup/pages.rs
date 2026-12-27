@@ -5,7 +5,7 @@ use crate::cache::{self, Cache, Platform};
 use std::path::Path;
 
 pub struct Pages<'a> {
-    profile: Profile,
+    pub(super) profile: Profile,
     cache: Cache<'a>,
 }
 impl Storage for Pages<'_> {
@@ -74,7 +74,7 @@ impl<'a> Desktop<Pages<'a>> {
         Self::new(Pages { profile, cache }, principal, policy, offline)
     }
 
-    fn access(&self, key: Key, view: u64, host: &dyn PageHost) -> Result<(&str, u64)> {
+    pub(super) fn authorized(&self, key: Key, host: &dyn Host) -> Result<&Window> {
         let w = self.live(key, host)?;
         if self.revoked
             || !self.signed_in
@@ -91,6 +91,11 @@ impl<'a> Desktop<Pages<'a>> {
         {
             return Err(Error::Stale);
         }
+        Ok(w)
+    }
+
+    pub(super) fn access(&self, key: Key, view: u64, host: &dyn PageHost) -> Result<(&str, u64)> {
+        let w = self.authorized(key, host)?;
         let tab = w
             .active()
             .filter(|t| t.view == view && self.allowed(&t.url, host))

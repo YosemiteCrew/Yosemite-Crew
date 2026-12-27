@@ -67,12 +67,16 @@ impl Daemon {
         if !self.running || !is_online {
             return Ok(Vec::new());
         }
-        self.deliver_batch(&mut send)
+        self.checked_batch(&mut |entry| Ok(send(&entry.id, &entry.change)))
     }
 
-    fn deliver_batch(
+    pub(crate) fn network(&mut self, online: bool) {
+        self.online = online;
+    }
+
+    pub(crate) fn checked_batch(
         &self,
-        send: &mut dyn FnMut(&str, &Change) -> Delivery,
+        send: &mut dyn FnMut(&crate::queue::Mutation) -> io::Result<Delivery>,
     ) -> io::Result<Vec<(String, Delivery)>> {
         let (_delivery, batch) = self.queue.begin_delivery()?;
         let mut outcomes = Vec::with_capacity(batch.len());
@@ -83,7 +87,7 @@ impl Daemon {
                     "Pending batch changed",
                 ));
             }
-            let result = send(&entry.id, &entry.change);
+            let result = send(&entry)?;
             let accepted = match &result {
                 Delivery::Accepted(id) if id != &entry.id => {
                     return Err(io::Error::new(

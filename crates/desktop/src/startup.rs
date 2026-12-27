@@ -21,6 +21,8 @@ pub mod idle;
 #[cfg(unix)]
 pub mod pages;
 mod routing;
+#[cfg(unix)]
+pub mod sync;
 use routing::Batch;
 
 #[derive(Clone, Copy)]
@@ -183,6 +185,7 @@ pub struct Desktop<S> {
     idle: Option<idle::Lock>,
     awaiting_activity: bool,
     pending_page: Option<Key>,
+    sync_worker: Option<Key>,
     revoked: bool,
 }
 
@@ -215,6 +218,7 @@ impl<S: Storage> Desktop<S> {
             idle: None,
             awaiting_activity: false,
             pending_page: None,
+            sync_worker: None,
             revoked: false,
         })
     }
@@ -358,6 +362,7 @@ impl<S: Storage> Desktop<S> {
         self.live(key, host)?;
         let w = self.window.as_mut().unwrap();
         if !self.closing {
+            self.sync_worker = None;
             self.closing = true;
             w.navigation.signed_out();
             w.tabs.clear_previews();
@@ -383,6 +388,7 @@ impl<S: Storage> Desktop<S> {
         if self.idle.is_some() {
             return Err(Error::Busy);
         }
+        self.sync_worker = None;
         self.revoked = true;
         self.pending_page = None;
         self.replace(FileKind::Locked, Some(b""))?;
@@ -405,6 +411,7 @@ impl<S: Storage> Desktop<S> {
                 Step::Tab(Effect::Save(data)) => self.dirty = Some(data.clone()),
                 Step::SignedIn(value) => {
                     if !value {
+                        self.sync_worker = None;
                         self.storage.clear_pages().map_err(|_| Error::Storage)?;
                     }
                     let bytes = if *value {

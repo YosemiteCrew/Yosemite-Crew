@@ -81,6 +81,10 @@ fn file_options() -> fs::OpenOptions {
 }
 
 fn regular_file(file: File) -> io::Result<File> {
+    #[cfg(unix)]
+    if std::os::unix::fs::MetadataExt::nlink(&file.metadata()?) != 1 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     if !file.metadata()?.is_file() {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
@@ -177,6 +181,8 @@ impl Queue {
 
     fn save(&self, entries: &[Mutation]) -> io::Result<()> {
         self.stage(entries)?.persist(self.path())?;
+        #[cfg(unix)]
+        File::open(&self.directory)?.sync_all()?;
         Ok(())
     }
 
