@@ -20,6 +20,7 @@ pub use profile::Profile;
 pub mod controls;
 pub mod displays;
 pub mod idle;
+pub mod landing;
 pub mod menu;
 #[cfg(unix)]
 pub mod pages;
