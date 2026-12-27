@@ -12,8 +12,9 @@ export const INSTAGRAM_URL = 'https://www.instagram.com/yosemite_crew';
 export const X_URL = 'https://x.com/yosemitecrew';
 export const TIKTOK_URL = 'https://www.tiktok.com/@yosemitecrew';
 export const CONTRIBUTING_URL = `${GITHUB_REPO_URL}/blob/main/CONTRIBUTING.md`;
-export const RELEASES_LATEST_URL = `${GITHUB_REPO_URL}/releases/latest`;
-export const APP_STORE_URL = 'https://apps.apple.com/us/search?term=yosemite%20crew';
+/** Redirects to the newest desktop release; see api/community/desktop-download. */
+export const DESKTOP_DOWNLOAD_URL = '/api/community/desktop-download';
+export const APP_STORE_URL = 'https://apps.apple.com/us/app/yosemite-crew/id6756180296';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.mobileappyc';
 
 /** Shared "Star on GitHub" solid pill CTA styling, used on the dark closing-CTA bands. */

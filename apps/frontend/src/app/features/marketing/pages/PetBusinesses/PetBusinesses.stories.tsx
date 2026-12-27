@@ -9,7 +9,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
    `[data-grid-1-m]` / `[data-grid-2-m]` / `[data-stack-m]` / `[data-hide-m]` phone
    helpers this page hangs its responsive layout on, are all defined here too. */
 import '@/app/features/marketing/site/marketing.css';
-import { GITHUB_REPO_URL, HERO_VIDEOS, RELEASES_LATEST_URL } from '@/app/features/marketing/site';
+import { GITHUB_REPO_URL, HERO_VIDEOS, DESKTOP_DOWNLOAD_URL } from '@/app/features/marketing/site';
 
 import PetBusinesses from './PetBusinesses';
 
@@ -263,7 +263,7 @@ export const Default: Story = {
        new tab, and a half-written `rel="noopener"` looks identical on screen and in review. */
     for (const name of ['Download the macOS desktop app', 'Download the Windows desktop app']) {
       const download = canvas.getByRole('link', { name });
-      await expect(download).toHaveAttribute('href', RELEASES_LATEST_URL);
+      await expect(download).toHaveAttribute('href', DESKTOP_DOWNLOAD_URL);
       await expect(download).toHaveAttribute('target', '_blank');
       await expect(download.getAttribute('rel')?.split(/\s+/)).toEqual(
         expect.arrayContaining(['noopener', 'noreferrer'])
@@ -376,10 +376,10 @@ export const PlatformReleaseUnresolved: Story = {
        the whole point of the platform variant: `/releases/latest` on this repo resolves to a
        desktop build, so a pill that deep-links it sends a clinic looking for the PIMS
        version to the wrong download - and the two URLs differ by one path segment. The
-       download buttons on the same screen legitimately use `/releases/latest`, which is
+       download buttons on the same screen go to the desktop release on purpose, which is
        exactly why this is easy to "fix" in the wrong direction. */
     await expect(pill).toHaveAttribute('href', `${GITHUB_REPO_URL}/releases`);
-    await expect(pill).not.toHaveAttribute('href', RELEASES_LATEST_URL);
+    await expect(pill).not.toHaveAttribute('href', DESKTOP_DOWNLOAD_URL);
 
     // A failed release read costs the reader nothing else on the page.
     await expect(

@@ -40,7 +40,7 @@ import {
   useParallax,
   HERO_VIDEOS,
   HERO_POSTERS,
-  RELEASES_LATEST_URL,
+  DESKTOP_DOWNLOAD_URL,
   MARKETING_LOGO,
   ctaBandContainerStyle,
 } from '@/app/features/marketing/site';
@@ -48,8 +48,8 @@ import {
 const NEWSREADER = 'var(--font-newsreader)';
 const EASE = 'cubic-bezier(0.16,1,0.3,1)';
 
-const MAC_DOWNLOAD_URL = RELEASES_LATEST_URL;
-const WINDOWS_DOWNLOAD_URL = RELEASES_LATEST_URL;
+const MAC_DOWNLOAD_URL = DESKTOP_DOWNLOAD_URL;
+const WINDOWS_DOWNLOAD_URL = DESKTOP_DOWNLOAD_URL;
 
 /* ---------- hoisted static styles ---------- */
 
