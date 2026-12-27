@@ -8,5 +8,6 @@ pub mod platform_status;
 pub mod pricing;
 pub mod public_site;
 pub mod refund;
+pub mod rooms;
 pub mod statement;
 pub mod tax;
