@@ -2295,6 +2295,7 @@ dependencies = [
  "jiff",
  "percent-encoding",
  "postgres",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,4 +1,6 @@
-//! Public site responses. The caller supplies uncached reads and the current locale.
+//! Public site responses. Reuse SiteClient for uncached HTTPS reads.
+mod client;
+pub use client::SiteClient;
 mod desktop;
 mod stats;
 
