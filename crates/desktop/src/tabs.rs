@@ -1,4 +1,5 @@
 //! Tab state and ordered view operations for one desktop window.
+pub mod commands;
 mod layout;
 use crate::navigation::{Navigation, Reason};
 pub use layout::{Layout, Orientation, Rect};
@@ -56,6 +57,7 @@ pub enum Effect {
     Destroy(String),
     Bounds(String, Rect),
     Chrome(Layout),
+    SetOrientation(Orientation),
     RaiseChromeAndLock,
     Zoom(String, f64),
     Mute(String, bool),
@@ -145,6 +147,7 @@ pub struct Workspace {
     closed: VecDeque<Tab>,
     next_id: u64,
     next_view: u64,
+    session: u64,
     pending: VecDeque<Effect>,
 }
 
@@ -159,6 +162,7 @@ impl Workspace {
             closed: VecDeque::new(),
             next_id: 1,
             next_view: 1,
+            session: 1,
             pending: VecDeque::new(),
         }
     }
@@ -263,7 +267,14 @@ impl Workspace {
             .map_or(0, |i| i + 1)
     }
 
-    fn open(&mut self, url: String, title: &str, pinned: bool, now: i64) -> Result<(), Error> {
+    fn open(
+        &mut self,
+        url: String,
+        title: &str,
+        pinned: bool,
+        now: i64,
+        bar: bool,
+    ) -> Result<(), Error> {
         if !self.allows(&url) {
             return Err(Error::Forbidden);
         }
@@ -275,7 +286,7 @@ impl Workspace {
         };
         let tab = Tab::new(id.clone(), url, title, pinned);
         self.insert(tab, at, now);
-        self.select(id);
+        self.select(id, bar);
         Ok(())
     }
 
@@ -307,35 +318,49 @@ impl Workspace {
             self.insert(tab, self.tabs.len(), now);
         }
         if self.tabs.is_empty() {
-            return self.open(self.policy.start().to_string(), "", false, now);
+            return self.open(self.policy.start().to_string(), "", false, now, false);
         }
         let active = data["activeId"]
             .as_str()
             .and_then(|id| self.index(id).ok())
             .unwrap_or(0);
-        self.select(self.tabs[active].id.clone());
+        self.select(self.tabs[active].id.clone(), false);
         Ok(())
     }
 
-    fn select(&mut self, id: String) {
+    fn select(&mut self, id: String, bar: bool) {
         if let Some(old) = self.active.replace(id.clone())
             && old != id
         {
             self.pending.push_back(Effect::Detach(old));
         }
-        if self.split.as_ref() == Some(&id) {
+        if !bar && self.split.as_ref() == Some(&id) {
             self.split = None;
         }
-        self.pending.push_back(Effect::Attach(id));
+        self.pending.push_back(Effect::Attach(id.clone()));
+        // The tab strip sets initial full bounds before the shared layout pass.
+        if bar {
+            self.pending
+                .push_back(Effect::Bounds(id, self.layout.panes(false).0));
+        }
         self.arrange();
     }
 
     fn arrange(&mut self) {
+        self.layout_panes(None);
+    }
+
+    fn layout_panes(&mut self, stale: Option<String>) {
         let Some(id) = self.active.clone() else {
             return;
         };
         self.pending.push_back(Effect::Chrome(self.layout));
-        let (left, right) = self.layout.panes(self.split.is_some());
+        if let Some(old) = stale {
+            self.pending.push_back(Effect::Detach(old));
+        }
+        let (left, right) = self
+            .layout
+            .panes(self.split.is_some() && self.split != self.active);
         self.pending.push_back(Effect::Bounds(id.clone(), left));
         if let (Some(other), Some(bounds)) = (self.split.clone(), right) {
             self.pending
@@ -346,22 +371,28 @@ impl Workspace {
         self.pending.push_back(Effect::RaiseChromeAndLock);
     }
 
-    fn split(&mut self, target: Option<&str>) -> Result<(), Error> {
+    fn split(&mut self, target: Option<&str>, bar: bool) -> Result<(), Error> {
         if let Some(id) = target {
             self.index(id)?;
         }
-        let next = target.filter(|id| Some(*id) != self.active.as_deref());
-        if let Some(old) = self.split.take()
-            && Some(old.as_str()) != next
-        {
-            self.pending.push_back(Effect::Detach(old));
-        }
+        let next = target.filter(|id| bar || Some(*id) != self.active.as_deref());
+        let stale = self
+            .split
+            .take()
+            .filter(|old| Some(old.as_str()) != next && Some(old) != self.active.as_ref());
         self.split = next.map(str::to_owned);
-        self.arrange();
+        if bar {
+            self.layout_panes(stale);
+        } else {
+            if let Some(old) = stale {
+                self.pending.push_back(Effect::Detach(old));
+            }
+            self.arrange();
+        }
         Ok(())
     }
 
-    fn close(&mut self, id: &str) -> Result<(), Error> {
+    fn close(&mut self, id: &str, bar: bool) -> Result<(), Error> {
         let i = self.index(id)?;
         let tab = self.tabs.remove(i);
         if !tab.pinned {
@@ -370,21 +401,37 @@ impl Workspace {
         }
         let primary = self.active.as_deref() == Some(id);
         let secondary = self.split.as_deref() == Some(id);
-        if primary || secondary {
+        if primary || (secondary && !bar) {
             self.pending.push_back(Effect::Detach(id.into()));
         }
         if secondary {
-            self.split = None;
+            if bar && !primary {
+                self.split(None, true)?;
+            } else {
+                self.split = None;
+            }
         }
         self.pending.push_back(Effect::Destroy(id.into()));
         if primary {
             self.active = None;
+        }
+        // IPC reattaches the manager's selection even for a background close.
+        // The keyboard command promotes the secondary pane instead.
+        if bar {
+            if let Some(next) = self
+                .active
+                .clone()
+                .or_else(|| self.tabs.last().map(|t| t.id.clone()))
+            {
+                self.select(next, true);
+            }
+        } else if primary {
             if let Some(next) = self
                 .split
                 .take()
                 .or_else(|| self.tabs.last().map(|t| t.id.clone()))
             {
-                self.select(next);
+                self.select(next, false);
             }
         } else if secondary {
             self.arrange();
@@ -489,6 +536,16 @@ impl Workspace {
         now: i64,
         host: &mut dyn Host,
     ) -> Result<(), Error> {
+        self.apply_action(action, now, host, false)
+    }
+
+    fn apply_action(
+        &mut self,
+        action: Action<'_>,
+        now: i64,
+        host: &mut dyn Host,
+        bar: bool,
+    ) -> Result<(), Error> {
         if !self.pending.is_empty() && !matches!(action, Action::SignOut) {
             return Err(Error::Pending);
         }
@@ -502,16 +559,16 @@ impl Workspace {
                 let url = url
                     .or_else(|| current.map(|t| t.url.as_str()))
                     .unwrap_or(self.policy.start().as_str());
-                self.open(url.into(), title, pinned, now)?;
+                self.open(url.into(), title, pinned, now, bar)?;
             }
             Action::Restore(json) => self.restore(json, now)?,
             Action::Select(id) => {
                 self.index(id)?;
-                self.select(id.into());
+                self.select(id.into(), bar);
                 save = false;
             }
             Action::Split(target) => {
-                self.split(target)?;
+                self.split(target, bar)?;
                 save = false;
             }
             Action::ToggleSplit => {
@@ -521,10 +578,14 @@ impl Workspace {
                 } else {
                     None
                 };
-                self.split(next.as_deref())?;
+                self.split(next.as_deref(), false)?;
                 save = false;
             }
             Action::Resize(layout) => {
+                if bar {
+                    self.pending
+                        .push_back(Effect::SetOrientation(layout.orientation));
+                }
                 self.layout = layout;
                 self.arrange();
                 save = false;
@@ -556,15 +617,15 @@ impl Workspace {
             }
             Action::Duplicate(id) => {
                 let tab = &self.tabs[self.index(id)?];
-                self.open(tab.url.clone(), &tab.title.clone(), false, now)?;
+                self.open(tab.url.clone(), &tab.title.clone(), false, now, bar)?;
             }
-            Action::Close(id) => self.close(id)?,
+            Action::Close(id) => self.close(id, bar)?,
             Action::Reopen => {
                 let mut tab = self.closed.pop_front().ok_or(Error::NothingClosed)?;
                 tab.id = self.fresh_id(now);
                 let id = tab.id.clone();
                 self.insert(tab, self.tabs.len(), now);
-                self.select(id);
+                self.select(id, bar);
             }
             Action::SignOut => {
                 self.pending.clear();
@@ -573,6 +634,7 @@ impl Workspace {
                 self.active = None;
                 self.split = None;
                 self.next_view += 1;
+                self.session += 1;
             }
             Action::Zoom(id, factor) => {
                 if !factor.is_finite() {
