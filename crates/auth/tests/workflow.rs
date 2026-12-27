@@ -479,6 +479,54 @@ fn signed_profiles() {
     assert_eq!(f.count(), 3);
 }
 #[test]
+fn incomplete_or_shared_issuer_settings_are_rejected_before_loading() {
+    let f = Fixture::new();
+    let configure =
+        |other| Grace::configure("true", vec![issuer("w", Pool::Staff), other], f.loader());
+    let mobile = || issuer("m", Pool::Parent);
+    assert!(configure(mobile()).is_some());
+    for invalid in [
+        Issuer {
+            audience: " \t".into(),
+            ..mobile()
+        },
+        Issuer {
+            issuer: "http://issuer.invalid/m".into(),
+            ..mobile()
+        },
+        Issuer {
+            jwks_uri: "https://keys.invalid/m?mode=mobile".into(),
+            ..mobile()
+        },
+        Issuer {
+            jwks_uri: issuer("w", Pool::Staff).jwks_uri,
+            ..mobile()
+        },
+    ] {
+        assert!(configure(invalid).is_none());
+    }
+    assert_eq!(f.count(), 0);
+}
+
+#[test]
+fn oversized_session_inputs_stop_before_key_lookup() {
+    let f = Fixture::new();
+    let g = f.grace();
+    let mut large = body("w");
+    large["given_name"] = json!("x".repeat(16_384));
+    let mut long_id = header();
+    long_id["kid"] = json!("a".repeat(257));
+    for h in [f.headers(header(), large), f.headers(long_id, body("w"))] {
+        missing(call(&h, REQUIRE_WEB_AUTH, None, Some(&g)));
+        assert_eq!(f.count(), 0);
+    }
+    let h = f.headers(header(), body("w"));
+    let session = attached(call(&h, REQUIRE_WEB_AUTH, None, Some(&g)));
+    assert_eq!(session.provider_user_id, "legacy");
+    assert_eq!(f.count(), 1);
+}
+
+#[test]
 fn legacy_rejections() {
     let f = Fixture::new();
     for flag in ["false", "TRUE", ""] {
@@ -769,4 +817,22 @@ fn revocation_does_not_reopen_grace() {
         "mapped-other"
     );
     assert_eq!(f.count(), 0);
+}
+
+#[test]
+fn failed_lookups_count_towards_limit_but_cached_sessions_still_work() {
+    let f = Fixture::new();
+    let g = f.grace();
+    let unknown = f.headers(json!({"alg":"RS256","kid":"other"}), body("w"));
+    let valid = f.headers(header(), body("w"));
+    let check = |h| call(h, REQUIRE_WEB_AUTH, None, Some(&g));
+    for _ in 0..4 {
+        missing(check(&unknown));
+    }
+    assert_eq!(f.count(), 4);
+    attached(check(&valid));
+    assert_eq!(f.count(), 5);
+    missing(check(&unknown));
+    attached(check(&valid));
+    assert_eq!(f.count(), 5);
 }
