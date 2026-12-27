@@ -762,6 +762,32 @@ fn slot_resolver_handles_dst_gaps_folds_and_explicit_instants() {
 }
 
 #[test]
+fn booking_dates_keep_the_same_fractional_milliseconds_as_the_request() {
+    for (fraction, expected) in [
+        ("12", "120"),
+        ("1239", "123"),
+        ("001234567", "001"),
+        ("0012345678", "012"),
+        ("0123456789", "123"),
+        ("0000123456789", "123"),
+        ("000000000001", "000"),
+    ] {
+        let booking = decode(json!({
+            "resourceType":"Appointment", "participant":[],
+            "start":format!("2024-03-05T05:00:00.{fraction}-05:00"),
+            "end":format!("2024-03-05T15:50:00.{fraction}+05:30"),
+        }));
+        let start = format!("2024-03-05T10:00:00.{expected}Z");
+        assert_eq!(booking["appointmentDate"], start, "{fraction}");
+        assert_eq!(booking["startTime"], start, "{fraction}");
+        assert_eq!(
+            booking["endTime"],
+            format!("2024-03-05T10:20:00.{expected}Z")
+        );
+    }
+}
+
+#[test]
 fn slot_calendar_carry_and_fraction_precision() {
     let c = AppointmentClock {
         now: &now,

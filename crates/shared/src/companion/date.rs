@@ -75,8 +75,8 @@ fn offset(s: &str) -> Option<i32> {
     (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
 }
 
-// Missing offsets use UTC. Truncate sub-millisecond digits as Date does.
-fn clock(s: &str) -> Option<(i32, i32, i32)> {
+// Missing offsets use UTC.
+fn clock(s: &str, iso_time: bool) -> Option<(i32, i32, i32)> {
     let (time, zone) = if let Some((t, z)) = s.split_once('+') {
         (t, offset(z)?)
     } else if let Some((t, z)) = s.split_once('-') {
@@ -88,11 +88,20 @@ fn clock(s: &str) -> Option<(i32, i32, i32)> {
     let hour = digits(parts.next()?, 2)?;
     let minute = digits(parts.next()?, 2)?;
     let seconds = parts.next().unwrap_or("00");
-    let (second, ms) = if let Some((sec, fraction)) = seconds.split_once('.') {
+    let (second, ms) = if let Some((sec, mut fraction)) = seconds.split_once('.') {
         if fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        (digits(sec, 2)?, digits(&format!("{fraction:0<3}")[..3], 3)?)
+        // With T or t, Node checks 24:00 before truncation. A space uses milliseconds.
+        if iso_time && hour == 24 && fraction.bytes().any(|b| b != b'0') {
+            return None;
+        }
+        // Node drops leading zeros only while more than nine digits remain.
+        while fraction.len() > 9 && fraction.starts_with('0') {
+            fraction = &fraction[1..];
+        }
+        let prefix = &fraction[..fraction.len().min(3)];
+        (digits(sec, 2)?, digits(&format!("{prefix:0<3}"), 3)?)
     } else {
         (digits(seconds, 2)?, 0)
     };
@@ -118,7 +127,7 @@ fn days(year: i32, month: i32) -> i32 {
 
 fn parse(s: &str) -> Option<Date> {
     let (date, (minutes, second, ms)) = match s.split_once(['T', 't', ' ']) {
-        Some((d, t)) => (d, clock(t)?),
+        Some((d, t)) => (d, clock(t, s.as_bytes()[d.len()] != b' ')?),
         None => (s.strip_suffix(['Z', 'z']).unwrap_or(s), (0, 0, 0)),
     };
     let (sign, year_len, date) = match date.as_bytes().first()? {
@@ -190,3 +199,6 @@ impl Date {
         Some(Self { iso, millis })
     }
 }
+
+#[cfg(test)]
+mod tests;
