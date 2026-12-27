@@ -9,3 +9,4 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
+yc-shared = { path = "../shared" }

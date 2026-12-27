@@ -42,7 +42,14 @@ pub trait BookingHost: CollectionHost + ChangeHost {
     /// Match Date parsing and toISOString, including invalid date rejection.
     fn parse_ms(&self, instant: &str) -> Option<i64>;
     fn iso(&self, ms: i64) -> Option<String>;
-    fn to_fhir(&self, model: AppointmentModel) -> Result<Fhir, Error>;
+    /// Booking dates have already been normalized to UTC by the host calendar.
+    fn to_fhir(&self, model: AppointmentModel) -> Result<Fhir, Error> {
+        let now: yc_shared::companion::Date =
+            self.now_iso().parse().map_err(|_| Error::Malformed)?;
+        let current = || now.clone();
+        let clock = yc_shared::appointment::AppointmentClock::utc(&current);
+        super::super::fhir::booking(model.0, &clock).map(Fhir)
+    }
     /// For both POST and PATCH atomically check cancellation and the bound
     /// session before sending. Use trusted authenticated origins only.
     /// No redirects, retries or logging. Return sanitized decoded JSON.

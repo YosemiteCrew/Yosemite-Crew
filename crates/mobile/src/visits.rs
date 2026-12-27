@@ -118,7 +118,9 @@ pub trait Host: Calendar {
     /// Attach the current session only for Present, and never follow redirects.
     fn read(&self, request: Request<'_>) -> Result<V, Error>;
     /// Local conversion only. A failed conversion falls back to the resource.
-    fn convert(&self, resource: FhirAppointment<'_>) -> Result<Converted, ConversionError>;
+    fn convert(&self, resource: FhirAppointment<'_>) -> Result<Converted, ConversionError> {
+        fhir::read(resource, &self.now_iso())
+    }
     /// Resolve approved display references locally. Reject untrusted locations.
     fn media(&self, source: Media<'_>) -> Option<String>;
 }
@@ -728,6 +730,7 @@ pub use practices::*;
 
 mod feedback;
 pub use feedback::*;
+pub mod fhir;
 
 pub mod collection;
 

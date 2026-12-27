@@ -396,6 +396,7 @@ fn inert_display_replaces_pending_metadata() {
     for (data, id) in [
         (json!({}), "pending-a"),
         (json!({"id":"i","amount":42}), "i"),
+        (json!({"paymentIntentId":"i","id":"alias"}), "i"),
     ] {
         h.respond(json!({"appointment":row("a","p","requested"),"paymentIntent":data}));
         run(&mut c, Change::Create(&input())).unwrap();
