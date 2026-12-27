@@ -12,6 +12,7 @@ members = [
     "crates/route-report",
     "crates/shared",
     "crates/web",
+    "xtask",
 ]
 resolver = "3"
 
