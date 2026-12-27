@@ -10,5 +10,6 @@ pub mod public_site;
 pub mod refund;
 pub mod rooms;
 pub mod statement;
+pub mod task_schedule;
 pub mod tax;
 mod utc;

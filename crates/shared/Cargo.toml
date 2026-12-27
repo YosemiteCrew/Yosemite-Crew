@@ -10,4 +10,4 @@ workspace = true
 [dependencies]
 ryu-js = "1"
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
