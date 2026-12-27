@@ -11,6 +11,7 @@ members = [
     "crates/release-result",
     "crates/route-report",
     "crates/shared",
+    "crates/spec-coverage",
     "crates/web",
     "xtask",
 ]
