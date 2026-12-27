@@ -18,6 +18,8 @@ mod profile;
 #[cfg(unix)]
 pub use profile::Profile;
 pub mod idle;
+#[cfg(unix)]
+pub mod pages;
 mod routing;
 use routing::Batch;
 
@@ -39,6 +41,12 @@ impl FileKind {
 /// Bind to one trusted principal for the controller's entire lifetime.
 /// Replace atomically and durably. None removes a file.
 pub trait Storage {
+    fn managed_pages(&self) -> bool {
+        false
+    }
+    fn clear_pages(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn read(&self, kind: FileKind) -> io::Result<Option<Vec<u8>>>;
     fn replace(&self, kind: FileKind, data: Option<&[u8]>) -> io::Result<()>;
 }
@@ -174,6 +182,8 @@ pub struct Desktop<S> {
     closing: bool,
     idle: Option<idle::Lock>,
     awaiting_activity: bool,
+    pending_page: Option<Key>,
+    revoked: bool,
 }
 
 fn read(s: &impl Storage, kind: FileKind) -> Result<Option<Vec<u8>>> {
@@ -204,6 +214,8 @@ impl<S: Storage> Desktop<S> {
             closing: false,
             idle: None,
             awaiting_activity: false,
+            pending_page: None,
+            revoked: false,
         })
     }
 
@@ -241,7 +253,9 @@ impl<S: Storage> Desktop<S> {
             return Err(Error::Host);
         }
         self.remove_session()?;
-        self.replace(FileKind::Locked, None)
+        self.replace(FileKind::Locked, None)?;
+        self.revoked = false;
+        Ok(())
     }
 
     /// The host calls Published after update initialization settles and the
@@ -257,12 +271,17 @@ impl<S: Storage> Desktop<S> {
             return Err(Error::Busy);
         }
         let key = Key::fresh();
-        if self.idle.is_none() && read(&self.storage, FileKind::Locked)?.is_some() {
+        if self.idle.is_none() && (self.revoked || read(&self.storage, FileKind::Locked)?.is_some())
+        {
             self.purge(key, host)?
         }
         self.signed_in = read(&self.storage, FileKind::Hint)?
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .is_some_and(|v| v["signedIn"] == true);
+        if !self.signed_in {
+            self.storage.clear_pages().map_err(|_| Error::Storage)?;
+        }
+        self.revoked = false;
         let page = if !self.signed_in {
             Page::Welcome
         } else if !launch.last_seen.is_empty() && launch.last_seen != launch.version {
@@ -364,6 +383,8 @@ impl<S: Storage> Desktop<S> {
         if self.idle.is_some() {
             return Err(Error::Busy);
         }
+        self.revoked = true;
+        self.pending_page = None;
         self.replace(FileKind::Locked, Some(b""))?;
         self.close(key, now, host)?;
         self.purge(key, host)
@@ -383,6 +404,9 @@ impl<S: Storage> Desktop<S> {
             match step {
                 Step::Tab(Effect::Save(data)) => self.dirty = Some(data.clone()),
                 Step::SignedIn(value) => {
+                    if !value {
+                        self.storage.clear_pages().map_err(|_| Error::Storage)?;
+                    }
                     let bytes = if *value {
                         br#"{"signedIn":true}"#.as_slice()
                     } else {

@@ -78,6 +78,7 @@ impl<S: Storage> Desktop<S> {
     pub(in crate::startup) fn remove_session(&mut self) -> Result {
         self.signed_in = false;
         self.dirty = None;
+        self.storage.clear_pages().map_err(|_| Error::Storage)?;
         self.replace(FileKind::Hint, Some(br#"{"signedIn":false}"#))?;
         self.replace(FileKind::Session, None)
     }

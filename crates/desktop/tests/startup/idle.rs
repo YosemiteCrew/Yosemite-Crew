@@ -18,6 +18,9 @@ const HINT: &str = "auth-hint.json";
 type App = Desktop<Profile>;
 
 struct Fake {
+    view: u64,
+    epoch: Option<u64>,
+    online: bool,
     owner: u64,
     external: bool,
     platform: Platform,
@@ -57,7 +60,10 @@ impl Host for Fake {
             Step::DestroyAll => "destroy",
             Step::Tab(Effect::Reset) => "reset",
             Step::Tab(Effect::Welcome) => "welcome",
-            Step::Tab(Effect::Create { .. }) => "create",
+            Step::Tab(Effect::Create { view, .. }) => {
+                self.view = *view;
+                "create"
+            }
             Step::TabBar(_) => "bar",
             _ => return true,
         };
@@ -159,6 +165,9 @@ fn aux(id: u64, minimized: bool) -> Auxiliary {
 fn fake() -> Fake {
     Fake {
         owner: 5,
+        view: 0,
+        epoch: Some(1),
+        online: false,
         external: false,
         platform: Platform::Mac { available: true },
         minutes: 5.,
@@ -783,3 +792,6 @@ fn reopened_attachments_finish_under_cover_before_release() {
         .unwrap();
     assert!(h.log.ends_with(&["create", "release"]));
 }
+
+#[path = "pages.rs"]
+mod pages;

@@ -193,12 +193,13 @@ impl Disk<'_> {
             unlinkat(dirfd, name.as_str(), AtFlags::empty()).map_err(io::Error::from)?;
         }
         result?;
+        dirfd.sync_all()?;
         self.previous = Some(raw);
         Ok(())
     }
 }
 
-fn directory(dir: &Path) -> Result<File> {
+pub(crate) fn directory(dir: &Path) -> Result<File> {
     if !dir.is_absolute()
         || dir
             .components()
@@ -222,16 +223,16 @@ fn directory(dir: &Path) -> Result<File> {
     }
     Ok(parent)
 }
-fn verify_profile(guard: &File, dir: &Path) -> Result<()> {
+pub(crate) fn verify_profile(guard: &File, dir: &Path) -> Result<std::fs::Metadata> {
     let pinned = guard.metadata()?;
     let current = directory(dir)?.metadata()?;
     if (pinned.dev(), pinned.ino()) != (current.dev(), current.ino()) {
         return Err(Error::Changed);
     }
-    Ok(())
+    Ok(current)
 }
 fn snapshot(guard: &File, dir: &Path) -> Result<Option<Vec<u8>>> {
-    verify_profile(guard, dir)?;
+    let root = verify_profile(guard, dir)?;
     let mut file = match openat(
         guard,
         CACHE_FILENAME,
@@ -243,7 +244,7 @@ fn snapshot(guard: &File, dir: &Path) -> Result<Option<Vec<u8>>> {
         Err(err) => return Err(io::Error::from(err).into()),
     };
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.nlink() != 1 {
+    if !meta.is_file() || meta.nlink() != 1 || meta.uid() != root.uid() {
         return Err(Error::Storage);
     }
     let mut raw = Vec::new();
@@ -292,32 +293,41 @@ impl<'a> Cache<'a> {
         provider: &'a dyn Platform,
         legacy_id: &'a [u8],
     ) -> Result<Self> {
-        let mut cache = Self::memory(profile, allowed)?;
+        let cache = Self::memory(profile, allowed)?;
+        let guard = directory(profile)?;
+        guard.try_lock().map_err(|_| Error::Storage)?;
+        cache.attach(guard, provider, legacy_id)
+    }
+
+    pub(crate) fn attach(
+        mut self,
+        guard: File,
+        provider: &'a dyn Platform,
+        legacy_id: &'a [u8],
+    ) -> Result<Self> {
         if legacy_id.is_empty() {
             return Err(Error::Invalid);
         }
-        let guard = directory(profile)?;
-        guard.try_lock().map_err(|_| Error::Storage)?;
         let disk = Disk {
             provider,
             legacy_id,
-            previous: snapshot(&guard, profile)?,
+            previous: snapshot(&guard, &self.directory)?,
             guard,
         };
         if let Some(raw) = &disk.previous {
             for mut entry in disk.load(raw)? {
-                cache.validate(&entry.url)?;
-                if cache.has(&entry.url) {
+                self.validate(&entry.url)?;
+                if self.has(&entry.url) {
                     return Err(Error::Invalid);
                 }
                 entry.byte_length = entry.body().len();
-                cache.entries.push(entry);
+                self.entries.push(entry);
             }
         }
-        cache.disk = Some(disk);
-        Ok(cache)
+        self.disk = Some(disk);
+        Ok(self)
     }
-    fn validate(&self, url: &str) -> Result<()> {
+    pub(crate) fn validate(&self, url: &str) -> Result<()> {
         if self.origins.contains(&origin(url)?) {
             Ok(())
         } else {
@@ -329,6 +339,15 @@ impl<'a> Cache<'a> {
             disk.save(&self.directory, &entries)?
         }
         self.entries = entries;
+        Ok(())
+    }
+    pub(crate) fn verify(&self) -> Result<()> {
+        self.flush()?;
+        if let Some(disk) = &self.disk
+            && let Some(raw) = &disk.previous
+        {
+            disk.load(raw)?;
+        }
         Ok(())
     }
     pub fn flush(&self) -> Result<()> {

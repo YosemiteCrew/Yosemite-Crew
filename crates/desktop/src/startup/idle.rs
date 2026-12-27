@@ -193,6 +193,7 @@ impl<S: Storage> Desktop<S> {
             return Ok(());
         }
         let biometric = sample.biometric && host.platform() == Platform::Mac { available: true };
+        self.pending_page = None;
         self.idle = Some(Lock {
             phase: Phase::Blocked,
             screen: None,

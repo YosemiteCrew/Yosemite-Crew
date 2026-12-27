@@ -6,45 +6,69 @@ use std::{
     fs::File,
     io::{self, Read, Write},
     os::unix::fs::MetadataExt,
-    path::{Component, Path},
+    path::{Path, PathBuf},
 };
 
 pub struct Profile {
     dir: File,
     uid: u32,
+    pub(super) root: PathBuf,
 }
 
 fn invalid() -> io::Error {
     io::ErrorKind::PermissionDenied.into()
 }
 
+fn private_owner(meta: &std::fs::Metadata) -> io::Result<u32> {
+    if meta.mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
+    Ok(meta.uid())
+}
+
 impl Profile {
     /// The caller must provision an exclusive absolute profile for this
     /// principal. Legacy sessions contain no independent proof of identity.
     pub fn bind(root: &Path) -> io::Result<Self> {
-        let flags = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY;
-        let mut dir = File::open("/")?;
-        if !root.is_absolute() {
-            return Err(invalid());
-        }
-        for part in root.components().skip(1) {
-            let Component::Normal(name) = part else {
-                return Err(invalid());
-            };
-            dir = openat(&dir, name, flags, Mode::empty())?.into();
-        }
-        let meta = dir.metadata()?;
-        if meta.mode() & 0o077 != 0 {
-            return Err(invalid());
-        }
+        let dir = crate::cache::directory(root).map_err(|_| invalid())?;
+        let uid = private_owner(&dir.metadata()?)?;
         flock(&dir, FlockOperation::NonBlockingLockExclusive)?;
         Ok(Self {
+            root: root.into(),
             dir,
-            uid: meta.uid(),
+            uid,
         })
     }
 
+    /// Only this factory can duplicate the pinned descriptor. Each call
+    /// starts with an independent nonblocking exclusive claim.
+    pub fn pair<'a>(
+        root: &Path,
+        owner: u32,
+        policy: &crate::navigation::Navigation,
+        provider: &'a dyn crate::cache::Platform,
+        id: &'a [u8],
+    ) -> io::Result<(Self, crate::cache::Cache<'a>)> {
+        let profile = Self::bind(root)?;
+        if profile.uid != owner {
+            return Err(invalid());
+        }
+        let allowed: Vec<_> = policy.offline_origins().collect();
+        let guard = profile.dir.try_clone()?;
+        let cache = crate::cache::Cache::memory(root, &allowed)
+            .and_then(|cache| cache.attach(guard, provider, id))
+            .map_err(|_| invalid())?;
+        profile.check()?;
+        Ok((profile, cache))
+    }
+
+    fn check(&self) -> io::Result<()> {
+        let m = crate::cache::verify_profile(&self.dir, &self.root).map_err(|_| invalid())?;
+        private_owner(&m).and_then(|owner| (owner == self.uid).then_some(()).ok_or_else(invalid))
+    }
+
     fn existing(&self, name: &str) -> io::Result<Option<File>> {
+        self.check()?;
         let file = match openat(
             &self.dir,
             name,

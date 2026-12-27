@@ -71,7 +71,7 @@ impl Window {
         }
     }
 
-    fn active(&self) -> Option<&tabs::Tab> {
+    pub(super) fn active(&self) -> Option<&tabs::Tab> {
         let state = self.tabs.state();
         state
             .tabs
@@ -256,6 +256,18 @@ impl<S: Storage> Desktop<S> {
         if host.locked() && !matches!(event, Event::Ready | Event::Published) {
             return Err(Error::Stale);
         }
+        if matches!(
+            event,
+            Event::Tab(_)
+                | Event::Navigated(_)
+                | Event::Crash { .. }
+                | Event::DeepLink(_)
+                | Event::Retry(..)
+                | Event::Failed { .. }
+                | Event::Loaded(_)
+        ) {
+            self.pending_page = None;
+        }
         let auto = matches!(event, Event::Published) && w.page == Page::Loading && !host.locked();
         let raw = if (auto || matches!(event, Event::Enter))
             && w.bar == 0
@@ -325,7 +337,9 @@ impl<S: Storage> Desktop<S> {
                 if main_frame
                     && code != -3
                     && !url.starts_with("file:")
-                    && !(w.tabs.allows(url) && host.show_cached(key, url))
+                    && (self.storage.managed_pages()
+                        || !w.tabs.allows(url)
+                        || !host.show_cached(key, url))
                 {
                     w.failure(url, code, main_frame, description)
                 }
