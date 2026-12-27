@@ -1,5 +1,6 @@
 //! Appointment reads and local visit preparation for one account.
 //! Drop the collection on account change. Reset invalidates outstanding reads.
+pub mod booking;
 use super::{Error, Host, Session, V, Visits, normalize_appointment_status_for_ui, state::Access};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
@@ -89,6 +90,7 @@ pub struct Collection<'a, H> {
     epoch: Arc<()>,
     next: u64,
     items: Vec<V>,
+    display: Vec<V>,
     loads: BTreeMap<String, Load>,
     drafts: BTreeMap<String, Draft>,
     removed: BTreeSet<String>,
@@ -119,6 +121,7 @@ impl<'a, H: CollectionHost> Collection<'a, H> {
             epoch: Arc::new(()),
             next: 0,
             items: vec![],
+            display: vec![],
             loads: BTreeMap::new(),
             drafts: BTreeMap::new(),
             removed: BTreeSet::new(),
@@ -208,6 +211,8 @@ impl<'a, H: CollectionHost> Collection<'a, H> {
             self.removed_ids.insert(id.into());
             false
         });
+        self.display
+            .retain(|d| !self.removed_ids.contains(field(d, "appointmentId")));
         if let Some(load) = self.loads.get_mut(companion) {
             load.hydrated = false;
         }
