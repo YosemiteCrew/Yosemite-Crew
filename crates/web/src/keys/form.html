@@ -1,0 +1,68 @@
+<form class="DevApiKeys-form">
+  <label class="text-body-3 text-text-primary" for="apiKeyName">Key name</label>
+  <input
+    id="apiKeyName"
+    class="DevApiKeys-input"
+    placeholder="e.g. Production server"
+    maxlength="100"
+  />
+  <div class="select-container">
+    <button
+      type="button"
+      data-action="toggle"
+      class="select-input-container"
+      aria-haspopup="listbox"
+      aria-expanded="false"
+      aria-controls="apiKeyEnvironment"
+    >
+      <span class="select-input-selected"></span>
+      <span class="select-input-drop-icon" aria-hidden="true">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="var(--color-text-tertiary)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m3 6 5 5 5-5" />
+        </svg>
+      </span>
+    </button>
+    <div data-slot="options"></div>
+  </div>
+  <label class="text-body-3 text-text-primary" for="apiKeyScopes"
+    >Scopes (optional, comma-separated)</label
+  >
+  <input
+    id="apiKeyScopes"
+    class="DevApiKeys-input"
+    placeholder="appointments:read"
+    aria-describedby="apiKeyScopesHelp"
+  />
+  <p id="apiKeyScopesHelp" class="text-caption-2 text-text-tertiary">
+    Enforced where an endpoint exists to enforce them: a key needs <code>appointments:read</code> to
+    call the appointment endpoints under <code>/v1/developer</code>. Any other scope you enter is
+    recorded on the key but does not gate anything yet.
+  </p>
+  <div class="DevApiKeys-formActions">
+    <button
+      type="submit"
+      class="min-h-10 px-[18px] yc-primary-button gap-[7px] flex items-center justify-center rounded-full! transition-[background-color] duration-200 ease-out text-center"
+      style="background-color: var(--cta); max-width: 140px"
+      disabled
+    >
+      Create
+    </button>
+    <button
+      type="button"
+      class="min-h-10 px-[18px] text-[13.5px] gap-[7px] flex items-center justify-center rounded-full! transition-all duration-200 ease-out font-semibold text-center font-satoshi border border-[var(--divider)]! text-[var(--ink-body)]! hover:text-[var(--blue-text)]! hover:border-[var(--blue)]!"
+      style="max-width: 120px"
+      data-action="cancel"
+    >
+      Cancel
+    </button>
+  </div>
+</form>

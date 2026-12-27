@@ -2394,6 +2394,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "yc-docs-search",
 ]
 
 [[package]]

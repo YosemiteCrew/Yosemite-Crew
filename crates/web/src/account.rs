@@ -2,12 +2,15 @@
 use crate::{
     billing::Action,
     guard::{self, Screen, Session},
+    keys,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod browser;
+mod session;
+pub use session::{Endpoint, Outbound};
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +32,9 @@ impl Scope {
 #[derive(Clone, PartialEq, Eq)]
 pub enum Operation {
     Keys,
+    KeyTable,
+    Issue(keys::Draft),
+    Revoke(String),
     Usage(Option<String>),
     Subscription,
     Status,
@@ -49,6 +55,7 @@ pub struct Request {
 #[derive(PartialEq, Eq, Debug)]
 pub enum Failure {
     Malformed,
+    KeyLimit,
     Denied,
     Unsaved,
     Transport,
@@ -60,6 +67,7 @@ impl Failure {
                 "Your session was refreshed. Review your unsaved changes and save again."
             }
             Self::Malformed => "Invalid account response",
+            Self::KeyLimit => keys::LIMIT_MESSAGE,
             Self::Denied => "Developer session unavailable",
             Self::Transport => "Account request failed",
         }
@@ -92,6 +100,9 @@ pub struct Subscription {
 
 pub enum Reply {
     Keys(Vec<KeyStatus>),
+    KeyTable(Vec<keys::Row>),
+    Issued(String),
+    Revoked,
     Usage(Usage),
     Subscription(Subscription),
     Status(String),
@@ -101,6 +112,9 @@ impl Reply {
     pub fn for_view(self) -> String {
         match self {
             Self::Keys(items) => json!(items).to_string(),
+            Self::KeyTable(rows) => json!(rows).to_string(),
+            Self::Issued(value) => value,
+            Self::Revoked => String::new(),
             Self::Subscription(v) => json!(v).to_string(),
             Self::Usage(v) => json!(v).to_string(),
             Self::Status(status) => json!({"status":status}).to_string(),
@@ -109,31 +123,48 @@ impl Reply {
     }
 }
 impl Operation {
+    fn method(&self) -> &'static str {
+        match self {
+            Self::Handoff(_) | Self::Issue(_) => "POST",
+            Self::Revoke(_) => "DELETE",
+            _ => "GET",
+        }
+    }
+
+    fn replayable(&self) -> bool {
+        self.method() == "GET" && *self != Self::Status
+    }
+
     pub fn request(&self, origin: &url::Origin) -> Result<Request, Failure> {
         let mut body = None;
         let path = match self {
-            Self::Keys => "/v1/developers/api-keys".into(),
+            Self::Keys | Self::KeyTable => keys::PATH.into(),
+            Self::Issue(draft) => {
+                body = Some(json!(draft));
+                keys::PATH.into()
+            }
+            Self::Revoke(id) => {
+                if matches!(id.as_str(), "" | "." | "..")
+                    || crate::trim(id) != id
+                    || id.chars().any(char::is_control)
+                {
+                    return Err(Failure::Denied);
+                }
+                format!("{}/{}", keys::PATH, crate::encode(id))
+            }
             Self::Subscription => "/v1/developers/billing".into(),
             Self::Status => "/api/platform-status".into(),
             Self::Usage(period) => {
                 let mut path = String::from("/v1/developers/usage");
                 if let Some(s) = period.as_ref().filter(|s| !s.is_empty()) {
                     path.push_str("?period=");
-                    for b in s.bytes() {
-                        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-                            path.push(char::from(b))
-                        } else {
-                            path.push_str(&format!("%{b:02X}"))
-                        }
-                    }
+                    path.push_str(&crate::encode(s));
                 }
                 path
             }
             Self::Handoff(action) => {
                 let host = origin.ascii_serialization();
-                if !host.starts_with("https://")
-                    && !matches!(origin,url::Origin::Tuple(s,h,_) if s=="http"&&matches!(h.to_string().as_str(),"localhost"|"127.0.0.1"|"[::1]"))
-                {
+                if !session::allowed(origin) {
                     return Err(Failure::Denied);
                 }
                 let path = format!("{host}{}", crate::billing::PATH);
@@ -153,17 +184,26 @@ impl Operation {
         };
         let public = *self == Self::Status;
         Ok(Request {
-            method: if body.is_some() { "POST" } else { "GET" },
+            method: self.method(),
             path,
             credentials: if public { "same-origin" } else { "include" },
             timeout_ms: (!public).then_some(60000),
-            allow_refresh_replay: !public && body.is_none(),
+            allow_refresh_replay: self.replayable(),
             body,
         })
     }
     pub fn decode(&self, mut raw: Value) -> Result<Reply, Failure> {
         let data = raw.get_mut("data").map(Value::take).unwrap_or_default();
         match self {
+            Self::KeyTable if data.is_null() => Ok(Reply::KeyTable(vec![])),
+            Self::KeyTable => serde_json::from_value(data)
+                .map(Reply::KeyTable)
+                .map_err(|_| Failure::Malformed),
+            Self::Issue(_) => match raw.get_mut("apiKey").map(Value::take) {
+                Some(Value::String(value)) if !value.is_empty() => Ok(Reply::Issued(value)),
+                _ => Err(Failure::Malformed),
+            },
+            Self::Revoke(_) => Ok(Reply::Revoked),
             Self::Keys if data.is_null() => Ok(Reply::Keys(vec![])),
             Self::Keys => serde_json::from_value(data)
                 .map(Reply::Keys)
@@ -193,7 +233,7 @@ impl Operation {
         after: &str,
         entropy: u32,
     ) -> Option<f64> {
-        if matches!(self, Self::Handoff(_) | Self::Status)
+        if !self.replayable()
             || attempt >= 3
             || !status.map_or(timeout, |n| matches!(n, 429 | 500 | 502 | 503 | 504))
         {

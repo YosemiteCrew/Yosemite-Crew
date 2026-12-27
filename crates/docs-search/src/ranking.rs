@@ -10,6 +10,48 @@ pub struct SearchDoc {
     pub text: String,
 }
 
+pub(crate) struct Link {
+    pub href: String,
+    pub section: String,
+}
+
+/// Both sides of the search request use the same text and link order.
+#[derive(Default)]
+pub(crate) struct Index {
+    pub docs: Vec<SearchDoc>,
+    pub links: Vec<Link>,
+}
+
+impl Index {
+    pub fn parse(bytes: &[u8]) -> serde_json::Result<Self> {
+        #[derive(Deserialize)]
+        struct Entry {
+            title: String,
+            #[serde(deserialize_with = "index_text")]
+            text: String,
+            href: String,
+            section: String,
+        }
+        let entries: Vec<Entry> = serde_json::from_slice(bytes)?;
+        let (docs, links) = entries
+            .into_iter()
+            .map(|e| {
+                (
+                    SearchDoc {
+                        title: e.title,
+                        text: e.text,
+                    },
+                    Link {
+                        href: e.href,
+                        section: e.section,
+                    },
+                )
+            })
+            .unzip();
+        Ok(Self { docs, links })
+    }
+}
+
 // Keep the legacy slice on the wire. A split final surrogate cannot match a
 // Unicode query, so search only the complete characters before that boundary.
 pub(crate) fn index_text<'de, D: Deserializer<'de>>(input: D) -> Result<String, D::Error> {

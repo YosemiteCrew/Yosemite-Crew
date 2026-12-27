@@ -7,8 +7,11 @@ use url::Url;
 pub mod account;
 pub mod billing;
 mod display;
+#[cfg(target_arch = "wasm32")]
+mod docs;
 pub mod guard;
 pub mod home;
+pub mod keys;
 pub mod mcp;
 #[cfg(target_arch = "wasm32")]
 mod playground;

@@ -1,0 +1,21 @@
+<div class="OperationsWrapper">
+  <div class="TitleContainer">
+    <h1 class="text-heading-1 text-text-primary">API Keys</h1>
+    <button
+      type="button"
+      class="min-h-10 px-[18px] yc-primary-button gap-[7px] flex items-center justify-center rounded-full! transition-[background-color] duration-200 ease-out text-center"
+      style="background-color: var(--cta); max-width: 200px"
+      data-action="new"
+    >
+      Create API key
+    </button>
+  </div>
+  <p class="text-body-3 text-text-secondary DevApiKeys-intro">
+    Use API keys to authenticate apps and agents against the Yosemite Crew API. Treat them like
+    passwords — never expose them in client-side code.
+  </p>
+  <div data-slot="reveal"></div>
+  <div data-slot="form"></div>
+  <div data-slot="error"></div>
+  <div data-slot="list"><p class="text-body-3 text-text-secondary">Loading API keys…</p></div>
+</div>

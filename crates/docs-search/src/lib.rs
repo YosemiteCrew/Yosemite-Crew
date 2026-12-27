@@ -1,3 +1,4 @@
+pub mod combobox;
 mod markup;
 pub mod navigation;
 mod ranking;

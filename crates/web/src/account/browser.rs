@@ -1,19 +1,19 @@
-use super::{Failure, Operation, Scope};
+use super::{Endpoint, Failure, Operation, Scope};
+mod transport;
 use crate::guard::{Lease, Screen};
 use js_sys::{Function, Promise};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
 };
+use transport::Transport;
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 use web_sys::AbortController;
 
 struct Host {
     read: Function,
-    send: Function,
-    pause: Function,
-    entropy: Function,
+    transport: Transport,
     reads: RefCell<Vec<Weak<Flight>>>,
 }
 impl Host {
@@ -38,11 +38,37 @@ impl AccountClient {
     pub fn new(read: Function, send: Function, pause: Function, entropy: Function) -> Self {
         Self(Rc::new(Host {
             read,
-            send,
-            pause,
-            entropy,
+            transport: Transport::Supplied {
+                send,
+                pause,
+                entropy,
+            },
             reads: RefCell::default(),
         }))
+    }
+
+    /// Fetch must use the current session, check the supplied scope before
+    /// sending and never replay a write. Expired checks the same scope before
+    /// clearing a lost session and returning the reader to sign-in.
+    #[wasm_bindgen(js_name = fromSession)]
+    pub fn from_session(
+        read: Function,
+        base: &str,
+        session_origin: &str,
+        fetch: Function,
+        expired: Function,
+    ) -> Result<AccountClient, JsValue> {
+        let endpoint =
+            Endpoint::new(base, session_origin).map_err(|e| JsValue::from_str(e.message()))?;
+        Ok(Self(Rc::new(Host {
+            read,
+            transport: Transport::Browser {
+                endpoint,
+                fetch,
+                expired,
+            },
+            reads: RefCell::default(),
+        })))
     }
 }
 impl AccountClient {
@@ -78,7 +104,8 @@ impl Bound {
         if !self.active() {
             return None;
         }
-        let shared = !matches!(op, Operation::Handoff(_) | Operation::Status);
+        // A post-write table refresh must never attach to an older list read.
+        let shared = op.replayable() && op != Operation::KeyTable;
         let mut reads = self.host.reads.borrow_mut();
         reads.retain(|w| w.strong_count() > 0);
         let prior = reads
@@ -174,8 +201,7 @@ impl Flight {
             .and_then(|w| w.location().origin().ok())
             .and_then(|s| url::Url::parse(&s).ok())
             .ok_or(Failure::Denied)?;
-        let req = self.op.request(&origin.origin())?;
-        let wire = serde_json::to_string(&req).map_err(|_| Failure::Malformed)?;
+        let origin = origin.origin();
         let scope = if self.op == Operation::Status {
             JsValue::NULL
         } else {
@@ -187,18 +213,21 @@ impl Flight {
         let mut attempt = 0;
         loop {
             self.check(host)?;
-            let answer = settle(host.send.call3(
-                &JsValue::UNDEFINED,
-                &JsValue::from_str(&wire),
-                &signal,
-                &scope,
-            ))
-            .await;
+            let answer = host.transport.send(self, &origin, &signal, &scope).await;
             self.check(host)?;
-            let r: Response = serde_json::from_str(&answer?.as_string().ok_or(Failure::Malformed)?)
-                .map_err(|_| Failure::Malformed)?;
+            let r = answer?;
             if r.replay_blocked {
                 return Err(Failure::Unsaved);
+            }
+            if r.status == Some(429) && matches!(self.op, Operation::Issue(_)) {
+                return Err(Failure::KeyLimit);
+            }
+            if r.status == Some(401)
+                && self.op != Operation::Status
+                && let Transport::Browser { expired, .. } = &host.transport
+            {
+                settle(expired.call1(&JsValue::UNDEFINED, &scope)).await?;
+                return Err(Failure::Denied);
             }
             if matches!(r.status, Some(200..=299)) {
                 return self.op.decode(r.body).map(|v| v.for_view());
@@ -208,16 +237,9 @@ impl Flight {
                     .retry(attempt, r.status, r.timeout, &r.retry_after, seed)
             };
             delay(0).ok_or(Failure::Transport)?;
-            let entropy = host
-                .entropy
-                .call0(&JsValue::UNDEFINED)
-                .ok()
-                .and_then(|v| v.as_f64())
-                .filter(|x| (0.0..=u32::MAX as f64).contains(x))
-                .ok_or(Failure::Transport)?;
-            let ms = delay(entropy as u32).ok_or(Failure::Transport)?;
+            let ms = delay(host.transport.entropy()?).ok_or(Failure::Transport)?;
             self.check(host)?;
-            settle(host.pause.call2(&JsValue::UNDEFINED, &ms.into(), &signal)).await?;
+            host.transport.pause(ms, &signal).await?;
             attempt += 1;
         }
     }

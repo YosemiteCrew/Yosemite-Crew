@@ -1,8 +1,8 @@
 //! Server-side document ordering. The client keeps its own ranking when order is null.
 pub mod http;
 
-use crate::{Match, SearchDoc, SearchMode, excerpt, rank};
-use serde::{Deserialize, Serialize};
+use crate::{Match, SearchMode, excerpt, rank, ranking::Index};
+use serde::Serialize;
 use serde_json::{Value, json, value::RawValue};
 use std::cmp::Ordering;
 use std::collections::VecDeque;
@@ -23,20 +23,6 @@ pub const LEVELS: [&str; 4] = [
     "mentions it in passing",
     "does not cover it",
 ];
-
-#[derive(Deserialize)]
-struct Entry {
-    title: String,
-    #[serde(deserialize_with = "crate::ranking::index_text")]
-    text: String,
-    href: String,
-    section: String,
-}
-
-struct Link {
-    href: String,
-    section: String,
-}
 
 #[derive(Serialize)]
 pub struct Candidate<'a> {
@@ -138,8 +124,7 @@ struct Cached {
 
 /// Own the index and its cache together so a replacement index cannot reuse stale links.
 pub struct Reranker {
-    docs: Vec<SearchDoc>,
-    links: Vec<Link>,
+    index: Index,
     usage: Mutex<Usage>,
 }
 
@@ -153,25 +138,8 @@ struct Usage {
 impl Reranker {
     /// Load the same serialized index that is served to the documentation client.
     pub fn from_index(index: &[u8]) -> serde_json::Result<Self> {
-        let entries: Vec<Entry> = serde_json::from_slice(index)?;
-        let (docs, links) = entries
-            .into_iter()
-            .map(|e| {
-                (
-                    SearchDoc {
-                        title: e.title,
-                        text: e.text,
-                    },
-                    Link {
-                        href: e.href,
-                        section: e.section,
-                    },
-                )
-            })
-            .unzip();
         Ok(Self {
-            docs,
-            links,
+            index: Index::parse(index)?,
             usage: Mutex::default(),
         })
     }
@@ -207,7 +175,7 @@ impl Reranker {
         compare: impl Fn(&str, &str) -> Ordering,
     ) -> Result<(Vec<Match>, Request<'a>), Response> {
         let fallback = || Response::new(200, None);
-        let hits = rank(&self.docs, query, SearchMode::Candidates, compare);
+        let hits = rank(&self.index.docs, query, SearchMode::Candidates, compare);
         if hits.is_empty() {
             return Err(fallback());
         }
@@ -226,10 +194,10 @@ impl Reranker {
         let candidates = hits
             .iter()
             .map(|hit| {
-                let doc = &self.docs[hit.index];
+                let doc = &self.index.docs[hit.index];
                 Some(Candidate {
                     title: &doc.title,
-                    section: &self.links[hit.index].section,
+                    section: &self.index.links[hit.index].section,
                     text: excerpt(&doc.text, 300).ok()?,
                 })
             })
@@ -258,8 +226,8 @@ impl Reranker {
         for (i, hit) in hits.iter().enumerate() {
             let answer = &reply["answers"][format!("candidate_{i}")];
             match level(&answer["probabilities"])? {
-                0 => direct.push(self.links[hit.index].href.clone()),
-                1 => related.push(self.links[hit.index].href.clone()),
+                0 => direct.push(self.index.links[hit.index].href.clone()),
+                1 => related.push(self.index.links[hit.index].href.clone()),
                 _ => {}
             }
         }
@@ -293,5 +261,43 @@ impl Usage {
         }
         self.judged += count;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Page, build_index};
+
+    #[test]
+    fn interrupted_cache_preserves_local_order_before_and_after_scoring() {
+        let docs = build_index(vec![Page {
+            title: "Appointments".into(),
+            href: "/docs/appointments".into(),
+            file: "guides/appointments.md".into(),
+            body: "Booking a visit".into(),
+        }])
+        .unwrap();
+        let index = Reranker::from_index(&docs).unwrap();
+        let input = br#"{"query":"booking"}"#;
+        let mut calls = 0;
+        let mut score = |_: Request<'_>| {
+            calls += 1;
+            std::thread::scope(|scope| {
+                let writer = scope.spawn(|| {
+                    let _cache = index.usage.lock().unwrap();
+                    panic!("interrupted cache update");
+                });
+                assert!(writer.join().is_err());
+            });
+            Some(json!({"answers":{"candidate_0":{"probabilities":{"0":1,"1":0,"2":0,"3":0}}}}))
+        };
+        for now in [1, 2] {
+            let reply = index.post(None, &input[..], now, str::cmp, Some(&mut score));
+            assert_eq!(reply.status, 200);
+            assert_eq!(reply.cache_control, "no-store");
+            assert_eq!(reply.body, json!({"order":null}));
+        }
+        assert_eq!(calls, 1);
     }
 }
