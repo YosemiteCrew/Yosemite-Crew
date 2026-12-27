@@ -566,3 +566,6 @@ fn missing_version_and_failed_dismissal_leave_settings_intact() {
 
 #[path = "controls/settings.rs"]
 mod preferences;
+
+#[path = "controls/palette.rs"]
+mod palette_cases;

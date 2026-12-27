@@ -29,6 +29,7 @@ pub struct Binding {
     frame: Frame,
     epoch: Key,
     trusted: bool,
+    pub(super) palette: Option<palette::Surface>,
     pub(super) context: Option<settings::Context>,
 }
 impl Binding {
@@ -50,6 +51,14 @@ pub type Settings = Map<String, Value>;
 /// Revalidate the binding atomically at native effects and settings commit.
 /// OpenSheet queues a fixed native message. Never evaluate renderer code.
 pub trait Native: Host {
+    /// Return the original live main surface and current active URL.
+    /// No adapter means no palette access. Never derive either from IPC.
+    fn palette(&self, _key: Key, _view: u64) -> Option<(palette::Surface, &str)> {
+        None
+    }
+    fn palette_effect(&mut self, _target: palette::Surface, _effect: palette::Op) -> bool {
+        false
+    }
     /// Stable for this registration. A mounted adapter shares the profile
     /// settings store with version commands, including during startup.
     fn appearance(&self) -> Option<&dyn settings::Appearance> {
@@ -65,7 +74,7 @@ pub trait Native: Host {
     /// Return the live chrome generation for this window's current bar.
     fn chrome(&self, key: Key, bar: u64) -> Option<u64>;
 }
-fn failure(reason: &str) -> Value {
+pub(super) fn failure(reason: &str) -> Value {
     json!({"ok":false,"error":reason})
 }
 fn applied(ok: bool) -> Result {
@@ -104,6 +113,9 @@ impl<S: Storage> Desktop<S> {
             return Err(Error::Stale);
         }
         Ok(Binding {
+            palette: h
+                .palette(key, w.active().map_or(0, |t| t.view))
+                .map(|pair| pair.0),
             context,
             key,
             frame,
@@ -151,6 +163,18 @@ impl<S: Storage> Desktop<S> {
         h: &mut dyn Native,
     ) -> Result<Value> {
         let trusted = self.current_control(b, h)?;
+        if palette::CHANNELS.contains(&id) {
+            let reply = self.palette_request(b, id, args, now, h, trusted)?;
+            // The action may have intentionally changed the active tab or
+            // closed its sender. Only the original document can receive a reply.
+            if trusted {
+                let after = self.inspect_control(b.key, h)?;
+                if !after.trusted || after.frame != b.frame || after.epoch != b.epoch {
+                    return Err(Error::Stale);
+                }
+            }
+            return Ok(reply);
+        }
         if !INVOKE.contains(&id) && !settings::CHANNELS.contains(&id) {
             return Ok(failure("unknown-channel"));
         }

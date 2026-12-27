@@ -21,6 +21,7 @@ pub mod controls;
 pub mod idle;
 #[cfg(unix)]
 pub mod pages;
+pub mod palette;
 mod routing;
 pub mod settings;
 #[cfg(unix)]
@@ -30,6 +31,7 @@ use routing::Batch;
 #[derive(Clone, Copy)]
 pub enum FileKind {
     Settings,
+    Recents,
     Session,
     Hint,
     Locked,
@@ -37,6 +39,7 @@ pub enum FileKind {
 impl FileKind {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Recents => "command-palette-recents.json",
             Self::Settings => "settings.json",
             Self::Session => "tab-session.json",
             Self::Hint => "auth-hint.json",
@@ -252,6 +255,12 @@ impl<S: Storage> Desktop<S> {
     }
 
     fn replace(&self, kind: FileKind, data: Option<&[u8]>) -> Result {
+        // All logout paths, including interrupted lock recovery, write this hint.
+        if matches!(kind, FileKind::Hint) && data != Some(br#"{"signedIn":true}"#) {
+            self.storage
+                .replace(FileKind::Recents, None)
+                .map_err(|_| Error::Storage)?;
+        }
         self.storage.replace(kind, data).map_err(|_| Error::Storage)
     }
 
@@ -288,6 +297,7 @@ impl<S: Storage> Desktop<S> {
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .is_some_and(|v| v["signedIn"] == true);
         if !self.signed_in {
+            self.replace(FileKind::Recents, None)?;
             self.storage.clear_pages().map_err(|_| Error::Storage)?;
         }
         self.revoked = false;
