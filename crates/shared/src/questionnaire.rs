@@ -257,60 +257,6 @@ fn signing(v: &V, c: &impl Clock) -> Option<V> {
     Some(out)
 }
 
-// Keep the leading 53 significant bits and round once, using the next bit
-// and the entire remaining tail to distinguish ties from larger remainders.
-fn radix_number(digits: &str, width: u32) -> Option<f64> {
-    if digits.is_empty() {
-        return None;
-    }
-    let mut leading = 0_u64;
-    let mut bits = 0_u32;
-    let mut guard = false;
-    let mut sticky = false;
-    for ch in digits.chars() {
-        let digit = ch.to_digit(1 << width)?;
-        for shift in (0..width).rev() {
-            let bit = (digit >> shift) & 1;
-            if bits == 0 && bit == 0 {
-                continue;
-            }
-            bits = bits.saturating_add(1);
-            match bits {
-                1..=53 => leading = (leading << 1) | u64::from(bit),
-                54 => guard = bit != 0,
-                _ => sticky |= bit != 0,
-            }
-        }
-    }
-    // Validate even digits beyond the overflow point.
-    if bits > 1024 {
-        return Some(f64::INFINITY);
-    }
-    if guard && (sticky || leading & 1 != 0) {
-        leading += 1;
-    }
-    Some(leading as f64 * 2.0_f64.powi(bits.saturating_sub(53) as i32))
-}
-
-fn reference_version(raw: &str) -> Option<f64> {
-    if raw.is_empty() {
-        return None;
-    }
-    let value = raw.trim_matches(crate::ecma_whitespace);
-    match value.as_bytes() {
-        [] => Some(0.0),
-        [b'0', b'b' | b'B', ..] => radix_number(&value[2..], 1),
-        [b'0', b'o' | b'O', ..] => radix_number(&value[2..], 3),
-        [b'0', b'x' | b'X', ..] => radix_number(&value[2..], 4),
-        _ => match value {
-            "Infinity" | "+Infinity" => Some(f64::INFINITY),
-            "-Infinity" => Some(f64::NEG_INFINITY),
-            _ if value.bytes().all(|b| b"0123456789+-.eE".contains(&b)) => value.parse().ok(),
-            _ => None,
-        },
-    }
-}
-
 /// Pass the converted form's schema to preserve single checkbox answers as arrays.
 pub fn from_questionnaire_response(r: &V, fields: &V, c: &impl Clock) -> Result<V, &'static str> {
     if r["resourceType"] != "QuestionnaireResponse" {
@@ -328,7 +274,11 @@ pub fn from_questionnaire_response(r: &V, fields: &V, c: &impl Clock) -> Result<
         .filter(|x| !x.is_null())
         .cloned()
         .unwrap_or_else(|| {
-            let n = parts.next().and_then(reference_version).unwrap_or(1.0);
+            let n = parts
+                .next()
+                .filter(|s| !s.is_empty())
+                .and_then(crate::ecma_number)
+                .unwrap_or(1.0);
             if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
                 json!(n as i64)
             } else {
