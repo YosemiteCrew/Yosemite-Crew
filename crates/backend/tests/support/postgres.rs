@@ -33,7 +33,10 @@ impl Cluster {
         for name in ["initdb", "pg_ctl", "postgres"] {
             assert!(output(&bin.join(name), "--version").contains("(PostgreSQL) 17."));
         }
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
         assert_eq!(
             dir.path().metadata().unwrap().permissions().mode() & 0o077,
             0
