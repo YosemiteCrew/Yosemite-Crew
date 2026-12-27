@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod credit;
 pub mod developer_data;
 pub mod developer_meter;
+pub mod parent_read;
 pub mod platform_status;
 pub mod pricing;
 pub mod public_site;
