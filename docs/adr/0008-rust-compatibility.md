@@ -34,6 +34,22 @@ Run the same scenarios with the current release, its replacement and a mix of bo
 
 Keep all existing release requirements in force throughout the transition. A replacement must provide equivalent evidence for every check that applies to the current implementation.
 
+### What counts as a verified result
+
+List the required checks for each application and platform before running them. For each check, record the source and tested revisions, the package or source tree digest, the platform, the expected result, the observed result and the number of cases or files examined. Keep a link to the result. A missing result, a failed or cancelled run, an unexpected skip or a count of zero leaves the check open. Record a specific reason for any case that does not apply.
+
+| Surface                               | Evidence to keep separately                                                                                                                                                   |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Practice website and developer portal | Compare rendered pages, keyboard and screen reader behavior, form errors and loading states in supported browsers.                                                            |
+| Documentation                         | Open the published pages from direct links and compare search results, anchors and navigation.                                                                                |
+| API, background work and MCP          | Exercise the packaged service and client together. Compare responses, ordering, repeated requests and the resulting records.                                                  |
+| Records and attachments               | Exercise a fresh installation and an upgrade from an earlier version. Restore a backup and reopen the same records with both versions.                                        |
+| iOS and Android                       | Record simulator or emulator checks separately from physical device checks. Verify each distributed build after installation and upgrade, including offline use and recovery. |
+| Desktop                               | Test the installed package on each supported operating system. Reopen pending work after an update, an interrupted update and a rollback.                                     |
+| Shared packages and commands          | Install the published format in a clean project. Compare the output, error messages and exit status using the same inputs.                                                    |
+
+A summary cannot stand in for the individual platform results. Keep the existing checks until the Rust checks for that application are required and both have run on the same revision. Passing these checks does not authorize distribution. Carry the tested package forward and verify its identity again after signing or repackaging.
+
 ## Consequences
 
 ### Benefits
