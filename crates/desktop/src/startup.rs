@@ -17,6 +17,7 @@ use std::{
 mod profile;
 #[cfg(unix)]
 pub use profile::Profile;
+pub mod idle;
 mod routing;
 use routing::Batch;
 
@@ -171,6 +172,8 @@ pub struct Desktop<S> {
     dirty: Option<String>,
     signed_in: bool,
     closing: bool,
+    idle: Option<idle::Lock>,
+    awaiting_activity: bool,
 }
 
 fn read(s: &impl Storage, kind: FileKind) -> Result<Option<Vec<u8>>> {
@@ -199,6 +202,8 @@ impl<S: Storage> Desktop<S> {
             dirty: None,
             signed_in: false,
             closing: false,
+            idle: None,
+            awaiting_activity: false,
         })
     }
 
@@ -219,7 +224,7 @@ impl<S: Storage> Desktop<S> {
 
     pub fn state(&self, key: Key, host: &dyn Host) -> Result<tabs::State<'_>> {
         let w = self.live(key, host)?;
-        if self.closing || host.locked() {
+        if self.closing || self.idle.is_some() || host.locked() {
             return Err(Error::Stale);
         }
         Ok(w.tabs.state())
@@ -235,8 +240,7 @@ impl<S: Storage> Desktop<S> {
         if !host.apply(key, &self.policy, &Step::ClearSession) {
             return Err(Error::Host);
         }
-        self.replace(FileKind::Hint, Some(br#"{"signedIn":false}"#))?;
-        self.replace(FileKind::Session, None)?;
+        self.remove_session()?;
         self.replace(FileKind::Locked, None)
     }
 
@@ -249,11 +253,11 @@ impl<S: Storage> Desktop<S> {
             let key = self.window.as_ref().unwrap().key;
             self.close(key, now, host)?;
         }
-        if self.window.is_some() {
+        if self.window.is_some() || self.idle.as_ref().is_some_and(idle::Lock::quitting) {
             return Err(Error::Busy);
         }
         let key = Key::fresh();
-        if read(&self.storage, FileKind::Locked)?.is_some() {
+        if self.idle.is_none() && read(&self.storage, FileKind::Locked)?.is_some() {
             self.purge(key, host)?
         }
         self.signed_in = read(&self.storage, FileKind::Hint)?
@@ -279,7 +283,7 @@ impl<S: Storage> Desktop<S> {
         let show_at = now.saturating_add(3000);
         let watchdog = navigation.start_window(now).expect("fresh window");
         let mut steps = VecDeque::from([Step::Hidden(state)]);
-        if host.locked() {
+        if self.idle.is_some() || host.locked() {
             steps.push_back(Step::Cover)
         }
         if state.is_maximized {
@@ -311,7 +315,7 @@ impl<S: Storage> Desktop<S> {
             navigation,
             batch: Batch::new(steps),
         });
-        if let Err(e) = self.flush(key, host) {
+        if let Err(e) = self.drain(key, host) {
             self.close(key, now, host)?;
             return Err(e);
         }
@@ -338,14 +342,17 @@ impl<S: Storage> Desktop<S> {
             self.closing = true;
             w.navigation.signed_out();
             w.tabs.clear_previews();
-            if w.bar != 0 {
+            if w.bar != 0 && self.idle.as_ref().is_none_or(|lock| lock.biometric) {
                 self.dirty = Some(w.tabs.persist());
             }
             w.batch.steps.clear();
             w.geometry(WindowEvent::Close, now, host);
             w.batch.steps.push_back(Step::DestroyAll);
         }
-        self.flush(key, host)?;
+        self.drain(key, host)?;
+        if let Some(lock) = &mut self.idle {
+            lock.detached(key);
+        }
         self.window = None;
         self.closing = false;
         Ok(())
@@ -354,12 +361,22 @@ impl<S: Storage> Desktop<S> {
     /// Write the recovery marker before clearing cookies or session data.
     pub fn sign_out(&mut self, key: Key, now: u64, host: &mut dyn Host) -> Result {
         self.live(key, host)?;
+        if self.idle.is_some() {
+            return Err(Error::Busy);
+        }
         self.replace(FileKind::Locked, Some(b""))?;
         self.close(key, now, host)?;
         self.purge(key, host)
     }
 
     pub fn flush(&mut self, key: Key, host: &mut dyn Host) -> Result {
+        if self.idle.is_some() {
+            return Err(Error::Busy);
+        }
+        self.drain(key, host)
+    }
+
+    fn drain(&mut self, key: Key, host: &mut dyn Host) -> Result {
         self.live(key, host)?;
         while let Some(step) = self.window.as_ref().unwrap().batch.steps.front() {
             self.authenticate(host)?;

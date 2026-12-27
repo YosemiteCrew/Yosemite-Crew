@@ -839,3 +839,6 @@ fn main_failure_uses_only_trusted_cache_hits_before_offline() {
     fire(&mut w, &mut h, k, Event::Retry(0, &local));
     assert_eq!(h.loads[1].1.as_str(), HOME);
 }
+
+#[path = "startup/idle.rs"]
+mod idle;

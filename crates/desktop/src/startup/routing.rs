@@ -79,6 +79,16 @@ impl Window {
             .find(|t| Some(t.id.as_str()) == state.active_id)
     }
 
+    pub(super) fn resume_links(&mut self, link: Option<String>) {
+        self.batch.locked = false;
+        self.batch.active = Some(self.active().map_or(0, |t| t.view));
+        if let Some(raw) = link {
+            self.navigation.open_link(&raw, &mut self.batch);
+        } else {
+            self.navigation.resume(&mut self.batch);
+        }
+    }
+
     fn repaint(&mut self, now: i64) -> Result {
         if let Some(t) = self.active() {
             let id = t.id.clone();
@@ -102,7 +112,7 @@ impl Window {
         Ok(())
     }
 
-    fn enter(&mut self, raw: &str, now: i64) -> Result {
+    pub(super) fn enter(&mut self, raw: &str, now: i64) -> Result {
         if !self.published {
             return Err(Error::Busy);
         }
@@ -205,6 +215,16 @@ impl Window {
 }
 
 impl<S: Storage> Desktop<S> {
+    pub(super) fn session_json(&self) -> Result<String> {
+        match &self.dirty {
+            Some(data) => Ok(data.clone()),
+            None => Ok(String::from_utf8(
+                read(&self.storage, FileKind::Session)?.unwrap_or_default(),
+            )
+            .unwrap_or_default()),
+        }
+    }
+
     pub fn deadline(&self, key: Key, host: &dyn Host) -> Result<Option<u64>> {
         Ok(self.live(key, host)?.geometry.deadline())
     }
@@ -212,7 +232,24 @@ impl<S: Storage> Desktop<S> {
     /// Events originate at the host, including the actual sender's view token
     /// and committed URL for retry. Timers use the same millisecond clock as open.
     pub fn handle(&mut self, key: Key, event: Event<'_>, now: u64, host: &mut dyn Host) -> Result {
-        let w = self.live(key, host)?;
+        self.live(key, host)?;
+        if let Some(lock) = &mut self.idle {
+            if self.closing {
+                return Err(Error::Busy);
+            }
+            if let Event::DeepLink(raw) = event {
+                if !lock.biometric {
+                    return Err(Error::Stale);
+                }
+                self.policy
+                    .deep_link(raw)
+                    .ok_or(Error::Tab(tabs::Error::Forbidden))?;
+                lock.link = Some(raw.into());
+                return Ok(());
+            }
+            return Err(Error::Stale);
+        }
+        let w = self.window.as_ref().unwrap();
         if self.closing || !w.batch.steps.is_empty() {
             return Err(Error::Busy);
         }
@@ -225,13 +262,7 @@ impl<S: Storage> Desktop<S> {
             && w.page != Page::Welcome
             && self.signed_in
         {
-            match &self.dirty {
-                Some(data) => data.clone(),
-                None => {
-                    String::from_utf8(read(&self.storage, FileKind::Session)?.unwrap_or_default())
-                        .unwrap_or_default()
-                }
-            }
+            self.session_json()?
         } else {
             String::new()
         };
