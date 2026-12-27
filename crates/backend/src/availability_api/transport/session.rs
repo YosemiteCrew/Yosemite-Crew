@@ -1,4 +1,6 @@
-//! Staff request handling for a verified session and a current practice membership.
+//! Request handling for the signed-in user's portal and practice.
+mod portal;
+
 use super::{Bytes, Full, HeaderMap, Method, Response, Timestamp, encode, message, read};
 use crate::availability_api::{
     StorageError,
@@ -107,10 +109,16 @@ impl StaffRequests {
             );
             let headers = session_headers(pending);
             let result = match decision {
-                Outcome::Next(Some(session)) => match checkout() {
-                    Ok(mut db) => web(&mut db, input.request(now), &principal(*session)),
-                    Err(error) => error.into(),
-                },
+                Outcome::Next(Some(session)) => {
+                    let request = input.request(now);
+                    match portal::Report::route(request.method, uri.path()) {
+                        Some(report) => report.read(checkout(), &session, request),
+                        None => match checkout() {
+                            Ok(mut db) => web(&mut db, request, &principal(*session)),
+                            Err(error) => error.into(),
+                        },
+                    }
+                }
                 Outcome::Next(None) => message(401, "Authentication required"),
                 Outcome::Reply(status, body) => Response { status, body },
                 Outcome::Forward(error) => return Err(Forward { error, headers }),

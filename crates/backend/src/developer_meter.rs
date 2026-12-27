@@ -129,6 +129,15 @@ pub fn get_usage(
     period: Option<&str>,
     now: SystemTime,
 ) -> Result<Value, Error> {
+    usage_for_owner(client, key.owner(), period, now)
+}
+
+pub(crate) fn usage_for_owner(
+    client: &mut impl postgres::GenericClient,
+    owner: &str,
+    period: Option<&str>,
+    now: SystemTime,
+) -> Result<Value, Error> {
     let r = client.query_one(
         r#"WITH scope AS (
            SELECT $1::text AS owner,coalesce($2::text,to_char($3::timestamptz AT TIME ZONE 'UTC','YYYY-MM')) AS period
@@ -150,7 +159,7 @@ pub fn get_usage(
            'status',CASE WHEN starts_with(code,'missing_') THEN 'configuration_error'
            WHEN code<>'' THEN 'delivery_error' WHEN recorded<>reported+pending THEN 'reconciliation_error'
            WHEN pending>0 THEN 'pending' ELSE 'current' END) END) FROM totals"#,
-        &[&key.owner, &period, &now],
+        &[&owner, &period, &now],
     )?;
     Ok(r.get(0))
 }

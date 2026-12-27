@@ -1,5 +1,7 @@
 #[path = "support/developer.rs"]
 mod developer;
+#[path = "developer_http/portal.rs"]
+mod portal;
 #[path = "support/postgres.rs"]
 mod test_db;
 
