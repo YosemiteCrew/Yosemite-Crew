@@ -17,6 +17,7 @@ use std::{
 mod profile;
 #[cfg(unix)]
 pub use profile::Profile;
+pub mod controls;
 pub mod idle;
 #[cfg(unix)]
 pub mod pages;
@@ -160,6 +161,7 @@ pub enum Event<'a> {
 
 struct Window {
     key: Key,
+    control_epoch: Key,
     page: Page,
     published: bool,
     entered: bool,
@@ -326,6 +328,7 @@ impl<S: Storage> Desktop<S> {
         ]);
         self.window = Some(Window {
             key,
+            control_epoch: key,
             page,
             published: false,
             entered: false,
@@ -421,7 +424,9 @@ impl<S: Storage> Desktop<S> {
                     };
                     self.replace(FileKind::Hint, Some(bytes))?;
                     self.signed_in = *value;
-                    if !host.apply(key, &self.policy, step) {
+                    let applied = host.apply(key, &self.policy, step);
+                    self.window.as_mut().unwrap().control_epoch = Key::fresh();
+                    if !applied {
                         return Err(Error::Host);
                     }
                 }
