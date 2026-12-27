@@ -25,6 +25,7 @@ pub mod menu;
 #[cfg(unix)]
 pub mod pages;
 pub mod palette;
+pub mod printing;
 mod routing;
 pub mod settings;
 pub mod shortcuts;

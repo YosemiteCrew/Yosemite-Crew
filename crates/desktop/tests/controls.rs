@@ -581,3 +581,6 @@ mod update_cases;
 
 #[path = "controls/displays.rs"]
 mod display_cases;
+
+#[path = "startup/printing.rs"]
+mod print_cases;
