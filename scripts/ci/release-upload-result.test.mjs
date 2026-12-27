@@ -132,9 +132,14 @@ test('a capture that fails part way fails the run', () => {
 
 test('output that cannot be read back fails the run', () => {
   const dir = mkdtempSync(join(tmpdir(), 'upload-result-tmp-'));
-  const { status, output } = run(`echo "UPLOAD SUCCEEDED"; rm -f "${dir}"/*`, {
-    env: { TMPDIR: dir },
-  });
+  // Wait until the output has been written before removing it, so the removal
+  // cannot run ahead of the capture.
+  const snippet = [
+    'echo "UPLOAD SUCCEEDED"',
+    `for _ in $(seq 1 200); do [ -n "$(cat "${dir}"/* 2>/dev/null)" ] && break; sleep 0.05; done`,
+    `rm -f "${dir}"/*`,
+  ].join('; ');
+  const { status, output } = run(snippet, { env: { TMPDIR: dir } });
   assert.equal(status, 1);
   assert.match(output, /could not be read/);
 });
