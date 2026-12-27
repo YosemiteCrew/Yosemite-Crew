@@ -1,4 +1,8 @@
 use super::{Counts, PATH, desktop, phone, status};
+use crate::account::{
+    Operation,
+    browser::{AccountClient, Bound},
+};
 use crate::guard::{Cleanup, Lease, Screen, browser};
 use js_sys::{Array, Date, Function, Intl::NumberFormat, Object, Promise};
 use serde_json::Value;
@@ -25,6 +29,7 @@ fn decode(v: JsValue) -> Option<Value> {
 struct View {
     root: Element,
     lease: Lease,
+    account: Option<Bound>,
     attributes: Value,
     read: Function,
     counts: RefCell<Counts>,
@@ -33,12 +38,20 @@ struct View {
 }
 impl View {
     fn active(&self) -> bool {
-        self.lease.active(Screen::Developer)
+        self.lease.active(Screen::Developer) && self.account.as_ref().is_none_or(Bound::active)
     }
 
     fn request(&self, name: &str) -> Option<JsFuture> {
         if !self.active() {
             return None;
+        }
+        if let Some(client) = &self.account {
+            return client.request(match name {
+                "listApiKeys" => Operation::Keys,
+                "getUsage" => Operation::Usage(None),
+                "platformStatus" => Operation::Status,
+                _ => return None,
+            });
         }
         let p = self
             .read
@@ -124,7 +137,12 @@ async fn settle(p: Option<JsFuture>) -> Value {
     Value::Null
 }
 
-fn mount(root: Element, lease: Lease, read: Function) -> Result<Cleanup, JsValue> {
+fn mount(
+    root: Element,
+    lease: Lease,
+    read: Function,
+    account: Option<Bound>,
+) -> Result<Cleanup, JsValue> {
     let window = web_sys::window().ok_or(JsValue::NULL)?;
     if window.location().pathname()? != PATH || !lease.active(Screen::Developer) {
         return Err(JsValue::NULL);
@@ -138,6 +156,7 @@ fn mount(root: Element, lease: Lease, read: Function) -> Result<Cleanup, JsValue
         root,
         lease,
         attributes,
+        account,
         read,
         counts: RefCell::default(),
         phone: Cell::new(false),
@@ -182,6 +201,29 @@ pub fn mount_home(
     home: Function,
 ) -> Result<browser::Portal, JsValue> {
     browser::bind(root, read, subscribe, sign_out, push, move |root, lease| {
-        mount(root, lease, home.clone())
+        mount(root, lease, home.clone(), None)
     })
+}
+
+#[wasm_bindgen]
+pub fn mount_account_home(
+    root: Element,
+    client: &AccountClient,
+    subscribe: Function,
+    sign_out: Function,
+    push: Function,
+    attributes: Function,
+) -> Result<browser::Portal, JsValue> {
+    let client = client.clone();
+    browser::bind(
+        root,
+        client.read(),
+        subscribe,
+        sign_out,
+        push,
+        move |root, lease| {
+            let bound = client.bind(lease.clone())?;
+            mount(root, lease, attributes.clone(), Some(bound))
+        },
+    )
 }

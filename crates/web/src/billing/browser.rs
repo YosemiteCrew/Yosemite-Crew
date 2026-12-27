@@ -1,4 +1,8 @@
 use super::{Action, Billing, CONTACT, PATH};
+use crate::account::{
+    Operation,
+    browser::{AccountClient, Bound},
+};
 use crate::guard::{Cleanup, Lease, Screen, browser};
 use js_sys::{Array, Date, Function, Intl::NumberFormat, Object, Promise, Reflect};
 use std::{cell::RefCell, rc::Rc};
@@ -31,16 +35,24 @@ fn control(e: &Element) -> Option<String> {
     e.get_attribute("data-billing")
 }
 
+enum Source {
+    Legacy(Function),
+    Account(Bound),
+}
 struct View {
     root: Element,
     lease: Lease,
     state: RefCell<Billing>,
-    request: Function,
+    request: Source,
     navigate: Function,
 }
 impl View {
     fn active(&self) -> bool {
         self.lease.active(Screen::Developer)
+            && match &self.request {
+                Source::Legacy(_) => true,
+                Source::Account(c) => c.active(),
+            }
             && web_sys::window()
                 .and_then(|w| w.location().pathname().ok())
                 .as_deref()
@@ -72,7 +84,14 @@ impl View {
         if !self.active() {
             return None;
         }
-        promise(self.request.call1(&JsValue::UNDEFINED, &name.into()))
+        match &self.request {
+            Source::Legacy(f) => promise(f.call1(&JsValue::UNDEFINED, &name.into())),
+            Source::Account(c) => c.request(match name {
+                "getSubscription" => Operation::Subscription,
+                "getUsage" => Operation::Usage(None),
+                _ => return None,
+            }),
+        }
     }
     fn load(self: &Rc<Self>) {
         let subscription = self.read("getSubscription");
@@ -112,11 +131,14 @@ impl View {
         if !self.active() {
             return;
         }
-        let reply = promise(self.request.call2(
-            &JsValue::UNDEFINED,
-            &action.operation().into(),
-            &payload.to_string().into(),
-        ));
+        let reply = match &self.request {
+            Source::Account(c) => c.request(Operation::Handoff(action)),
+            Source::Legacy(f) => promise(f.call2(
+                &JsValue::UNDEFINED,
+                &action.operation().into(),
+                &payload.to_string().into(),
+            )),
+        };
         let weak = Rc::downgrade(self);
         spawn_local(async move {
             let destination = settled(reply).await.and_then(|s| action.destination(&s));
@@ -140,7 +162,7 @@ impl View {
 fn mount(
     root: Element,
     lease: Lease,
-    request: Function,
+    request: Source,
     navigate: Function,
 ) -> Result<Cleanup, JsValue> {
     let view = Rc::new(View {
@@ -190,6 +212,34 @@ pub fn mount_billing(
     navigate: Function,
 ) -> Result<browser::Portal, JsValue> {
     browser::bind(root, read, subscribe, sign_out, push, move |root, lease| {
-        mount(root, lease, request.clone(), navigate.clone())
+        mount(
+            root,
+            lease,
+            Source::Legacy(request.clone()),
+            navigate.clone(),
+        )
     })
+}
+
+#[wasm_bindgen]
+pub fn mount_account_billing(
+    root: Element,
+    client: &AccountClient,
+    subscribe: Function,
+    sign_out: Function,
+    push: Function,
+    navigate: Function,
+) -> Result<browser::Portal, JsValue> {
+    let client = client.clone();
+    browser::bind(
+        root,
+        client.read(),
+        subscribe,
+        sign_out,
+        push,
+        move |root, lease| {
+            let bound = client.bind(lease.clone())?;
+            mount(root, lease, Source::Account(bound), navigate.clone())
+        },
+    )
 }
