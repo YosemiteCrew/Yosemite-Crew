@@ -1,4 +1,5 @@
 //! Controller boundary only. The host supplies authenticated practice grants separately.
+pub mod units;
 use serde_json::{Value, json};
 use yc_shared::rooms::{
     Kind::{self, *},
