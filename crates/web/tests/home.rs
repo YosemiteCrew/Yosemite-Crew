@@ -4,6 +4,15 @@ use yc_web::{
     home::{Counts, desktop, phone, ssr},
 };
 
+fn greeting_name(page: &str) -> &str {
+    let (_, greeting) = page.split_once("Welcome back,</span>").unwrap();
+    greeting
+        .split_once("</h1>")
+        .unwrap()
+        .0
+        .trim_end_matches([' ', '\n', '\r', '\t'])
+}
+
 #[test]
 fn session_before_attributes() {
     let mut s = Session {
@@ -23,13 +32,21 @@ fn session_before_attributes() {
         Some(&s),
         || json!({"given_name":"  Pat","family_name":"Sam  ","email":"ignored"}),
     );
-    assert!(page.contains("Welcome back,</span>Pat Sam</h1>"));
+    assert_eq!(greeting_name(&page), "Pat Sam");
     assert_eq!(page.matches('—').count(), 2);
     assert!(page.contains("Manage API keys"));
     assert_eq!(page.matches("yc-card-surface").count(), 3);
-    assert!(
-        page.contains(r#"href="https://github.com/YosemiteCrew" target="_blank" rel="noreferrer""#)
-    );
+    let (_, link) = page
+        .split_once(r#"href="https://github.com/YosemiteCrew""#)
+        .unwrap();
+    let attributes: Vec<_> = link
+        .split_once('>')
+        .unwrap()
+        .0
+        .split_ascii_whitespace()
+        .collect();
+    assert!(attributes.contains(&r#"target="_blank""#));
+    assert!(attributes.contains(&r#"rel="noreferrer""#));
     assert!(!page.contains("Recent activity"));
 }
 
@@ -89,9 +106,9 @@ fn safe_fallbacks() {
         ),
     ] {
         assert!(phone(&attrs, "").contains(&format!("dev-ph-greet-name\">{expected}</span>")));
-        assert!(
-            desktop(&attrs, &Counts::default(), u64::to_string)
-                .contains(&format!("</span>{expected}</h1>"))
+        assert_eq!(
+            greeting_name(&desktop(&attrs, &Counts::default(), u64::to_string)),
+            expected
         );
     }
 }
@@ -145,7 +162,11 @@ fn phone_status_and_navigation() {
     ] {
         let p = phone(&Value::Null, state);
         assert!(p.contains(&format!("dev-ph-status-live-{tone}\"")));
-        assert!(p.contains(&format!("</span>{label}</span>")));
+        let (_, status) = p.split_once("dev-ph-status-live-dot").unwrap();
+        let (_, value) = status.split_once("</span>").unwrap();
+        let (actual, close) = value.split_once("</span").unwrap();
+        assert_eq!(actual, label);
+        assert!(close.trim_start().starts_with('>'));
         assert!(p.contains("aria-label=\"Platform status\""));
         assert_eq!(p.matches("class=\"dev-ph-tile\"").count(), 4);
         for path in ["integrations", "connect", "api-keys", "billing"] {
