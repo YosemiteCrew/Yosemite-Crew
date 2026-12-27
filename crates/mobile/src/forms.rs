@@ -1,4 +1,5 @@
 //! Appointment form reads. Signature information is display metadata only.
+pub mod screen;
 use serde_json::{Value as V, json};
 use std::{collections::HashMap, sync::Arc};
 use yc_shared::questionnaire::{Clock, from_questionnaire, from_questionnaire_response};
@@ -270,6 +271,7 @@ pub fn merge_entries(existing: &mut Vec<V>, incoming: Vec<V>) {
 
 #[derive(Default)]
 pub struct State {
+    screen: Option<screen::Editor>,
     by_appointment: HashMap<String, Vec<V>>,
     loading: HashMap<String, Arc<()>>,
     pub cache: HashMap<String, V>,

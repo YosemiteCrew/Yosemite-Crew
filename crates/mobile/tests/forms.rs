@@ -235,3 +235,6 @@ fn overflow_is_distinct_from_absent_version() {
     );
     assert_eq!(repeated[0].get("formVersion"), Some(&V::Null));
 }
+
+#[path = "forms/screen.rs"]
+mod screen;
