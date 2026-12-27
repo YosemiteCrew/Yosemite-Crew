@@ -218,15 +218,21 @@ pub fn calculate_invoice_pricing(
     let allocations = allocate(&result.lines, result.invoice_discount_total, exponent)?;
     for ((line, source), share) in result.lines.iter_mut().zip(&input.lines).zip(allocations) {
         let discounted = post(line.net_amount - share)?;
-        if source.tax_behavior == Some(TaxBehavior::Inclusive) && rate > 0.0 {
+        let inclusive = source.tax_behavior == Some(TaxBehavior::Inclusive);
+        let tax = if inclusive && rate > 0.0 {
+            // The included tax is the remainder after posting the taxable amount.
             line.taxable_amount = post(discounted / (1.0 + rate / 100.0))?;
-            line.tax_amount = post(discounted - line.taxable_amount)?;
-            line.total_amount = discounted;
+            discounted - line.taxable_amount
         } else {
             line.taxable_amount = discounted;
-            line.tax_amount = post(discounted * (rate / 100.0))?;
-            line.total_amount = post(discounted + line.tax_amount)?;
-        }
+            discounted * (rate / 100.0)
+        };
+        line.tax_amount = post(tax)?;
+        line.total_amount = if inclusive {
+            discounted
+        } else {
+            post(discounted + line.tax_amount)?
+        };
         result.taxable_subtotal = post(result.taxable_subtotal + line.taxable_amount)?;
         result.tax_total = post(result.tax_total + line.tax_amount)?;
     }

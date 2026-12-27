@@ -397,6 +397,40 @@ fn inclusive_and_mixed_tax() {
 }
 
 #[test]
+fn included_tax_uses_the_posted_base_while_exclusive_tax_rounds_up() {
+    for (currency, amount, unit, exclusive, total) in [
+        ("JPY", 3.0, 1.0, 4.0, 7.0),
+        ("USD", 0.03, 0.01, 0.04, 0.07),
+        ("KWD", 0.003, 0.001, 0.004, 0.007),
+    ] {
+        let lines = ["INCLUSIVE", "EXCLUSIVE"]
+            .map(|behavior| json!({"quantity":1,"unitAmount":amount,"taxBehavior":behavior}));
+        let priced = price(json!({"currency":currency,"taxRatePercent":20,"lines":lines}));
+        let [included, added] = &priced.lines[..] else {
+            panic!("expected both invoice lines");
+        };
+        assert_eq!(
+            (
+                included.taxable_amount,
+                included.tax_amount,
+                included.total_amount
+            ),
+            (amount, 0.0, amount)
+        );
+        assert_eq!(
+            (added.taxable_amount, added.tax_amount, added.total_amount),
+            (amount, unit, exclusive)
+        );
+        assert_eq!((priced.tax_total, priced.total_amount), (unit, total));
+
+        let untaxed = price(json!({"currency":currency,"taxRatePercent":0,"lines":lines}));
+        assert_eq!(untaxed.tax_total, 0.0);
+        assert_eq!(untaxed.lines[0].total_amount, amount);
+        assert_eq!(untaxed.lines[1].total_amount, amount);
+    }
+}
+
+#[test]
 fn net_base_overflows_even_when_the_posted_subtotal_fits() {
     // Posting after each addition rounds the first two lines to .54.
     // Summing the net lines without that intermediate posting crosses the limit.
@@ -493,4 +527,72 @@ fn aggregate_refund_overflow_precedes_the_zero_floor() {
             exponent: 3
         })
     );
+}
+
+#[test]
+fn largest_postable_amount_caps_discounts_before_rounding() {
+    // The shortest decimals for the largest USD and KWD amounts map back to
+    // one unit below MAX_SAFE_INTEGER. The next float skips that last unit.
+    for (code, exponent, maximum, step, units) in [
+        (
+            "JPY",
+            0,
+            9_007_199_254_740_991.0,
+            1.0,
+            9_007_199_254_740_991.0,
+        ),
+        (
+            "USD",
+            2,
+            90_071_992_547_409.9,
+            0.01,
+            9_007_199_254_740_990.0,
+        ),
+        (
+            "KWD",
+            3,
+            9_007_199_254_740.99,
+            0.001,
+            9_007_199_254_740_990.0,
+        ),
+    ] {
+        let line = json!({"quantity":1,"unitAmount":maximum,"taxBehavior":"INCLUSIVE"});
+        let mut input = json!({"currency":code,"lines":[line],"taxRatePercent":f64::MAX});
+        let p = price(input.clone());
+        assert_eq!(to_ledger_minor_units(p.subtotal, exponent), Ok(units));
+        assert_eq!(
+            (p.taxable_subtotal, p.tax_total, p.total_amount),
+            (0.0, maximum, maximum)
+        );
+
+        let mut extra = input.clone();
+        extra["lines"] = json!([line, {"quantity":1,"unitAmount":step}]);
+        assert_eq!(
+            calculate_invoice_pricing(&serde_json::from_value(extra).unwrap()),
+            Err(PricingError::OutOfRange {
+                value: maximum + step,
+                exponent
+            })
+        );
+
+        let mut full = input.clone();
+        full["lines"][0]["discountType"] = json!("PERCENTAGE");
+        full["lines"][0]["discountValue"] = json!(f64::MAX);
+        let p = price(full);
+        assert_eq!(
+            (p.line_discount_total, p.lines[0].net_amount, p.total_amount),
+            (maximum, 0.0, 0.0)
+        );
+
+        input["invoiceDiscount"] = json!({"type":"FIXED_AMOUNT","value":f64::MAX});
+        let p = price(input);
+        assert_eq!(
+            (
+                p.invoice_discount_total,
+                p.lines[0].total_amount,
+                p.total_amount
+            ),
+            (maximum, 0.0, 0.0)
+        );
+    }
 }
