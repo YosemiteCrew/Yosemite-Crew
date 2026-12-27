@@ -10,7 +10,7 @@ pub struct Error {
     pub status: u16,
     pub message: String,
     pub code: Option<&'static str>,
-    pub details: Option<V>,
+    pub details: Option<Box<V>>,
     pub sqlstate: Option<SqlState>,
 }
 type Result<T> = std::result::Result<T, Error>;
@@ -53,7 +53,7 @@ impl From<Conflict> for Error {
         let status = e.status();
         Self {
             code: Some(e.code),
-            details: e.details,
+            details: e.details.map(Box::new),
             ..Self::new(status, e.message)
         }
     }
@@ -257,7 +257,7 @@ fn resolve_code(
     {
         return Err(Error {
             code: Some("DUPLICATE_CATALOG_CODE"),
-            details: Some(json!({"code":code})),
+            details: Some(Box::new(json!({"code":code}))),
             ..Error::new(409, "Catalog code already exists in this organisation.")
         });
     }
@@ -365,9 +365,9 @@ fn write(tx: &mut Transaction<'_>, org: &str, current: Option<&str>, input: &V) 
     {
         return Err(Error {
             code: Some("VERSION_CONFLICT"),
-            details: Some(
+            details: Some(Box::new(
                 json!({"expectedVersion":input["expectedVersion"],"currentVersion":existing["version"]}),
-            ),
+            )),
             ..Error::new(409, "Catalog item has changed since it was last loaded.")
         });
     }

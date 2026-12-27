@@ -18,7 +18,7 @@ pub(super) struct Plan {
     pub lead: Option<Value>,
 }
 
-fn invalid_date() -> Response {
+pub(super) fn invalid_date() -> Response {
     message(400, "Valid startTime and endTime are required.")
 }
 
@@ -30,9 +30,9 @@ pub(super) fn stamp(value: Field<String>) -> Outcome<Timestamp> {
     let Field::Present(Some(text)) = value else {
         return Err(invalid_date());
     };
-    text.parse::<chrono::DateTime<chrono::Utc>>()
+    crate::utc::rfc3339(&text)
         .map(Timestamp)
-        .map_err(|_| invalid_date())
+        .ok_or_else(invalid_date)
 }
 
 fn minutes(start: Timestamp, end: Timestamp) -> Outcome<i32> {

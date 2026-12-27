@@ -4,8 +4,8 @@ use super::{
     account::{LoadError, load},
     build_client_statement_snapshot,
 };
-use chrono::{DateTime, NaiveDateTime};
 use jiff::Timestamp;
+use jiff::civil::DateTime;
 use postgres::Transaction;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
@@ -40,18 +40,16 @@ impl From<postgres::Error> for IssueError {
 }
 
 // Use the same JS Date precision for history selection, replay and storage.
-fn boundary(ms: i64) -> Result<(Timestamp, NaiveDateTime), LoadError> {
+fn boundary(ms: i64) -> Result<(Timestamp, DateTime), LoadError> {
     let timestamp = Timestamp::from_millisecond(ms).map_err(|_| LoadError::Invalid)?;
-    DateTime::from_timestamp_millis(ms)
-        .map(|instant| (timestamp, instant.naive_utc()))
-        .ok_or(LoadError::Invalid)
+    Ok((timestamp, jiff::tz::Offset::UTC.to_datetime(timestamp)))
 }
 
 fn stored(
     tx: &mut Transaction<'_>,
     request: &Request<'_>,
-    start: NaiveDateTime,
-    end: NaiveDateTime,
+    start: DateTime,
+    end: DateTime,
 ) -> Result<Option<Value>, LoadError> {
     let Some(row) = tx.query_opt(
         r#"SELECT id, "createdAt", snapshot,
@@ -75,10 +73,10 @@ fn stored(
             "This idempotency key was already used for a different statement period.",
         ));
     }
-    let at = row.try_get::<_, NaiveDateTime>("createdAt")?.and_utc();
+    let at = row.try_get::<_, DateTime>("createdAt")?;
     Ok(Some(json!({
         "id":row.try_get::<_,String>("id")?,
-        "createdAt":at.to_rfc3339_opts(chrono::SecondsFormat::Millis,true),
+        "createdAt":crate::utc::iso(at),
         "snapshot":row.try_get::<_,Value>("snapshot")?
     })))
 }

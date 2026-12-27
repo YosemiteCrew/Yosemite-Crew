@@ -1,7 +1,7 @@
 //! Read-only account credit and allocation previews. The host supplies an
 //! authorized account, a consistent transaction and the verified locale order.
 use crate::pricing::{Payment, PricingError, Refund, get_net_payment_amount, round_money};
-use chrono::{NaiveDateTime, SecondsFormat};
+use jiff::civil::DateTime;
 use postgres::Transaction;
 use serde::{Serialize, Serializer};
 use std::{
@@ -27,8 +27,8 @@ impl From<PricingError> for Error {
 }
 type Result<T> = std::result::Result<T, Error>;
 
-fn iso<S: Serializer>(at: &NaiveDateTime, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.serialize_str(&at.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true))
+fn iso<S: Serializer>(at: &DateTime, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.serialize_str(&crate::utc::iso(*at))
 }
 
 #[derive(Serialize)]
@@ -37,12 +37,12 @@ pub struct Credit {
     pub receipt_id: String,
     pub version: i32,
     #[serde(serialize_with = "iso")]
-    pub captured_at: NaiveDateTime,
+    pub captured_at: DateTime,
     pub available_credit: f64,
 }
 pub struct Debt {
     pub invoice_id: String,
-    pub due_at: NaiveDateTime,
+    pub due_at: DateTime,
     pub balance: f64,
 }
 #[derive(Serialize)]
@@ -72,7 +72,7 @@ pub struct Line {
     pub payment_ref: String,
     pub invoice_id: String,
     #[serde(serialize_with = "iso")]
-    pub captured_at: NaiveDateTime,
+    pub captured_at: DateTime,
     pub available_credit: f64,
 }
 #[derive(Serialize)]
@@ -90,7 +90,7 @@ pub struct Receipt {
     pub payment_ref: String,
     pub merchant: String,
     pub version: i32,
-    pub captured_at: NaiveDateTime,
+    pub captured_at: DateTime,
     pub currency: String,
     pub amount: f64,
     pub refunded: f64,
@@ -279,7 +279,7 @@ struct Invoice {
     currency: String,
     total: f64,
     deposit: f64,
-    due: NaiveDateTime,
+    due: DateTime,
 }
 fn balances(tx: &mut Transaction<'_>, open: Vec<Invoice>) -> Result<HashMap<String, Vec<Debt>>> {
     let mut buckets = HashMap::new();

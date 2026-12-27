@@ -17,6 +17,17 @@ use yc_desktop::{
 const HOME: &str = "https://clinic.example/start";
 const LOCAL: &str = "file:///app/whats-new.html";
 type App = Desktop<Profile>;
+
+fn compare(name: &str, mut rows: Value, expected: &str) {
+    // The reference sorts object keys and preserves array order and serialized text.
+    rows.sort_all_objects();
+    let digest = openssl::sha::sha256(&serde_json::to_vec(&rows).unwrap())
+        .map(|b| format!("{b:02x}"))
+        .join("");
+    println!("DIGEST {name} {digest}");
+    assert_eq!(digest, expected, "{name}");
+}
+
 struct Lab {
     key: Option<Key>,
     owner: u64,
@@ -164,7 +175,7 @@ impl Native for Lab {
 fn setup() -> (TempDir, App, Lab, Key) {
     let d = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir()
+        .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
         .unwrap();
     fs::write(d.path().join("auth-hint.json"), r#"{"signedIn":true}"#).unwrap();
     let policy = Navigation::from_settings(|k| (k == "YC_DESKTOP_START_URL").then(|| HOME.into()));

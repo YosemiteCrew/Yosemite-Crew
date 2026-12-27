@@ -165,6 +165,33 @@ fn verification_requires_the_complete_format_and_never_guesses_arguments() {
 }
 
 #[test]
+fn broken_manifests_do_not_fall_back_to_a_partial_document_report() {
+    let build = Build::new();
+    build.put(".next/server/app/index.html", "<main>Home</main>");
+    build.put(".next/app-build-manifest.json", "{");
+    build.fails(&[], "EOF while parsing");
+    build.manifest(json!({"/home/page": [false]}));
+    build.fails(&[], "invalid type");
+    build.manifest(json!({"/home/page": ["omitted.js"]}));
+    assert_eq!(build.run(&[]).status.code(), Some(1));
+    assert!(!build.0.join("artifacts").exists());
+    build.manifest(Value::Null);
+    assert_eq!(build.report()["routes"][0]["route"], "/");
+}
+
+#[test]
+fn nested_documents_reject_invalid_utf8_before_writing_a_report() {
+    let build = Build::new();
+    build.put(".next/server/app/index.html", "<main>Home</main>");
+    build.put(
+        ".next/server/app/team/index.html",
+        r#"<script src="/_next/%FF.js"></script>"#,
+    );
+    build.fails(&[], "utf-8");
+    assert!(!build.0.join("artifacts").exists());
+}
+
+#[test]
 fn absent_inputs_invalid_assets_and_directories_cannot_produce_a_report() {
     let build = Build::new();
     build.fails(&[], "No route source found");

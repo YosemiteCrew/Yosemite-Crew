@@ -7,7 +7,7 @@ use openssl::{
 };
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::symlink, path::Path};
-use tempfile::{TempDir, tempdir};
+use tempfile::{TempDir, tempdir_in};
 use yc_desktop::cache::*;
 
 const SITE: &str = "https://example.invalid";
@@ -37,7 +37,7 @@ impl Platform for Mock {
     }
 }
 fn profile() -> TempDir {
-    tempdir().unwrap()
+    tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
 }
 fn open(dir: &Path) -> Cache<'static> {
     Cache::open(dir, &[SITE], &Mock, ID).unwrap()

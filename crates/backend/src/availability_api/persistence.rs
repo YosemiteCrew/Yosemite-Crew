@@ -8,7 +8,7 @@ use super::{
     Base, Db, Occupancy, OccupancyRow, OccupancyWindow, Range, Request, Response, Schedule, Scope,
     Storage, StorageError, Timestamp, WebAuth, Weekly, handle, message,
 };
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 use postgres::{
     Client, Error, IsolationLevel, Row, Transaction,
     error::SqlState,
@@ -124,19 +124,19 @@ fn field<T: FromSqlOwned>(row: &Row, name: &str) -> Db<T> {
 }
 
 fn instant(row: &Row, name: &str) -> Db<Timestamp> {
-    field::<NaiveDateTime>(row, name).map(|t| Timestamp(t.and_utc()))
+    field::<DateTime>(row, name).map(Timestamp)
 }
 
 fn read_json<T: DeserializeOwned>(row: &Row, name: &str) -> Db<T> {
     serde_json::from_value(field(row, name)?).map_err(|_| INVALID)
 }
 
-fn bounds(range: Range) -> (NaiveDateTime, NaiveDateTime, bool) {
+fn bounds(range: Range) -> (DateTime, DateTime, bool) {
     let (from, to, inclusive) = match range {
         Range::Open { from, to } => (from, to, false),
         Range::Inclusive { from, to } => (from, to, true),
     };
-    (from.0.naive_utc(), to.0.naive_utc(), inclusive)
+    (from.0, to.0, inclusive)
 }
 
 impl Store<'_> {
@@ -222,7 +222,7 @@ impl Storage for &Store<'_> {
             r#"SELECT id, "organisationId", "userId", "weekStartDate", overrides, "createdAt"
                FROM "WeeklyAvailabilityOverride"
                WHERE "organisationId" = $1 AND "userId" = $2 AND "weekStartDate" = $3"#,
-            &[&scope.org, &scope.user, &monday.0.naive_utc()],
+            &[&scope.org, &scope.user, &monday.0],
         )?
         .first()
         .map(|row| {
@@ -245,7 +245,7 @@ impl Storage for &Store<'_> {
                VALUES ($1, $2, $3, $4, $5, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
                ON CONFLICT ("userId", "organisationId", "weekStartDate")
                DO UPDATE SET overrides = excluded.overrides, "updatedAt" = excluded."updatedAt""#,
-            &[&Uuid::new_v4().to_string(), &scope.org, &scope.user, &monday.0.naive_utc(), &json!(rows)],
+            &[&Uuid::new_v4().to_string(), &scope.org, &scope.user, &monday.0, &json!(rows)],
             Some(1),
         )
     }
@@ -254,7 +254,7 @@ impl Storage for &Store<'_> {
         self.write(
             r#"DELETE FROM "WeeklyAvailabilityOverride"
                WHERE "organisationId" = $1 AND "userId" = $2 AND "weekStartDate" = $3"#,
-            &[&scope.org, &scope.user, &monday.0.naive_utc()],
+            &[&scope.org, &scope.user, &monday.0],
             None,
         )
     }

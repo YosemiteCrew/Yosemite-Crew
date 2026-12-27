@@ -336,8 +336,8 @@ fn competing_versions_and_codes() {
     let mut s = store(&mut t);
     let stale = s.update_product(id(&first), &patch).unwrap_err();
     assert_eq!(
-        stale.details,
-        Some(json!({"expectedVersion":1,"currentVersion":2}))
+        stale.details.as_deref(),
+        Some(&json!({"expectedVersion":1,"currentVersion":2}))
     );
     code(stale, "VERSION_CONFLICT");
     let changed = s.update_product(id(&v), &json!({"code":null})).unwrap();
@@ -373,7 +373,7 @@ fn competing_edges() {
         if cycle {
             assert_eq!(e.message, "Package composition would create a cycle.")
         } else {
-            assert_eq!(e.details, Some(json!({"maxDepth":3})))
+            assert_eq!(e.details.as_deref(), Some(&json!({"maxDepth":3})))
         }
         code(e, "PACKAGE_HAS_CYCLE");
         assert_eq!(s.get_product_by_id(id(&right)).unwrap(), right);

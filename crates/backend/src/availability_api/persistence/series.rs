@@ -78,6 +78,8 @@ struct Visit {
 fn active_visits(store: &Store<'_>, org: &str, series: &str, index: i32) -> Outcome<Vec<Visit>> {
     let rows = store.query(
         r#"SELECT id, "recurrenceSeriesIndex", "startTime", "endTime",
+                  (isfinite("startTime") AND "startTime" >= TIMESTAMP '10000-01-01')
+                  OR (isfinite("endTime") AND "endTime" >= TIMESTAMP '10000-01-01') AS outside_calendar,
                   status='UPCOMING' AS upcoming,
                   CASE WHEN jsonb_typeof(lead->'id')='string' THEN lead->>'id' END AS vet,
                   CASE WHEN jsonb_typeof(room->'id')='string' THEN room->>'id' END AS room
@@ -88,6 +90,9 @@ fn active_visits(store: &Store<'_>, org: &str, series: &str, index: i32) -> Outc
     )?;
     rows.iter()
         .map(|row| {
+            if field(row, "outside_calendar")? {
+                return Err(plan::invalid_date());
+            }
             let target = |key| {
                 field::<Option<String>>(row, key).map(|s| s.filter(|id| !id.trim().is_empty()))
             };
@@ -127,12 +132,8 @@ fn perform(
         return Err(message(403, "Forbidden – insufficient permissions"));
     }
 
-    let at = request
-        .now
-        .0
-        .to_rfc3339()
-        .parse::<yc_shared::companion::Date>()
-        .map_err(|_| message(500, "Invalid appointment date"))?;
+    let at = yc_shared::companion::Date::from_unix_ms(request.now.millis())
+        .ok_or_else(|| message(500, "Invalid appointment date"))?;
     let now = || at.clone();
     let clock = AppointmentClock::utc(&now);
     if change.individual(request.body)? {
@@ -259,8 +260,8 @@ impl Window<'_> {
             .room
             .as_deref()
             .filter(|_| preview_ids.is_none() && !held);
-        let from = self.start.0.naive_utc();
-        let to = self.end.0.naive_utc();
+        let from = self.start.0;
+        let to = self.end.0;
         let blocked = store.query(
             r#"SELECT "targetType"='ROOM' AS room FROM "CalendarBlock"
                WHERE "organisationId"=$1 AND "startAt"<$3 AND "endAt">$2
@@ -325,8 +326,8 @@ impl Window<'_> {
             &[
                 &self.org,
                 &visit.id,
-                &self.start.0.naive_utc(),
-                &self.end.0.naive_utc(),
+                &self.start.0,
+                &self.end.0,
                 &slot,
                 &plan.minutes,
                 &plan.lead,

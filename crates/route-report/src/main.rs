@@ -3,12 +3,11 @@ mod routes;
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::io::{self, Error, ErrorKind, Read, Write};
 use std::process::ExitCode;
-use std::time::SystemTime;
 
 const JSON: &str = "build-route-report.json";
 const MARKDOWN: &str = "build-route-report.md";
@@ -39,6 +38,31 @@ struct Report {
     routes: Vec<routes::Route>,
 }
 
+fn valid_timestamp(s: &str) -> bool {
+    let shape = regex::Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$").expect("timestamp syntax");
+    shape.is_match(s) && s.parse::<Timestamp>().is_ok()
+}
+
+#[test]
+fn report_time_requires_a_complete_timestamp_with_offset() {
+    for value in [
+        "2026-01-01T00:00:00.000Z",
+        "2024-02-29T00:00:00-05:30",
+        "2026-01-01 09:00:00+00:00",
+    ] {
+        assert!(valid_timestamp(value), "{value}");
+    }
+    for value in [
+        "2026-01-01",
+        "2026-01-01T09:00Z",
+        "2026-01-01T00:00:00Z[UTC]",
+        "2025-02-29T00:00:00Z",
+        "2026-01-01T00:00:00+24:00",
+    ] {
+        assert!(!valid_timestamp(value), "{value}");
+    }
+}
+
 impl Report {
     fn markdown(&self) -> String {
         let mut text = format!(
@@ -57,7 +81,7 @@ impl Report {
 
     fn verify(&self, dir: &Dir) -> io::Result<()> {
         let existing: Self = serde_json::from_slice(&read_local(dir, OsStr::new(JSON))?)?;
-        if DateTime::parse_from_rfc3339(&existing.generated_at).is_err()
+        if !valid_timestamp(&existing.generated_at)
             || existing.source != self.source
             || existing.routes != self.routes
             || read_local(dir, OsStr::new(MARKDOWN))? != self.markdown().as_bytes()
@@ -82,9 +106,9 @@ fn run() -> io::Result<()> {
     };
     let workspace = Dir::open_ambient_dir(".", ambient_authority())?;
     let (source, routes) = routes::collect(&workspace)?;
-    let timestamp: DateTime<Utc> = SystemTime::now().into();
+    let timestamp = Timestamp::now();
     let report = Report {
-        generated_at: timestamp.to_rfc3339_opts(SecondsFormat::Millis, true),
+        generated_at: format!("{timestamp:.3}"),
         source: source.into(),
         routes,
     };

@@ -2,13 +2,6 @@ use super::*;
 use UpdateEvent::{Available, Current, Downloaded, Rejected, Reply};
 use updates::*;
 const V: &str = "1.2.3-beta.1";
-fn compare(name: &str, v: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&v).unwrap())
-        .map(|b| format!("{b:02x}"))
-        .join("");
-    println!("DIGEST {name} {digest}");
-    assert_eq!(digest, expected, "{name}");
-}
 #[derive(Default)]
 struct Memory {
     trace: Vec<Value>,

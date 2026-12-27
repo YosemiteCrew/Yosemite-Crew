@@ -1,8 +1,9 @@
 //! Developer data reads inside a caller-owned transaction. The host must verify
 //! the key and live membership/permissions before supplying the acting practice.
 //! Query parameters never select the actor or practice.
+use crate::utc;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, SecondsFormat};
+use jiff::civil::DateTime;
 use postgres::Transaction;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -105,8 +106,8 @@ fn project(row: &postgres::Row) -> Result<Value, Error> {
         let key = column.name();
         let value = match key {
             "appointmentDate" | "startTime" | "endTime" | "createdAt" | "updatedAt" => {
-                let t: NaiveDateTime = row.try_get(key)?;
-                Value::String(t.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true))
+                let t: DateTime = row.try_get(key)?;
+                Value::String(utc::iso(t))
             }
             "patient" | "lead" | "room" | "appointmentType" => {
                 row.try_get::<_, Option<Value>>(key)?.unwrap_or_default()
@@ -133,17 +134,23 @@ pub fn appointment(tx: &mut Transaction<'_>, organization: &str, id: &str) -> Re
 fn string(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.is_empty())
 }
-fn date(v: &Value) -> Result<Option<NaiveDateTime>, Error> {
+fn date(v: &Value) -> Result<Option<DateTime>, Error> {
     let Some(raw) = string(v) else {
         return Ok(None);
     };
     // ISO date-only and unzoned timestamps use UTC like the reference host.
-    let dt = DateTime::parse_from_rfc3339(raw)
-        .map(|d| d.naive_utc())
-        .or_else(|_| raw.parse::<NaiveDateTime>())
-        .or_else(|_| raw.parse::<NaiveDate>().map(|d| d.into()))
-        .map_err(|_| invalid("from and to must be ISO 8601 date-times"))?;
-    Ok(DateTime::from_timestamp_millis(dt.and_utc().timestamp_millis()).map(|d| d.naive_utc()))
+    let at = utc::request_time(raw)
+        .or_else(|| {
+            if raw.len() == 10 {
+                Some(raw.parse::<jiff::civil::Date>().ok()?.at(0, 0, 0, 0))
+            } else if raw.as_bytes().get(10) == Some(&b'T') {
+                utc::request_time(&format!("{raw}Z"))
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| invalid("from and to must be ISO 8601 date-times"))?;
+    Ok(utc::from_millis(utc::millis(at)))
 }
 fn limit(v: &Value) -> usize {
     let s = v
@@ -168,7 +175,7 @@ fn cursor(
     tx: &mut Transaction<'_>,
     org: &str,
     v: &Value,
-) -> Result<Option<(NaiveDateTime, String)>, Error> {
+) -> Result<Option<(DateTime, String)>, Error> {
     let Some(raw) = string(v) else {
         return Ok(None);
     };
@@ -206,12 +213,9 @@ fn cursor(
     if !uuid(id) || digits.len() > 15 || !digits.bytes().all(|c| c.is_ascii_digit()) {
         return Err(MALFORMED);
     }
-    let at = ms
-        .parse()
-        .ok()
-        .and_then(DateTime::from_timestamp_millis)
-        .ok_or(MALFORMED)?;
-    Ok(Some((at.naive_utc(), id.to_owned())))
+    let ms = ms.parse::<i64>().map_err(|_| MALFORMED)?;
+    let at = utc::from_millis(ms).ok_or(INTERNAL)?;
+    Ok(Some((at, id.to_owned())))
 }
 
 pub fn appointments(
@@ -262,9 +266,9 @@ pub fn appointments(
     )?;
     let next = if rows.len() > size {
         let last = &rows[size - 1];
-        let time: NaiveDateTime = last.try_get("appointmentDate")?;
+        let time: DateTime = last.try_get("appointmentDate")?;
         let key: &str = last.try_get("id")?;
-        Some(URL_SAFE_NO_PAD.encode(format!("{}|{key}", time.and_utc().timestamp_millis())))
+        Some(URL_SAFE_NO_PAD.encode(format!("{}|{key}", utc::millis(time))))
     } else {
         None
     };

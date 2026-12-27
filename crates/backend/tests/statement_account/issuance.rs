@@ -54,12 +54,8 @@ fn issuance_preserves_the_original_account_response_and_audited_actor() {
             )
             .unwrap();
         assert_eq!(row.get::<_, String>(0), "staff-a");
-        let at: chrono::NaiveDateTime = row.get(1);
-        assert_eq!(
-            issued["createdAt"],
-            at.and_utc()
-                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-        );
+        let at: jiff::civil::DateTime = row.get(1);
+        assert_eq!(issued["createdAt"], format!("{at:.3}Z"));
         assert_eq!(
             issued["snapshot"]["currencies"][0]["openingBalance"],
             json!(0)

@@ -210,6 +210,8 @@ fn native_clocks_reject_invalid_times_and_keep_missing_dates_distinct() {
         "2024-01-01T04:81",
         "2024-01-01T24:01",
         "2024-01-01T00:00:60",
+        "9999-12-31T23:59:59",
+        "9999-12-31T24:00",
     ] {
         assert_eq!(
             companion_birth_date(&patient(raw)),

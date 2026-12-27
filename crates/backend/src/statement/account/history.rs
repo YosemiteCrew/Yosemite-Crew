@@ -20,7 +20,7 @@ impl Account {
         tx: &mut Transaction<'_>,
         org: &str,
         parent: &str,
-        end: NaiveDateTime,
+        end: DateTime,
     ) -> Read<Self> {
         let historical = tx.query(
             r#"SELECT "invoiceId" FROM "InvoiceRevision"

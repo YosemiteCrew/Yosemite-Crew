@@ -5,13 +5,7 @@ const HISTORY: &str = "yc:get-palette-recents";
 const GET: &str = "yc:get-palette-actions";
 const EXEC: &str = "yc:execute-command";
 const CLOSE: &str = "yc:close-palette";
-fn check(name: &str, x: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&x).unwrap())
-        .map(|b| format!("{b:02x}"))
-        .join("");
-    println!("DIGEST {name} {digest}");
-    assert_eq!(digest, expected)
-}
+use super::compare as check;
 
 #[test]
 fn ranking() {

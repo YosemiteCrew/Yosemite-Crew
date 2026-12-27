@@ -1,5 +1,6 @@
 //! Record an invoice refund after the provider event and practice have been verified.
-use chrono::{NaiveDateTime, SecondsFormat};
+use crate::utc::iso;
+use jiff::civil::DateTime;
 use postgres::{Client, IsolationLevel, Transaction};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -8,7 +9,7 @@ use std::collections::HashSet;
 pub struct Movement<'a> {
     pub id: &'a str,
     pub amount: f64,
-    pub occurred_at: NaiveDateTime,
+    pub occurred_at: DateTime,
 }
 
 /// Provider amounts are in the invoice's major currency units. Individual
@@ -20,7 +21,7 @@ pub struct Refund<'a> {
     pub amount: f64,
     pub currency: &'a str,
     pub reason: Option<&'a str>,
-    pub occurred_at: Option<NaiveDateTime>,
+    pub occurred_at: Option<DateTime>,
     pub movements: &'a [Movement<'a>],
 }
 
@@ -61,7 +62,7 @@ fn invoice_id(tx: &mut Transaction<'_>, refund: &Refund<'_>) -> Result<Option<St
     Ok(row.try_get(0)?)
 }
 
-fn date_revision(tx: &mut Transaction<'_>, invoice: &str, at: NaiveDateTime) -> Result<()> {
+fn date_revision(tx: &mut Transaction<'_>, invoice: &str, at: DateTime) -> Result<()> {
     // Keep each refund after earlier amendments and reassignments.
     // Invoices without a refund revision need no date adjustment.
     tx.query_one(
@@ -181,10 +182,6 @@ fn record(
         )?)?;
     }
     Ok(false)
-}
-
-fn iso(at: NaiveDateTime) -> String {
-    at.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 // Return the same invoice fields on first delivery and replay.

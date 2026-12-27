@@ -6,7 +6,11 @@ use crate::availability::{
     DayOfWeek, Midnight, OccupancyWindow, Slot, WeekSlotSource, compute_week_availability,
     resolve_status_from_slots,
 };
-use chrono::{DateTime, Datelike, Days, NaiveDate, SecondsFormat, Utc};
+use crate::utc;
+use jiff::{
+    SignedDuration,
+    civil::{Date, DateTime},
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::{Value, json};
 
@@ -47,20 +51,44 @@ pub trait WebAuth {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Timestamp(DateTime<Utc>);
+pub struct Timestamp(DateTime);
 
 impl Timestamp {
     pub fn from_millis(ms: i64) -> Option<Self> {
-        DateTime::from_timestamp_millis(ms).map(Self)
+        utc::from_millis(ms).map(Self)
     }
     pub fn millis(self) -> i64 {
-        self.0.timestamp_millis()
+        utc::millis(self.0)
     }
+    fn system_time(self) -> Option<std::time::SystemTime> {
+        use std::time::{Duration, UNIX_EPOCH};
+        let ms = self.millis();
+        let elapsed = Duration::from_millis(ms.unsigned_abs());
+        if ms < 0 {
+            UNIX_EPOCH.checked_sub(elapsed)
+        } else {
+            UNIX_EPOCH.checked_add(elapsed)
+        }
+    }
+}
+
+fn requested_date<'de, D: Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
+    let value = Value::deserialize(d)?;
+    if let Some(raw) = value.as_str().filter(|s| s.len() != 10) {
+        return utc::request_time(raw)
+            .and_then(|at| Timestamp::from_millis(utc::millis(at)))
+            .ok_or_else(|| D::Error::custom("Invalid date"));
+    }
+    Timestamp::deserialize(&value).map_err(D::Error::custom)
+}
+
+fn input_date(v: &Value, error: &str) -> Result<Timestamp, Response> {
+    requested_date(v).map_err(|_| message(400, error))
 }
 
 impl Serialize for Timestamp {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.0.to_rfc3339_opts(SecondsFormat::Millis, true))
+        s.serialize_str(&utc::iso(self.0))
     }
 }
 
@@ -69,15 +97,10 @@ impl<'de> Deserialize<'de> for Timestamp {
         let invalid = || D::Error::custom("Invalid date");
         let ms = match Value::deserialize(d)? {
             Value::Number(n) => n.as_i64().ok_or_else(invalid)?,
-            Value::String(s) if s.len() == 10 => s
-                .parse::<NaiveDate>()
-                .map_err(|_| invalid())?
-                .and_time(chrono::NaiveTime::MIN)
-                .and_utc()
-                .timestamp_millis(),
-            Value::String(s) => DateTime::parse_from_rfc3339(&s)
-                .map_err(|_| invalid())?
-                .timestamp_millis(),
+            Value::String(s) if s.len() == 10 => {
+                utc::millis(s.parse::<Date>().map_err(|_| invalid())?.at(0, 0, 0, 0))
+            }
+            Value::String(s) => utc::millis(utc::rfc3339(&s).ok_or_else(invalid)?),
             _ => return Err(invalid()),
         };
         Self::from_millis(ms).ok_or_else(invalid)
@@ -169,7 +192,9 @@ pub enum Source {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Occupancy {
+    #[serde(deserialize_with = "requested_date")]
     pub start_time: Timestamp,
+    #[serde(deserialize_with = "requested_date")]
     pub end_time: Timestamp,
     pub source_type: Source,
     pub reference_id: Option<String>,
@@ -241,14 +266,14 @@ pub trait Storage {
 
 fn monday(date: Timestamp) -> Result<Timestamp, Response> {
     // Sunday selects the following Monday.
-    let sunday = date
+    let from_sunday = i64::from(date.0.weekday().to_sunday_zero_offset());
+    let day = date
         .0
-        .date_naive()
-        .checked_sub_days(Days::new(date.0.weekday().num_days_from_sunday().into()));
-    let day = sunday
-        .and_then(|s| s.succ_opt())
-        .ok_or_else(|| message(400, "Invalid date"))?;
-    Ok(Timestamp(day.and_time(chrono::NaiveTime::MIN).and_utc()))
+        .date()
+        .checked_sub(SignedDuration::from_hours(24 * from_sunday))
+        .and_then(|sunday| sunday.tomorrow())
+        .map_err(|_| message(400, "Invalid date"))?;
+    Ok(Timestamp(day.at(0, 0, 0, 0)))
 }
 
 fn checked_base(store: &impl Storage, scope: Scope<'_>) -> Db<Vec<Base>> {
@@ -312,8 +337,9 @@ fn computed(
         .collect();
     windows.extend(store.staff_blocks(scope, range)?);
     let invalid = |_| message(500, "Invalid availability date");
-    let labels: [String; 7] =
-        std::array::from_fn(|i| (start.0.date_naive() + Days::new(i as u64)).to_string());
+    let labels: [String; 7] = std::array::from_fn(|i| {
+        (start.0.date() + SignedDuration::from_hours(24 * i as i64)).to_string()
+    });
     let week = compute_week_availability(
         Midnight::new(start.millis()).map_err(invalid)?,
         labels.each_ref().map(String::as_str),
@@ -322,16 +348,11 @@ fn computed(
         &windows,
     )
     .map_err(invalid)?;
-    let day = &week[at.0.weekday().num_days_from_monday() as usize];
-    let date = at.0.date_naive();
+    let day = &week[at.0.weekday().to_monday_zero_offset() as usize];
+    let date = at.0.date();
     if status {
         let busy = !occupied(store, scope, Range::Inclusive { from: at, to: at })?.is_empty();
-        let midnight = Midnight::new(
-            date.and_time(chrono::NaiveTime::MIN)
-                .and_utc()
-                .timestamp_millis(),
-        )
-        .map_err(invalid)?;
+        let midnight = Midnight::new(utc::millis(date.at(0, 0, 0, 0))).map_err(invalid)?;
         let status = resolve_status_from_slots(at.millis(), midnight, &day.slots, busy);
         return Ok(Response {
             status: 200,
@@ -398,7 +419,12 @@ fn dispatch(
     let scope = Scope { org, user };
     let body = req.body;
     let query = req.query;
-    let weekly_date = || monday(parse(&query["weekStartDate"], "Missing or invalid params")?);
+    let weekly_date = || {
+        monday(input_date(
+            &query["weekStartDate"],
+            "Missing or invalid params",
+        )?)
+    };
     match (req.method, route) {
         ("GET", "base") => Ok(data(checked_base(store, scope)?)),
         ("GET", "base/all") => {
@@ -444,7 +470,7 @@ fn dispatch(
             if body["weekStartDate"].is_null() || body["weekStartDate"] == "" {
                 return Err(message(400, "Missing fields"));
             }
-            let start = monday(parse(&body["weekStartDate"], "Invalid date")?)?;
+            let start = monday(input_date(&body["weekStartDate"], "Invalid date")?)?;
             let mut rows = checked_week(store, scope, start)?
                 .map(|w| w.overrides)
                 .unwrap_or_default();
@@ -477,15 +503,15 @@ fn dispatch(
         }
         ("GET", "occupancy") => {
             let range = Range::Open {
-                from: parse(&query["startDate"], "Missing filters")?,
-                to: parse(&query["endDate"], "Missing filters")?,
+                from: input_date(&query["startDate"], "Missing filters")?,
+                to: input_date(&query["endDate"], "Missing filters")?,
             };
             Ok(data(occupied(store, scope, range)?))
         }
         ("GET", "final") => computed(
             store,
             scope,
-            parse(&query["referenceDate"], "Missing parameters")?,
+            input_date(&query["referenceDate"], "Missing parameters")?,
             false,
         ),
         ("GET", "status") => computed(store, scope, req.now, true),

@@ -168,7 +168,7 @@ fn accept(
              "formIds"=ARRAY(SELECT jsonb_array_elements_text($3->'formIds')),
              "caseId"=$6, "encounterId"=$7, "updatedAt"=now() AT TIME ZONE 'UTC'
            WHERE "organisationId"=$1 AND id=$2 AND status IN ('REQUESTED','UPCOMING')"#,
-        &[&org,&id,&input,&start.0.naive_utc(),&end.0.naive_utc(),&case,&encounter],
+        &[&org,&id,&input,&start.0,&end.0,&case,&encounter],
         Some(1),
     )?;
     Ok(())

@@ -2,13 +2,6 @@ use super::*;
 use menu::*;
 use palette::Surface;
 use yc_desktop::tabs::Action;
-fn compare(name: &str, v: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&v).unwrap())
-        .map(|b| format!("{b:02x}"))
-        .join("");
-    println!("DIGEST {name} {digest}");
-    assert_eq!(digest, expected)
-}
 struct Shell {
     lab: Lab,
     platform: Platform,

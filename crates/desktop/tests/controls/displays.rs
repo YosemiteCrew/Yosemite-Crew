@@ -31,13 +31,6 @@ fn displays() -> Vec<Display> {
         },
     ]
 }
-fn compare(name: &str, v: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&v).unwrap())
-        .map(|b| format!("{b:02x}"))
-        .join("");
-    println!("DIGEST {name} {digest}");
-    assert_eq!(digest, expected, "{name}");
-}
 fn coords(a: Area) -> Value {
     json!({"x":a.x as i64,"y":a.y as i64,"width":a.width as i64,"height":a.height as i64})
 }

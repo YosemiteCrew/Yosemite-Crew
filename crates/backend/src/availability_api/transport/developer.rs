@@ -88,7 +88,9 @@ fn handle(
     presented: Presented,
     digest: &Digest,
 ) -> Response {
-    let now = req.now.0.into();
+    let Some(now) = req.now.system_time() else {
+        return failed();
+    };
     let verified = meter::verify(db, &presented.value, now, digest);
     drop(presented.value);
     let identity = match verified {

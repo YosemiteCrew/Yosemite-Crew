@@ -8,8 +8,8 @@ use super::{
     Client, CreditNote, Deposit, Invoice, Payment, Receipt, ReceiptRefund, Refund, Revision,
     StatementInput, key,
 };
-use chrono::{DateTime, NaiveDateTime};
 use jiff::Timestamp;
+use jiff::civil::DateTime;
 use postgres::{Row, Transaction, types::FromSqlOwned};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -37,16 +37,14 @@ const MAX: usize = 10_000;
 fn field<T: FromSqlOwned>(r: &Row, name: &str) -> Read<T> {
     r.try_get(name).map_err(|_| Invalid)
 }
-fn instant(d: NaiveDateTime) -> Read<Timestamp> {
-    Timestamp::from_millisecond(d.and_utc().timestamp_millis()).map_err(|_| Invalid)
+fn instant(d: DateTime) -> Read<Timestamp> {
+    Timestamp::from_millisecond(crate::utc::millis(d)).map_err(|_| Invalid)
 }
 fn date(r: &Row, name: &str) -> Read<Timestamp> {
     instant(field(r, name)?)
 }
 fn optional(r: &Row, name: &str) -> Read<Option<Timestamp>> {
-    field::<Option<NaiveDateTime>>(r, name)?
-        .map(instant)
-        .transpose()
+    field::<Option<DateTime>>(r, name)?.map(instant).transpose()
 }
 fn number(r: &Row, name: &str) -> Read<f64> {
     let n: f64 = field(r, name)?;
@@ -158,9 +156,7 @@ pub fn load(
     period_end: Timestamp,
     generated_at: Timestamp,
 ) -> Read<StatementInput> {
-    let end = DateTime::from_timestamp_millis(period_end.as_millisecond())
-        .ok_or(Invalid)?
-        .naive_utc();
+    let end = crate::utc::from_millis(period_end.as_millisecond()).ok_or(Invalid)?;
     let mut a = Account::history(tx, organisation_id, parent_id, end)?;
     let mut receipts = a.journal(tx, organisation_id, end, period_end)?;
     let ids = a.eligible(period_start, period_end, &receipts);

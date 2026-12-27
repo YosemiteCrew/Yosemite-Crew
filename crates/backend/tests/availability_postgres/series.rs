@@ -597,6 +597,7 @@ fn unsupported_calendar_bounds_never_release_a_reservation() {
         ("2026-03-22", "7000-01-01"),
         ("+010000-01-01", "+010000-01-02"),
         ("9999-12-29", "9999-12-30"),
+        ("9999-12-31T23:00:00Z", "9999-12-31T23:15:00Z"),
     ] {
         attempt(&mut db, start, end);
     }
@@ -610,6 +611,21 @@ fn unsupported_calendar_bounds_never_release_a_reservation() {
         )
         .unwrap();
         attempt(&mut db, "2026-03-22", "2026-03-23");
+    }
+}
+
+#[test]
+fn preview_and_save_reject_an_out_of_range_end_before_changing_a_series() {
+    let (cluster, mut db) = setup();
+    db.batch_execute(r#"UPDATE "Appointment" SET "endTime"='10000-01-01' WHERE id='two'"#)
+        .unwrap();
+    let before = snapshot(&mut db);
+    for (method, path) in [("POST", PREVIEW), ("PATCH", MOVE)] {
+        assert_eq!(
+            cluster.request("staff", method, path, body(), 400),
+            json!({"message":"Valid startTime and endTime are required."})
+        );
+        assert_eq!(snapshot(&mut db), before);
     }
 }
 

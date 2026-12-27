@@ -1,6 +1,6 @@
 use super::{CACHE, NO_STORE, Reply, decode, json_response, repository};
-use chrono::{Datelike, NaiveDateTime, Timelike};
 use http::Request;
+use jiff::civil::DateTime;
 use serde::Deserialize;
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Value, json};
@@ -86,9 +86,9 @@ fn generated(raw: &str) -> Option<i64> {
         if stamp.len() == 16 { ":00" } else { "" }
     );
     let pattern = "%Y-%m-%d %H:%M:%S";
-    let at = NaiveDateTime::parse_from_str(&value, pattern).ok()?;
-    (at.year() >= 100 && at.nanosecond() == 0 && at.format(pattern).to_string() == value)
-        .then(|| at.and_utc().timestamp_millis())
+    let at = DateTime::strptime(pattern, &value).ok()?;
+    (at.year() >= 100 && at.subsec_nanosecond() == 0 && at.strftime(pattern).to_string() == value)
+        .then(|| crate::utc::millis(at))
 }
 
 // Object.values enumerates integer indexes first, then names in input order.

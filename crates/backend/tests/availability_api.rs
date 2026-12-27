@@ -7,6 +7,181 @@ mod wire;
 fn instant(s: &str) -> Timestamp {
     serde_json::from_value(json!(s)).unwrap()
 }
+
+#[test]
+fn submillisecond_times_keep_the_earlier_instant_on_both_sides_of_the_epoch() {
+    for (input, ms, output) in [
+        (
+            "1969-12-31T23:59:59.999999999Z",
+            -1,
+            "1969-12-31T23:59:59.999Z",
+        ),
+        (
+            "1969-12-31T23:59:58.000000001Z",
+            -2000,
+            "1969-12-31T23:59:58.000Z",
+        ),
+        (
+            "1970-01-01T00:00:00.000999999Z",
+            0,
+            "1970-01-01T00:00:00.000Z",
+        ),
+        (
+            "1970-01-01T00:00:00.1239999999Z",
+            123,
+            "1970-01-01T00:00:00.123Z",
+        ),
+    ] {
+        let value = instant(input);
+        assert_eq!(value.millis(), ms);
+        assert_eq!(Timestamp::from_millis(ms), Some(value));
+        assert_eq!(json!(value), output);
+    }
+}
+
+#[test]
+fn offsets_normalize_before_selecting_the_utc_calendar_day() {
+    for (input, expected) in [
+        ("2024-03-01T00:29:00+05:30", "2024-02-29T18:59:00.000Z"),
+        ("2024-02-29 23:59:59.02-03:30", "2024-03-01T03:29:59.020Z"),
+        ("2016-12-31T23:59:60.5Z", "2017-01-01T00:00:00.500Z"),
+        ("2026-01-05t00:00:00z", "2026-01-05T00:00:00.000Z"),
+        ("0001-01-01", "0001-01-01T00:00:00.000Z"),
+        ("9999-12-31T23:59:59.999Z", "9999-12-31T23:59:59.999Z"),
+    ] {
+        assert_eq!(json!(instant(input)), expected, "{input}");
+    }
+}
+
+#[test]
+fn malformed_clock_readings_do_not_become_default_schedule_dates() {
+    for input in [
+        "",
+        "2025-02-29",
+        "2024/03/01T12:23:59Z",
+        "2024-03/01T12:23:59Z",
+        "2024-03-01_12:23:59Z",
+        "2024-03-01T12-23:59Z",
+        "2024-03-01T12:23-59Z",
+        "2024-03-01T00:00:00",
+        "2024-03-01T00:00:00.Z",
+        "2024-03-01T00:00:00+24:00",
+        "2024-03-01T00:00:00-03:60",
+        "2024-03-01T00:00:00+0300",
+        "2024-03-01T00:00:00.1Z[UTC]",
+        "2024-03-01T00:00:61Z",
+        "2024-03-01T00:00:0éZ",
+        "2024-03-01T00:00:éZ",
+    ] {
+        assert!(
+            serde_json::from_value::<Timestamp>(json!(input)).is_err(),
+            "{input}"
+        );
+    }
+    for ms in [i64::MIN, i64::MAX] {
+        assert!(Timestamp::from_millis(ms).is_none());
+    }
+}
+#[test]
+fn signed_utc_dates_round_trip_without_accepting_noncanonical_years() {
+    for s in [
+        "-009999-01-01T00:00:00.000Z",
+        "-000400-02-29T23:59:59.999Z",
+        "-000001-12-31T23:59:59.999Z",
+    ] {
+        let stamp = instant(s);
+        assert_eq!(json!(stamp), s);
+        assert_eq!(Timestamp::from_millis(stamp.millis()), Some(stamp));
+    }
+    for s in [
+        "-000000-01-01T00:00:00.000Z",
+        "-000001-01-01T00:00:00.000+00:00",
+        "-000001-01-01T00:00:00.0012Z",
+        "-000001-01-01T00:00:00.000",
+        "-000001-02-29T00:00:00.000Z",
+    ] {
+        assert!(
+            serde_json::from_value::<Timestamp>(json!(s)).is_err(),
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn occupancy_preserves_original_fractional_milliseconds_and_display_years() {
+    let mut db = Store::default();
+    for (input, stored) in [
+        (
+            "1969-12-31T23:59:59.0001000000Z",
+            "1969-12-31T23:59:59.001Z",
+        ),
+        (
+            "1970-01-01T00:00:00.00123456789Z",
+            "1970-01-01T00:00:00.123Z",
+        ),
+        (
+            "1970-01-01T00:00:00.000000000001Z",
+            "1970-01-01T00:00:00.000Z",
+        ),
+        (
+            "1970-01-01T00:00:00.012345678+05:30",
+            "1969-12-31T18:30:00.012Z",
+        ),
+        ("0000-01-01 00:00:00Z", "2000-01-01T00:00:00.000Z"),
+        ("0002-01-02 00:00:00Z", "2002-02-01T00:00:00.000Z"),
+        ("0032-03-04 00:00:00Z", "2032-03-04T00:00:00.000Z"),
+        ("0050-03-04 00:00:00Z", "1950-03-04T00:00:00.000Z"),
+        ("0002-01-02T00:00:00Z", "0002-01-02T00:00:00.000Z"),
+    ] {
+        let mut row = event();
+        row["startTime"] = json!(input);
+        row["endTime"] = json!("2099-12-31T23:59:59Z");
+        db.send("POST", "occupancy", row, 201);
+        let saved = &db.rows.last().unwrap().occupancy;
+        assert_eq!(json!(saved.start_time), stored, "{input}");
+        assert_eq!(json!(saved.end_time), "2099-12-31T23:59:59.000Z");
+    }
+}
+
+#[test]
+fn invalid_clock_values_fail_before_single_and_bulk_writes_or_schedule_reads() {
+    let mut db = Store {
+        failed: true,
+        ..Store::default()
+    };
+    for s in [
+        "2016-12-31T23:59:60.5Z",
+        "0013-01-01 00:00:00Z",
+        "0031-03-04 00:00:00Z",
+        "0001-12-00 00:00:00Z",
+        "00xx-12-01 00:00:00Z",
+        "0000xxxxxx 00:00:00Z",
+        "0000-12x01 00:00:00Z",
+    ] {
+        let mut row = event();
+        row["endTime"] = json!(s);
+        assert_eq!(
+            db.send("POST", "occupancy", row.clone(), 400),
+            json!({"message":"Invalid payload"})
+        );
+        let body = json!({"organisationId":"clinic","userId":"staff","occupancies":[event(),row]});
+        assert_eq!(
+            db.send("POST", "occupancy/bulk", body, 400),
+            json!({"message":"Invalid occupancy payload"})
+        );
+        assert_eq!(
+            db.send("GET", "final", json!({"referenceDate":s}), 400),
+            json!({"message":"Missing parameters"})
+        );
+        assert_eq!(
+            db.send("GET", "weekly", json!({"weekStartDate":s}), 400),
+            json!({"message":"Missing or invalid params"})
+        );
+    }
+    assert!(db.rows.is_empty());
+    assert_eq!(db.writes, 0);
+}
+
 const MON: &str = "2026-01-05";
 const NOW: &str = "2026-01-05T10:00:00.123Z";
 fn monday() -> Value {
@@ -490,16 +665,32 @@ fn current_occupancy_uses_both_inclusive_edges_but_list_excludes_touching_rows()
 }
 
 #[test]
+fn incomplete_weeks_are_distinct_from_unreadable_dates() {
+    let mut db = Store {
+        failed: true,
+        ..Store::default()
+    };
+    for ms in [-377_705_116_800_000_i64, 253_402_214_400_000] {
+        assert_eq!(Timestamp::from_millis(ms).unwrap().millis(), ms);
+        let body = db.send("GET", "final", json!({"referenceDate":ms}), 400);
+        assert_eq!(body, json!({"message":"Invalid date"}));
+    }
+    for ms in [-377_705_116_800_001_i64, 253_402_300_800_000] {
+        assert!(Timestamp::from_millis(ms).is_none());
+        let body = db.send("GET", "final", json!({"referenceDate":ms}), 400);
+        assert_eq!(body, json!({"message":"Missing parameters"}));
+    }
+    assert_eq!(db.writes, 0);
+}
+
+#[test]
 fn invalid_week_bounds_and_incomplete_paths_fail_before_storage() {
     let mut db = Store {
         failed: true,
         ..Store::default()
     };
-    for day in [chrono::NaiveDate::MIN, chrono::NaiveDate::MAX] {
-        let reference = day
-            .and_time(chrono::NaiveTime::MIN)
-            .and_utc()
-            .timestamp_millis();
+    // UTC midnight at the original parser's earliest and latest calendar dates.
+    for reference in [-8_334_601_228_800_000_i64, 8_210_266_790_400_000] {
         let result = db.call(
             "both",
             "GET",

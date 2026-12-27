@@ -106,12 +106,13 @@ impl Report {
         let result = match self {
             Self::Keys => keys(&mut tx, owner),
             Self::Subscription => subscription(&mut tx, owner),
-            Self::Usage => usage_for_owner(
-                &mut tx,
-                owner,
-                request.query["period"].as_str(),
-                request.now.0.into(),
-            ),
+            Self::Usage => request
+                .now
+                .system_time()
+                .ok_or(Error::Storage)
+                .and_then(|now| {
+                    usage_for_owner(&mut tx, owner, request.query["period"].as_str(), now)
+                }),
         };
         match result {
             Ok(value) if tx.commit().is_ok() => data(value),

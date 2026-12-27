@@ -2,13 +2,6 @@ use super::*;
 use shortcuts::*;
 use std::sync::{Arc, Mutex};
 
-fn compare(name: &str, v: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&v).unwrap())
-        .map(|b| format!("{b:02x}"))
-        .join("");
-    println!("DIGEST {name} {digest}");
-    assert_eq!(digest, expected)
-}
 #[test]
 fn definitions() {
     let global:Vec<_>=SHORTCUTS.iter().map(|a|json!({"id":a.id,"label":a.label,"description":a.description,"accelerator":a.accelerator})).collect();

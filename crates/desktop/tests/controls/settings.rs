@@ -1,4 +1,3 @@
-use openssl::sha::sha256;
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::{
@@ -154,7 +153,7 @@ type App = Desktop<Profile>;
 fn fixture() -> TempDir {
     let d = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir()
+        .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
         .unwrap();
     fs::write(d.path().join("auth-hint.json"), br#"{"signedIn":true}"#).unwrap();
     d
@@ -236,12 +235,7 @@ fn canonical(v: &mut Value) {
 }
 fn compare(group: &str, mut rows: Vec<Value>, expected: &str) {
     rows.iter_mut().for_each(canonical);
-    let digest = sha256(&serde_json::to_vec(&rows).unwrap())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    println!("DIGEST {group} {} {digest}", rows.len());
-    assert_eq!(digest, expected)
+    super::compare(group, Value::Array(rows), expected)
 }
 
 #[test]

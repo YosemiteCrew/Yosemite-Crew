@@ -8,7 +8,7 @@ impl Account {
         &mut self,
         tx: &mut Transaction<'_>,
         org: &str,
-        end: NaiveDateTime,
+        end: DateTime,
         cutoff: Timestamp,
     ) -> Read<Vec<Receipt>> {
         let ids: Vec<_> = self.positions.keys().cloned().collect();

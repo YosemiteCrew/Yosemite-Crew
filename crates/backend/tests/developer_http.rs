@@ -79,6 +79,10 @@ fn get(path: &str, key: &str) -> Input {
 }
 
 fn run(store: &Arc<Cluster>, request: Input) -> (u16, Value, usize) {
+    run_at(store, request, 1735689600000)
+}
+
+fn run_at(store: &Arc<Cluster>, request: Input, millis: i64) -> (u16, Value, usize) {
     let store = Arc::clone(store);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -88,7 +92,7 @@ fn run(store: &Arc<Cluster>, request: Input) -> (u16, Value, usize) {
             let response = server()
                 .route(
                     request,
-                    Timestamp::from_millis(1735689600000).unwrap(),
+                    Timestamp::from_millis(millis).unwrap(),
                     move || Ok(Box::new(store.session(false))),
                 )
                 .await
@@ -111,6 +115,25 @@ fn run(store: &Arc<Cluster>, request: Input) -> (u16, Value, usize) {
 
 fn count(db: &mut postgres::Client) -> i32 {
     db.query_one(r#"SELECT coalesce(sum("callCount"),0)::integer FROM "DeveloperApiUsage" WHERE "ownerUserId"='member' AND "billingPeriod"='2025-01'"#,&[]).unwrap().get(0)
+}
+
+#[test]
+fn usage_follows_each_utc_month_boundary_to_the_millisecond() {
+    let (store, mut db) = fixture();
+    for (millis, period) in [
+        (-1, "1969-12"),
+        (0, "1970-01"),
+        (1, "1970-01"),
+        (1_735_689_599_999, "2024-12"),
+        (1_735_689_600_000, "2025-01"),
+        (1_735_689_600_001, "2025-01"),
+    ] {
+        let (status, body, _) = run_at(&store, get("usage", "yc_first"), millis);
+        assert_eq!(status, 200);
+        assert_eq!(body["data"]["billingPeriod"], period);
+        assert_eq!(body["data"]["callCount"], 0);
+    }
+    assert_eq!(count(&mut db), 0);
 }
 
 #[test]

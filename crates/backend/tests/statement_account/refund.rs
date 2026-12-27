@@ -1,11 +1,11 @@
 use super::{Cluster, migrated};
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 use postgres::Client;
 use serde_json::{Value, json};
 use std::sync::Barrier;
 use yc_backend::refund::{Error, Movement, Outcome, Refund, record_refund};
 
-fn instant(s: &str) -> NaiveDateTime {
+fn instant(s: &str) -> DateTime {
     s.parse().unwrap()
 }
 
@@ -141,7 +141,7 @@ fn snapshot(db: &mut Client) -> Value {
     .unwrap()
     .get(0)
 }
-fn refunded_at(db: &mut Client) -> NaiveDateTime {
+fn refunded_at(db: &mut Client) -> DateTime {
     db.query_one(r#"SELECT "recordedAt" FROM "InvoiceRevision" WHERE "invoiceId"='visit' AND status='REFUNDED'"#,&[]).unwrap().get(0)
 }
 
@@ -646,9 +646,9 @@ fn the_last_refunded_revision_wins_a_millisecond_tie_by_integer_id() {
         .unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(
-        rows[0].get::<_, NaiveDateTime>(1),
+        rows[0].get::<_, DateTime>(1),
         instant("2024-01-11T00:00:00")
     );
     assert_eq!(rows[1].get::<_, i64>(0), 9_007_199_254_740_993);
-    assert_eq!(rows[1].get::<_, NaiveDateTime>(1), r.occurred_at.unwrap());
+    assert_eq!(rows[1].get::<_, DateTime>(1), r.occurred_at.unwrap());
 }

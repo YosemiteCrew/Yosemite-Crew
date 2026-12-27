@@ -1,7 +1,8 @@
 //! The original service parses reversal metadata with new Date in UTC.
 //! PostgreSQL timestamps elsewhere are typed and never pass through here.
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use crate::utc;
 use jiff::Timestamp;
+use jiff::civil::{Date, DateTime};
 
 fn pair(s: &str) -> Option<i64> {
     if s.len() != 2 || !s.as_bytes().iter().all(u8::is_ascii_digit) {
@@ -79,24 +80,20 @@ fn iso(s: &str) -> Option<i64> {
         return None;
     }
     // JS normalizes e.g. February 31 into March, but rejects days > 31.
-    let start = NaiveDate::from_ymd_opt(year, month as u32, 1)?.and_time(chrono::NaiveTime::MIN);
-    Some(start.and_utc().timestamp_millis() + (day - 1) * 86_400_000 + clock(&s[10..])?)
+    let start = Date::new(year, month as i8, 1).ok()?.at(0, 0, 0, 0);
+    Some(utc::millis(start) + (day - 1) * 86_400_000 + clock(&s[10..])?)
 }
 
 fn legacy(s: &str) -> Option<i64> {
-    if let Ok(t) = DateTime::parse_from_rfc2822(s) {
-        return Some(t.timestamp_millis());
+    if let Ok(t) = jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(s) {
+        return Some(utc::millis(jiff::tz::Offset::UTC.to_datetime(t)));
     }
     for format in ["%m/%d/%Y", "%Y/%m/%d", "%B %d, %Y", "%b %d, %Y"] {
-        if let Ok(d) = NaiveDate::parse_from_str(s, format) {
-            return Some(
-                d.and_time(chrono::NaiveTime::MIN)
-                    .and_utc()
-                    .timestamp_millis(),
-            );
+        if let Ok(d) = Date::strptime(format, s) {
+            return Some(utc::millis(d.at(0, 0, 0, 0)));
         }
-        if let Ok(t) = NaiveDateTime::parse_from_str(s, &format!("{format} %H:%M:%S")) {
-            return Some(t.and_utc().timestamp_millis());
+        if let Ok(t) = DateTime::strptime(format!("{format} %H:%M:%S"), s) {
+            return Some(utc::millis(t));
         }
     }
     None

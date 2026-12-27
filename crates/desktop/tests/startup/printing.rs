@@ -206,12 +206,6 @@ fn finish(w: &App, h: &mut Shell) -> Result<(), Error> {
 fn trace(mode: &str, v: Value) {
     println!("PRINT {}", json!([mode, v]));
 }
-fn check(rows: Value, expected: &str) {
-    let digest = openssl::sha::sha256(&serde_json::to_vec(&rows).unwrap())
-        .map(|x| format!("{x:02x}"))
-        .join("");
-    assert_eq!(digest, expected)
-}
 #[test]
 fn menu_to_native() {
     let mut rows = vec![];
@@ -248,7 +242,8 @@ fn menu_to_native() {
         trace(mode, json!(h.calls));
         rows.push(h.calls);
     }
-    check(
+    compare(
+        "print menu",
         json!(rows),
         "bb1a26158d84606176d0f32516fc12bcd595b50da5465a0c522c1d374aedc468",
     );
@@ -396,7 +391,8 @@ fn jobs_and_labels() {
         values
     ]);
     trace("services", row.clone());
-    check(
+    compare(
+        "printing services",
         row,
         "2cdc660d2982c5166bca3dd1d3671f23b8ce9b2db7ca8bfa022821227d373832",
     );
@@ -428,7 +424,8 @@ fn startup_captures_absent_services() {
         native.jobs.pending().len()
     ]));
     trace("startup", json!(h.calls));
-    check(
+    compare(
+        "printing startup",
         json!(h.calls),
         "06ff936e690ec5bcf9742de0a0183627e982f0185eb681235701935dce6388b7",
     );

@@ -52,14 +52,18 @@ fn chunk_size(root: &Dir, asset: &str) -> io::Result<u64> {
     Ok(metadata.len())
 }
 
+fn add_bytes(bytes: u64, next: u64) -> io::Result<u64> {
+    bytes
+        .checked_add(next)
+        .ok_or_else(|| Error::other("Route size overflow"))
+}
+
 fn row<'a>(root: &Dir, route: &str, chunks: impl Iterator<Item = &'a str>) -> io::Result<Route> {
     let mut count = 0;
     let mut bytes = 0u64;
     for chunk in chunks.filter(|s| s.ends_with(".js")) {
         count += 1;
-        bytes = bytes
-            .checked_add(chunk_size(root, chunk)?)
-            .ok_or_else(|| Error::other("Route size overflow"))?;
+        bytes = add_bytes(bytes, chunk_size(root, chunk)?)?;
     }
     let route = route
         .strip_prefix("app/")
@@ -178,4 +182,13 @@ pub fn collect(workspace: &Dir) -> io::Result<(&'static str, Vec<Route>)> {
     }
     routes.sort_by_key(|route| Reverse(route.total_bytes));
     Ok((source, routes))
+}
+
+#[test]
+fn route_totals_reject_overflow_instead_of_wrapping() {
+    assert_eq!(add_bytes(u64::MAX - 1, 1).unwrap(), u64::MAX);
+    assert_eq!(
+        add_bytes(u64::MAX, 1).unwrap_err().to_string(),
+        "Route size overflow"
+    );
 }

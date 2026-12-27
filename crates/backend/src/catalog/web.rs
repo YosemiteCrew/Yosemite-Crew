@@ -45,7 +45,7 @@ fn failure(e: Error, fallback: &str) -> Reply {
     if let Some(code) = e.code {
         let mut error = json!({"code":code,"message":e.message});
         if let Some(details) = e.details {
-            error["details"] = details
+            error["details"] = *details
         }
         return reply(e.status, json!({"error":error}));
     }

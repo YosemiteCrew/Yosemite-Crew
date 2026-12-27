@@ -158,7 +158,7 @@ fn area() -> Rect {
 fn fixture(signed: bool) -> TempDir {
     let d = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir()
+        .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
         .unwrap();
     if signed {
         fs::write(d.path().join(HINT), r#"{"signedIn":true}"#).unwrap()
