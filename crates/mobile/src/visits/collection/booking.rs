@@ -4,6 +4,7 @@ use super::super::{
 };
 use super::{Access, Collection, CollectionHost, Error, Session, V, Visits, field};
 use std::sync::{Arc, Weak};
+use yc_shared::companion::Date;
 
 /// Current account's display fields only. Never include authentication data.
 pub struct Directory<'a> {
@@ -39,13 +40,20 @@ pub trait BookingHost: CollectionHost + ChangeHost {
     /// Report token expiry separately through fresh_access.
     fn current(&self) -> bool;
     fn directory(&self) -> Directory<'_>;
-    /// Match Date parsing and toISOString, including invalid date rejection.
-    fn parse_ms(&self, instant: &str) -> Option<i64>;
-    fn iso(&self, ms: i64) -> Option<String>;
+    /// Resolve a zone-free clock reading using the device calendar and its
+    /// rules for skipped or repeated local times. No device means no instant.
+    fn resolve_local(&self, _wall_time: &str) -> Option<Date> {
+        None
+    }
+    fn parse_ms(&self, instant: &str) -> Option<i64> {
+        Date::parse_with_local(instant, &|wall| self.resolve_local(wall)).map(|d| d.unix_ms())
+    }
+    fn iso(&self, ms: i64) -> Option<String> {
+        Date::from_unix_ms(ms).map(|d| d.as_iso().to_owned())
+    }
     /// Booking dates have already been normalized to UTC by the host calendar.
     fn to_fhir(&self, model: AppointmentModel) -> Result<Fhir, Error> {
-        let now: yc_shared::companion::Date =
-            self.now_iso().parse().map_err(|_| Error::Malformed)?;
+        let now: Date = self.now_iso().parse().map_err(|_| Error::Malformed)?;
         let current = || now.clone();
         let clock = yc_shared::appointment::AppointmentClock::utc(&current);
         super::super::fhir::booking(model.0, &clock).map(Fhir)
@@ -172,7 +180,9 @@ fn prepare(host: &impl BookingHost, p: &V) -> Option<V> {
     } else {
         start.checked_add(900_000)?
     };
-    let minutes = ((i128::from(end) - i128::from(start) + 30_000).div_euclid(60_000)).max(1) as i64;
+    // A span across the full Date range can exceed exact integer precision
+    // in JavaScript. Match its subtraction and division before rounding.
+    let minutes = ((end as f64 - start as f64) / 60_000.0).round().max(1.0) as i64;
     Some(model(
         p,
         host.directory(),

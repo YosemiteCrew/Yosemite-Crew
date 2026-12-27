@@ -3,9 +3,28 @@ use std::str::FromStr;
 
 /// A UTC instant with millisecond precision. Partial FHIR dates start at
 /// midnight on the first day of the specified month or year.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Date(String);
+pub struct Date {
+    iso: String,
+    millis: i64,
+}
+
+impl Serialize for Date {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_iso())
+    }
+}
+
+const DAY_MS: i64 = 86_400_000;
+const LIMIT: i64 = 100_000_000 * DAY_MS;
+
+// Gregorian leap days through the preceding year, relative to 1970-01-01.
+// Euclidean division counts leap years consistently across year zero.
+fn january_first(year: i32) -> i64 {
+    let y = i64::from(year) - 1;
+    365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) - 719_162
+}
 
 impl Date {
     /// Delegate only offset-free clock readings to the caller. The callback
@@ -20,11 +39,11 @@ impl Date {
     }
 
     pub fn as_iso(&self) -> &str {
-        &self.0
+        &self.iso
     }
 
     pub(crate) fn day(&self) -> String {
-        self.0.split('T').next().unwrap().to_owned()
+        self.iso.split('T').next().unwrap().to_owned()
     }
 }
 
@@ -38,7 +57,7 @@ impl TryFrom<String> for Date {
 impl FromStr for Date {
     type Err = &'static str;
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        parse(value).map(Self).ok_or("Invalid time value")
+        parse(value).ok_or("Invalid time value")
     }
 }
 
@@ -97,7 +116,7 @@ fn days(year: i32, month: i32) -> i32 {
     }
 }
 
-fn parse(s: &str) -> Option<String> {
+fn parse(s: &str) -> Option<Date> {
     let (date, (minutes, second, ms)) = match s.split_once(['T', 't', ' ']) {
         Some((d, t)) => (d, clock(t)?),
         None => (s.strip_suffix(['Z', 'z']).unwrap_or(s), (0, 0, 0)),
@@ -108,9 +127,9 @@ fn parse(s: &str) -> Option<String> {
         _ => (1, 4, date),
     };
     let mut parts = date.split('-');
-    let mut year = sign * digits(parts.next()?, year_len)?;
-    let mut month = digits(parts.next().unwrap_or("01"), 2)?;
-    let mut day = digits(parts.next().unwrap_or("01"), 2)?;
+    let year = sign * digits(parts.next()?, year_len)?;
+    let month = digits(parts.next().unwrap_or("01"), 2)?;
+    let day = digits(parts.next().unwrap_or("01"), 2)?;
     if parts.next().is_some()
         || !(1..=12).contains(&month)
         || !(1..=31).contains(&day)
@@ -118,37 +137,56 @@ fn parse(s: &str) -> Option<String> {
     {
         return None;
     }
-    // ECMAScript normalizes day 29..31 even in shorter months.
-    day += minutes.div_euclid(1440);
-    if day < 1 {
-        month -= 1;
-        if month == 0 {
-            month = 12;
-            year -= 1;
-        }
-        day += days(year, month);
-    } else if day > days(year, month) {
-        day -= days(year, month);
-        month += 1;
-        if month == 13 {
-            month = 1;
-            year += 1;
-        }
+    // Adding the day and offset to the month start also handles rollover.
+    let mut epoch_day = january_first(year) + i64::from(day - 1);
+    for m in 1..month {
+        epoch_day += i64::from(days(year, m));
     }
-    let time = minutes.rem_euclid(1440);
-    if (year, month, day) < (-271821, 4, 20)
-        || (year, month, day, time, second, ms) > (275760, 9, 13, 0, 0, 0)
-    {
-        return None;
+    let time = (i64::from(minutes) * 60 + i64::from(second)) * 1000 + i64::from(ms);
+    Date::from_unix_ms(epoch_day * DAY_MS + time)
+}
+
+impl Date {
+    /// Signed milliseconds from 1970-01-01T00:00:00Z.
+    pub fn unix_ms(&self) -> i64 {
+        self.millis
     }
-    let y = if (0..=9999).contains(&year) {
-        format!("{year:04}")
-    } else {
-        format!("{year:+07}")
-    };
-    Some(format!(
-        "{y}-{month:02}-{day:02}T{:02}:{:02}:{second:02}.{ms:03}Z",
-        time / 60,
-        time % 60
-    ))
+
+    /// Construct a UTC instant within the inclusive JavaScript Date range.
+    pub fn from_unix_ms(millis: i64) -> Option<Self> {
+        if !(-LIMIT..=LIMIT).contains(&millis) {
+            return None;
+        }
+        let epoch_day = millis.div_euclid(DAY_MS);
+        let mut year = -271821;
+        let mut upper = 275761;
+        while year + 1 < upper {
+            let mid = year + (upper - year) / 2;
+            if january_first(mid) <= epoch_day {
+                year = mid;
+            } else {
+                upper = mid;
+            }
+        }
+        let mut day = (epoch_day - january_first(year)) as i32 + 1;
+        let mut month = 1;
+        while day > days(year, month) {
+            day -= days(year, month);
+            month += 1;
+        }
+        let y = if (0..=9999).contains(&year) {
+            format!("{year:04}")
+        } else {
+            format!("{year:+07}")
+        };
+        let time = millis.rem_euclid(DAY_MS);
+        let iso = format!(
+            "{y}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+            time / 3_600_000,
+            time / 60_000 % 60,
+            time / 1000 % 60,
+            time % 1000
+        );
+        Some(Self { iso, millis })
+    }
 }

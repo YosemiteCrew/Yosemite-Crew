@@ -135,8 +135,6 @@ impl ChangeHost for App {
     }
 }
 
-const START: &str = "2026-03-29T01:45:00.000Z";
-const END: &str = "2026-03-29T02:00:00.000Z";
 impl BookingHost for App {
     fn current(&self) -> bool {
         true
@@ -146,20 +144,6 @@ impl BookingHost for App {
             companions: self.0["companions"].as_array().unwrap(),
             employees: &[],
             user: &self.0["user"],
-        }
-    }
-    fn parse_ms(&self, instant: &str) -> Option<i64> {
-        match instant {
-            START | "2026-03-29T03:45:00+02:00" => Some(1_774_748_700_000),
-            END | "2026-03-29T04:00:00+02:00" => Some(1_774_749_600_000),
-            _ => None,
-        }
-    }
-    fn iso(&self, ms: i64) -> Option<String> {
-        match ms {
-            1_774_748_700_000 => Some(START.into()),
-            1_774_749_600_000 => Some(END.into()),
-            _ => None,
         }
     }
     fn post_once(&self, request: BookingPost) -> Result<Value, Error> {
@@ -183,19 +167,89 @@ fn create_posts_shared_resource_and_maps_the_response() {
             expected["start"] = original["data"]["startTime"].clone();
             expected["end"] = original["data"]["endTime"].clone();
         }
-        let app = App(json!({
-            "companions":[{"id":"pet","name":"Milo","category":"dog","breed":{"breedName":"Mixed"}}],
-            "user":parent.then(|| json!({"id":"owner","firstName":"Parent"})),
-            "expected":expected,
-        }));
-        let input = json!({
-            "businessId":"practice","companionId":"pet","employeeId":"  doctor ","employeeName":"Vet",
-            "serviceId":"consult","serviceName":"Checkup","specialityId":"general-care",
-            "specialityName":"General care","date":"2026-03-29","startTime":"03:45","endTime":"04:00",
-            "startTimeUtc":expected["start"],"endTimeUtc":expected["end"],
-            "concern":"Routine visit","appointmentKinds":["OUTPATIENT"],
-            "attachments":[{"key":"form","name":"Intake","contentType":"application/pdf"}]
-        });
+        let mut input = booking_input();
+        input["startTimeUtc"] = expected["start"].clone();
+        input["endTimeUtc"] = expected["end"].clone();
+        create(parent, expected, input);
+    }
+}
+
+fn booking_input() -> Value {
+    json!({
+        "businessId":"practice","companionId":"pet","employeeId":"  doctor ","employeeName":"Vet",
+        "serviceId":"consult","serviceName":"Checkup","specialityId":"general-care",
+        "specialityName":"General care","date":"2026-03-29","startTime":"03:45","endTime":"04:00",
+        "concern":"Routine visit","appointmentKinds":["OUTPATIENT"],
+        "attachments":[{"key":"form","name":"Intake","contentType":"application/pdf"}]
+    })
+}
+
+fn create(parent: bool, expected: Value, input: Value) {
+    let app = App(json!({
+        "companions":[{"id":"pet","name":"Milo","category":"dog","breed":{"breedName":"Mixed"}}],
+        "user":parent.then(|| json!({"id":"owner","firstName":"Parent"})),
+        "expected":expected,
+    }));
+    let mut state = Collection::new(Visits {
+        host: &app,
+        session: Session::Present,
+        platform: Platform::Other,
+        origin: Origin::Configured,
+    });
+    let ticket = state.begin_change(Change::Create(&input));
+    let done = state.send_change(ticket);
+    let result = state.finish_change(done).unwrap();
+    assert_eq!(result.appointment["id"], "visit");
+    assert_eq!(state.items()[0]["specialityId"], "general-care");
+    assert!(state.load("pet").unwrap().hydrated);
+}
+
+#[test]
+fn booking_calendar_handles_rollovers_and_rounds_elapsed_time() {
+    for (fields, start, end, minutes) in [
+        (
+            json!({"date":"2024-02-29","startTime":"23:55","endTime":null}),
+            "2024-02-29T23:55:00.000Z",
+            "2024-03-01T00:10:00.000Z",
+            15_i64,
+        ),
+        (
+            json!({"startTimeUtc":"2026-03-29T01:55:00+01:00","endTimeUtc":"2026-03-29T03:00:30+02:00"}),
+            "2026-03-29T01:55:00+01:00",
+            "2026-03-29T03:00:30+02:00",
+            6,
+        ),
+        (
+            json!({"startTimeUtc":"-271821-04-20T00:00Z","endTimeUtc":"+275760-09-12T23:59:29.999Z"}),
+            "-271821-04-20T00:00Z",
+            "+275760-09-12T23:59:29.999Z",
+            288_000_000_000,
+        ),
+    ] {
+        let mut input = booking_input();
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        let mut expected = fixture()["resource"].take();
+        expected["start"] = json!(start);
+        expected["end"] = json!(end);
+        expected["minutesDuration"] = json!(minutes);
+        create(true, expected, input);
+    }
+}
+
+#[test]
+fn unresolved_or_invalid_times_stop_before_post() {
+    let app = App(json!({"companions":[]}));
+    for input in [
+        json!({}),
+        json!({"date":"2024-13-01","startTime":"10:00"}),
+        json!({"startTimeUtc":"2026-03-29T02:30:00"}),
+        json!({"startTimeUtc":"2026-03-29T01:00Z","endTimeUtc":"invalid"}),
+        json!({"startTimeUtc":"+275760-09-13T00:00Z"}),
+        json!({"startTimeUtc":"-271821-04-19T23:59:59.999Z"}),
+    ] {
         let mut state = Collection::new(Visits {
             host: &app,
             session: Session::Present,
@@ -204,9 +258,10 @@ fn create_posts_shared_resource_and_maps_the_response() {
         });
         let ticket = state.begin_change(Change::Create(&input));
         let done = state.send_change(ticket);
-        let result = state.finish_change(done).unwrap();
-        assert_eq!(result.appointment["id"], "visit");
-        assert_eq!(state.items()[0]["specialityId"], "general-care");
-        assert!(state.load("pet").unwrap().hydrated);
+        assert_eq!(
+            state.finish_change(done).err().as_deref(),
+            Some("Invalid time value")
+        );
+        assert!(!state.loading && state.items().is_empty());
     }
 }
