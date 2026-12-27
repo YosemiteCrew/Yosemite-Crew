@@ -593,11 +593,9 @@ jobs:
       # session" and nothing else, which does not say whether the key is
       # revoked, the issuer id is wrong, or the role cannot upload builds. This
       # asks App Store Connect the same question directly and prints what it
-      # answers. It never fails the job: if the credentials are fine the upload
-      # is the real test, and if they are not the upload says so too, with less
-      # to go on.
+      # answers. A refusal stops the job here, where the reason is printed in
+      # full, rather than at the upload.
       - name: Check the App Store Connect key
-        continue-on-error: true
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -618,7 +616,11 @@ jobs:
             exit 1
           fi
 
-          xcrun altool --upload-app -f "${RUNNER_TEMP}/export/mobileAppYC.ipa" \
+          # The upload tool can print an error and still exit 0, so its output
+          # is checked as well as its status, and the step passes only when
+          # the tool reports that the upload succeeded.
+          bash scripts/ci/fail-on-reported-error.sh --expect '^UPLOAD SUCCEEDED' \
+            xcrun altool --upload-app -f "${RUNNER_TEMP}/export/mobileAppYC.ipa" \
             -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ISSUER_ID"
 
       - name: Remove restored secrets
