@@ -2,6 +2,7 @@ pub mod appointment;
 pub mod catalog;
 pub mod companion;
 pub mod parent;
+pub mod questionnaire;
 pub mod rooms;
 pub mod sync;
 
