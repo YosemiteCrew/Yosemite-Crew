@@ -4,5 +4,6 @@ pub mod daemon;
 pub mod navigation;
 pub mod queue;
 pub mod store;
+pub mod tabs;
 pub mod upload;
 pub mod window;
