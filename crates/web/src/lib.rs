@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use url::Url;
+pub mod billing;
 mod display;
 pub mod guard;
 pub mod home;
