@@ -128,6 +128,20 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo install cargo-llvm-cov --locked --version '=0.9.4'
+      - name: Prepare PostgreSQL 17 for compatibility tests
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=postgresql-17.12.tar.bz2
+          curl --fail --silent --show-error --output "$archive" "https://ftp.postgresql.org/pub/source/v17.12/$archive"
+          echo "9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55  $archive" | sha256sum -c -
+          tar -xjf "$archive"
+          cd postgresql-17.12
+          ./configure --quiet --prefix="$RUNNER_TEMP/pg17" --without-readline --with-ssl=openssl
+          make --silent --jobs=2
+          make --silent install
+          "$RUNNER_TEMP/pg17/bin/pg_config" --version
+          echo "$RUNNER_TEMP/pg17/bin" >> "$GITHUB_PATH"
       - run: cargo llvm-cov --locked --workspace --fail-under-lines 95 --fail-under-functions 95 --fail-under-regions 95
 
   mobile-version:
