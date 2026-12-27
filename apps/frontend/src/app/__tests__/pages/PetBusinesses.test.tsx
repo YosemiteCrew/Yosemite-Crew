@@ -29,7 +29,7 @@ jest.mock('@/app/features/marketing/site', () => ({
   ctaBandContainerStyle: () => ({}),
   HERO_VIDEOS: { petBusinesses: 'petBusinesses.mp4' },
   HERO_POSTERS: { petBusinesses: 'petBusinesses.jpg' },
-  RELEASES_LATEST_URL: 'https://github.com/YosemiteCrew/Yosemite-Crew/releases/latest',
+  DESKTOP_DOWNLOAD_URL: '/api/community/desktop-download',
 }));
 
 import { PetBusinesses } from '@/app/features/marketing/pages/PetBusinesses/PetBusinesses';
@@ -63,18 +63,12 @@ describe('PetBusinesses page', () => {
     expect(screen.getByTestId('hero-video')).toBeInTheDocument();
 
     const mac = screen.getByRole('link', { name: 'Download the macOS desktop app' });
-    expect(mac).toHaveAttribute(
-      'href',
-      'https://github.com/YosemiteCrew/Yosemite-Crew/releases/latest'
-    );
+    expect(mac).toHaveAttribute('href', '/api/community/desktop-download');
     expect(mac).toHaveAttribute('target', '_blank');
     expect(mac).toHaveAttribute('rel', 'noopener noreferrer');
 
     const win = screen.getByRole('link', { name: 'Download the Windows desktop app' });
-    expect(win).toHaveAttribute(
-      'href',
-      'https://github.com/YosemiteCrew/Yosemite-Crew/releases/latest'
-    );
+    expect(win).toHaveAttribute('href', '/api/community/desktop-download');
     expect(win).toHaveAttribute('target', '_blank');
     expect(win).toHaveAttribute('rel', 'noopener noreferrer');
   });
