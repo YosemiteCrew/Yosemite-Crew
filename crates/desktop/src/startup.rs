@@ -22,12 +22,14 @@ pub mod idle;
 #[cfg(unix)]
 pub mod pages;
 mod routing;
+pub mod settings;
 #[cfg(unix)]
 pub mod sync;
 use routing::Batch;
 
 #[derive(Clone, Copy)]
 pub enum FileKind {
+    Settings,
     Session,
     Hint,
     Locked,
@@ -35,6 +37,7 @@ pub enum FileKind {
 impl FileKind {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Settings => "settings.json",
             Self::Session => "tab-session.json",
             Self::Hint => "auth-hint.json",
             Self::Locked => "idle-locked",

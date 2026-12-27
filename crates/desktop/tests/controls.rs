@@ -563,3 +563,6 @@ fn missing_version_and_failed_dismissal_leave_settings_intact() {
     );
     assert!(h.log.borrow().is_empty());
 }
+
+#[path = "controls/settings.rs"]
+mod preferences;

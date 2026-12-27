@@ -29,6 +29,7 @@ pub struct Binding {
     frame: Frame,
     epoch: Key,
     trusted: bool,
+    pub(super) context: Option<settings::Context>,
 }
 impl Binding {
     pub fn target(self) -> (Key, Frame) {
@@ -49,6 +50,11 @@ pub type Settings = Map<String, Value>;
 /// Revalidate the binding atomically at native effects and settings commit.
 /// OpenSheet queues a fixed native message. Never evaluate renderer code.
 pub trait Native: Host {
+    /// Stable for this registration. A mounted adapter shares the profile
+    /// settings store with version commands, including during startup.
+    fn appearance(&self) -> Option<&dyn settings::Appearance> {
+        None
+    }
     fn frame(&self, key: Key, partition: &str) -> Option<(Frame, Caller<'_>)>;
     fn control(&mut self, source: Binding, op: Control) -> bool;
     fn version(&self) -> Result<String>;
@@ -89,7 +95,16 @@ impl<S: Storage> Desktop<S> {
             return Err(Error::Stale);
         }
         let (frame, caller) = h.frame(key, self.policy.partition()).ok_or(Error::Stale)?;
+        let context = h
+            .appearance()
+            .map(|a| a.context(key, w.active().map_or(0, |t| t.view)));
+        if context.is_some_and(|c| {
+            c.owner != frame.lifetime || c.target.is_some_and(|t| t.lifetime != c.owner)
+        }) {
+            return Err(Error::Stale);
+        }
         Ok(Binding {
+            context,
             key,
             frame,
             epoch: w.control_epoch,
@@ -98,7 +113,7 @@ impl<S: Storage> Desktop<S> {
     }
     fn current_control(&self, b: Binding, h: &dyn Native) -> Result<bool> {
         let now = self.bind_controls(b.key, h)?;
-        if now.frame != b.frame || now.epoch != b.epoch {
+        if now.frame != b.frame || now.epoch != b.epoch || now.context != b.context {
             return Err(Error::Stale);
         }
         Ok(b.trusted && now.trusted)
@@ -136,10 +151,10 @@ impl<S: Storage> Desktop<S> {
         h: &mut dyn Native,
     ) -> Result<Value> {
         let trusted = self.current_control(b, h)?;
-        if !INVOKE.contains(&id) {
+        if !INVOKE.contains(&id) && !settings::CHANNELS.contains(&id) {
             return Ok(failure("unknown-channel"));
         }
-        if id != SET && !args.is_empty() {
+        if id != SET && id != settings::SET && !args.is_empty() {
             return Ok(failure("unexpected-args"));
         }
         if !trusted {
@@ -147,7 +162,11 @@ impl<S: Storage> Desktop<S> {
         }
         let result = self.run_control(b, id, args, now, h);
         let after = self.inspect_control(b.key, h)?;
-        if !after.trusted || after.frame != b.frame || after.epoch != b.epoch {
+        if !after.trusted
+            || after.frame != b.frame
+            || after.epoch != b.epoch
+            || (id != DISMISS && after.context != b.context)
+        {
             return Err(Error::Stale);
         }
         match result {
@@ -156,7 +175,7 @@ impl<S: Storage> Desktop<S> {
             ok => ok,
         }
     }
-    fn guard_control(&self, b: Binding, h: &dyn Native) -> Result {
+    pub(super) fn guard_control(&self, b: Binding, h: &dyn Native) -> Result {
         self.current_control(b, h)?
             .then_some(())
             .ok_or(Error::Stale)
@@ -171,8 +190,18 @@ impl<S: Storage> Desktop<S> {
     ) -> Result<Value> {
         let key = b.key;
         match id {
+            settings::GET | settings::SET | settings::APPLY => {
+                return self.settings_request(b, id, args, h);
+            }
             GET => return h.version().map(Value::String),
             LAST => {
+                if let Some(c) = b.context {
+                    return if c.ready {
+                        self.version_read()
+                    } else {
+                        Ok(json!(""))
+                    };
+                }
                 return Ok(Value::String(
                     h.settings(true)?
                         .and_then(|s| s.get("lastSeenVersion")?.as_str().map(str::to_owned))
@@ -195,7 +224,19 @@ impl<S: Storage> Desktop<S> {
                 }
             }
             _ => {
-                if let Some(old) = h.settings(false)? {
+                if let Some(c) = b.context {
+                    if c.ready {
+                        let version = if id == DISMISS {
+                            h.version()?
+                        } else {
+                            args.first()
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .into()
+                        };
+                        self.version_save(b, h, &version)?;
+                    }
+                } else if let Some(old) = h.settings(false)? {
                     let value = if id == DISMISS {
                         h.version()?
                     } else {
