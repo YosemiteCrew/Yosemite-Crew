@@ -27,7 +27,7 @@ import {
   LINKEDIN_URL,
   MARKETING_LOGO,
   PLAY_STORE_URL,
-  RELEASES_LATEST_URL,
+  DESKTOP_DOWNLOAD_URL,
   TIKTOK_URL,
   X_URL,
 } from './assets';
@@ -385,7 +385,7 @@ function FooterApps({ stars }: Readonly<{ stars: string | null }>) {
       <div style={{ display: 'flex', gap: 56, flexWrap: 'wrap' }}>
         <AppColumn heading="Clinic desktop app">
           <a
-            href={RELEASES_LATEST_URL}
+            href={DESKTOP_DOWNLOAD_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="yc-appbadge"
@@ -396,7 +396,7 @@ function FooterApps({ stars }: Readonly<{ stars: string | null }>) {
             macOS
           </a>
           <a
-            href={RELEASES_LATEST_URL}
+            href={DESKTOP_DOWNLOAD_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="yc-appbadge"
