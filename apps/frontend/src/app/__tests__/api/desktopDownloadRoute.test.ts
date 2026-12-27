@@ -27,10 +27,13 @@ type Mocked = {
 
 const REPO = 'https://github.com/YosemiteCrew/Yosemite-Crew';
 const BASE = 'https://yosemitecrew.com/api/community/desktop-download';
+const asset = (name: string, state = 'uploaded') => ({ name, state });
+const INSTALLERS = [asset('Yosemite-Crew-mac-arm64.dmg'), asset('Yosemite-Crew-win-x64-setup.exe')];
 const release = (tag: string, published_at: string, extra: Record<string, unknown> = {}) => ({
   tag_name: tag,
   html_url: `${REPO}/releases/tag/${tag}`,
   published_at,
+  assets: /^v\d/.test(tag) ? INSTALLERS : [],
   ...extra,
 });
 
@@ -103,6 +106,25 @@ describe('newestDesktopReleaseUrl', () => {
     expect(
       newestDesktopReleaseUrl([release('desktop-manual-v1', '2026-12-27T00:00:00Z')])
     ).toBeNull();
+  });
+
+  it('skips a newer desktop release that lacks an installer for either system', () => {
+    const at = '2026-12-31T00:00:00Z';
+    const older = `${REPO}/releases/tag/v0.1.0-beta.8`;
+    const lacking = [
+      [],
+      undefined,
+      [asset('app.dmg')],
+      [asset('setup.exe')],
+      [asset('app.dmg'), asset('setup.exe', 'starter')],
+      [asset('app.dmg.blockmap'), asset('setup.exe.blockmap'), asset('latest.yml')],
+    ];
+    for (const assets of lacking) {
+      expect(newestDesktopReleaseUrl([release('v0.2.0', at, { assets }), ...MIXED])).toBe(older);
+    }
+    expect(newestDesktopReleaseUrl([release('v0.2.0', at), ...MIXED])).toBe(
+      `${REPO}/releases/tag/v0.2.0`
+    );
   });
 
   it('never returns an address outside this repo', () => {
