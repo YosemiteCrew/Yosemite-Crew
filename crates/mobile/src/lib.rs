@@ -1,9 +1,11 @@
 pub mod appointments;
 pub mod companions;
 pub mod configuration_startup;
+pub mod connectivity;
 pub mod due_reminders;
 pub mod forms;
 pub mod inbox;
+pub mod preferences;
 pub mod update_policy;
 pub mod update_sheet;
 pub mod visits;
