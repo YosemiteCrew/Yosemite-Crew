@@ -2,6 +2,7 @@
 pub(super) mod developer;
 mod finance;
 pub mod identity;
+mod inventory;
 mod locations;
 mod membership;
 mod series;
@@ -53,6 +54,9 @@ pub(super) fn web(
             Err(error) => return error.into(),
         };
         let auth = membership::Practitioner { user: &user, store };
+        if let Some(response) = inventory::handle(&auth, &request) {
+            return response;
+        }
         if let Some(result) = locations::handle(&auth, &request, organisations, order) {
             return result.unwrap_or_else(|error| error);
         }
