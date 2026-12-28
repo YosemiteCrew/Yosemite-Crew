@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use yc_mobile::task_record::{
     Host,
     collection::{Action, Collection, Scope},
-    draft::{Dose, DraftError, Form},
+    draft::{Dose, DraftError, Form, validation::Mode},
     map,
 };
 use yc_shared::companion::Date;
@@ -277,4 +277,162 @@ fn submitted_task_maps_back_to_the_same_local_schedule() {
     assert_eq!(fields["date"], "2026-03-08");
     assert_eq!(fields["time"], "00:00:00");
     assert_eq!(fields["reminderOptions"], "1-hour-prior");
+}
+
+const CREATE: Mode = Mode::Add { selected: true };
+
+fn standard() -> Form {
+    Form {
+        title: "Weekly task".into(),
+        assigned_to: Some("parent".into()),
+        date: Some(Device.now()),
+        frequency: Some("weekly".into()),
+        ..Form::default()
+    }
+}
+
+fn medication() -> Form {
+    Form {
+        health_task_type: Some("give-medication".into()),
+        ..standard()
+    }
+}
+
+fn errors(form: &Form, mode: Mode) -> Value {
+    Value::Object(form.validate(mode, &Device))
+}
+
+#[test]
+fn create_reports_the_first_missing_fields_in_screen_order() {
+    let form = Form {
+        sync_with_calendar: true,
+        ..Form::default()
+    };
+    let result = form.validate(Mode::Add { selected: false }, &Device);
+    let order: Vec<&str> = result.keys().map(String::as_str).collect();
+    assert_eq!(
+        order,
+        [
+            "category",
+            "title",
+            "assignedTo",
+            "calendarProvider",
+            "date",
+            "frequency"
+        ]
+    );
+    assert_eq!(
+        Value::Object(result),
+        json!({
+            "category":"Please select a task type","title":"Task name is required",
+            "assignedTo":"Assigned to is required","calendarProvider":"Please select a calendar provider",
+            "date":"Date is required","frequency":"Task frequency is required"
+        })
+    );
+}
+
+#[test]
+fn an_edit_can_retain_prior_dates_without_selecting_a_type_or_an_assignee() {
+    let form = Form {
+        date: Some("2026-03-08T04:59:59.999Z".parse().unwrap()),
+        assigned_to: None,
+        ..standard()
+    };
+    assert_eq!(
+        errors(&form, CREATE),
+        json!({"assignedTo":"Assigned to is required","date":"Date cannot be in the past"})
+    );
+    assert!(form.validate(Mode::Edit, &Device).is_empty());
+}
+
+#[test]
+fn same_local_day_includes_midnight_and_times_before_the_current_minute() {
+    for date in [
+        "2026-03-08T05:00:00Z",
+        "2026-03-08T05:30:10Z",
+        "2026-03-09T03:59:59Z",
+        "2026-03-09T04:00:00Z",
+    ] {
+        let form = Form {
+            date: Some(date.parse().unwrap()),
+            ..standard()
+        };
+        assert!(form.validate(CREATE, &Device).is_empty());
+    }
+}
+
+#[test]
+fn medication_uses_its_own_name_type_doses_frequency_and_start() {
+    let mut form = medication();
+    form.medicine_name = " \u{feff}\u{a0}".into();
+    assert_eq!(
+        errors(&form, Mode::Edit),
+        json!({
+            "medicineName":"Medicine name is required","medicineType":"Medication type is required",
+            "dosages":"At least one dosage is required","medicationFrequency":"Medication frequency is required",
+            "startDate":"Start date is required"
+        })
+    );
+    form.medicine_name = "Example".into();
+    form.medicine_type = Some("tablet".into());
+    form.dosages.push(Dose {
+        label: "First".into(),
+        time: "09:00".into(),
+    });
+    form.medication_frequency = Some("monthly".into());
+    form.start_date = Some("2026-03-08T04:58:00Z".parse().unwrap());
+    assert_eq!(
+        errors(&form, CREATE),
+        json!({"startDate":"Start date cannot be in the past"})
+    );
+    assert!(form.validate(Mode::Edit, &Device).is_empty());
+    form.start_date = Some(Device.now());
+    form.date = None;
+    form.frequency = None;
+    assert!(form.validate(CREATE, &Device).is_empty());
+}
+
+#[test]
+fn observation_requires_a_selection_and_preserves_standard_date_errors() {
+    let mut form = Form {
+        health_task_type: Some("take-observational-tool".into()),
+        observational_tool: Some(String::new()),
+        date: None,
+        frequency: None,
+        ..standard()
+    };
+    assert_eq!(
+        errors(&form, Mode::Edit),
+        json!({"observationalTool":"Please select an observational tool","date":"Date is required","frequency":"Task frequency is required"})
+    );
+    form.observational_tool = Some("selected".into());
+    form.date = Some(Device.now());
+    form.frequency = Some("once".into());
+    assert!(form.validate(Mode::Edit, &Device).is_empty());
+}
+
+#[test]
+fn a_calendar_choice_is_needed_only_when_enabled() {
+    let mut form = standard();
+    form.calendar_provider = Some(String::new());
+    assert!(form.validate(CREATE, &Device).is_empty());
+    form.sync_with_calendar = true;
+    assert_eq!(
+        errors(&form, Mode::Edit),
+        json!({"calendarProvider":"Please select a calendar provider"})
+    );
+    form.calendar_provider = Some("local".into());
+    assert!(form.validate(CREATE, &Device).is_empty());
+}
+
+#[test]
+fn title_uses_the_same_whitespace_set_as_the_device() {
+    let mut form = standard();
+    form.title = "\u{feff}\u{2029}\u{2002}".into();
+    assert_eq!(
+        errors(&form, Mode::Edit),
+        json!({"title":"Task name is required"})
+    );
+    form.title = "\u{85}".into();
+    assert!(form.validate(Mode::Edit, &Device).is_empty());
 }

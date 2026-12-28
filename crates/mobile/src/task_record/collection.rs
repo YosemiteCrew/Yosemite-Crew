@@ -1,6 +1,8 @@
 //! One companion task store per signed-in owner. Consume each request once.
 //! The caller owns transport and delivers completions on the UI thread.
 
+pub mod editor;
+
 use super::{Host, Record, map, truthy};
 use crate::task_home::{Item, Load};
 use crate::task_list::Id;

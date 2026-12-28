@@ -1,0 +1,411 @@
+//! Drive one mounted task editor. Each confirmation consumes its prepared form.
+
+use super::super::{
+    draft::{DraftError, Form, validation::Mode},
+    first,
+};
+use super::{
+    Action, Collection, Host, Operation, Outcome, Record, Request, Scope, Value, companion_key,
+    json, task_key,
+};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Back {
+    Pop,
+    Home,
+    Tasks,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Destination {
+    Created(String),
+    Return(Back),
+}
+
+pub enum Target<'a> {
+    New {
+        companion: Option<&'a str>,
+        selected: bool,
+    },
+    Edit {
+        task: &'a str,
+        companion: &'a str,
+    },
+    Delete {
+        task: &'a str,
+        companion: &'a str,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prompt {
+    None,
+    SaveSeries,
+    DeleteSeries,
+    ConfirmDelete,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stop {
+    Busy,
+    Fields(Value),
+    MissingCompanion,
+    Unavailable,
+    InvalidChoice,
+    Draft(DraftError),
+    Alert {
+        title: &'static str,
+        message: String,
+        saved: bool,
+    },
+}
+
+/// Each effect is scoped to the mounted owner. A request completes once.
+pub trait Effects: Host {
+    fn upload(
+        &self,
+        companion: &str,
+        files: Vec<Value>,
+    ) -> impl Future<Output = Result<Vec<Value>, String>>;
+    fn send(&self, request: &Request) -> impl Future<Output = Result<Value, String>>;
+    fn remove(&self, event: &str) -> impl Future<Output = Result<(), String>>;
+    fn create(
+        &self,
+        saved: &Record,
+        provider: Option<&str>,
+    ) -> impl Future<Output = Result<Option<String>, String>>;
+    fn changed(&self, store: &Collection);
+    fn navigate(&self, destination: Destination);
+}
+
+fn checked_reply<'a>(
+    request: &Request,
+    companion: &str,
+    data: &'a Value,
+) -> Result<&'a Value, &'static str> {
+    if matches!(request.operation, Operation::Edit(_) | Operation::Add) {
+        let id = first(data, &["_id", "id"]).and_then(Value::as_str);
+        let patient =
+            first(data, &["companionId", "patientId", "companion_id"]).and_then(Value::as_str);
+        let different = match &request.operation {
+            Operation::Edit(task) => Some(task.as_str()) != id,
+            _ => false,
+        };
+        if patient != Some(companion) || !id.is_some_and(task_key) || different {
+            return Err("Task response does not match the current record");
+        }
+    }
+    Ok(data)
+}
+
+pub struct Editor<'a, E> {
+    tasks: &'a RefCell<Collection>,
+    effects: &'a E,
+    owner: Rc<()>,
+    busy: Cell<bool>,
+}
+
+#[derive(PartialEq, Eq)]
+struct Existing {
+    task: String,
+    tool: Option<String>,
+    event: Option<String>,
+    series: bool,
+    delete: bool,
+}
+
+impl Existing {
+    fn read(store: &Collection, task: &str, companion: &str, delete: bool) -> Result<Self, Stop> {
+        let mut matches = store.items.iter().filter(|row| row.0["id"] == task);
+        let row = matches.next().ok_or(Stop::Unavailable)?;
+        if matches.next().is_some()
+            || row.0["companionId"] != companion
+            || !task_key(task)
+            || !companion_key(companion)
+        {
+            return Err(Stop::Unavailable);
+        }
+        let text = |key: &str| row.0.get(key).and_then(Value::as_str).map(String::from);
+        Ok(Self {
+            task: task.to_owned(),
+            tool: text("observationToolId"),
+            event: text("calendarEventId").filter(|s| !s.is_empty()),
+            series: row.0["frequency"] != "once",
+            delete,
+        })
+    }
+}
+
+pub struct Pending<'a, 'store, E> {
+    editor: &'a Editor<'store, E>,
+    companion: String,
+    existing: Option<Existing>,
+    form: Form,
+}
+
+impl<E> Drop for Pending<'_, '_, E> {
+    fn drop(&mut self) {
+        self.editor.busy.set(false);
+    }
+}
+
+impl<'store, E: Effects> Editor<'store, E> {
+    pub fn new(tasks: &'store RefCell<Collection>, effects: &'store E) -> Self {
+        let owner = tasks.borrow().owner.clone();
+        Self {
+            tasks,
+            effects,
+            owner,
+            busy: Cell::new(false),
+        }
+    }
+    fn current(&self) -> Result<(), Stop> {
+        if Rc::ptr_eq(&self.owner, &self.tasks.borrow().owner) {
+            Ok(())
+        } else {
+            Err(Stop::Unavailable)
+        }
+    }
+    pub fn prepare(&self, target: Target<'_>, form: Form) -> Result<Pending<'_, 'store, E>, Stop> {
+        self.current()?;
+        if self.busy.get() {
+            return Err(Stop::Busy);
+        }
+        let delete = matches!(target, Target::Delete { .. });
+        if !delete {
+            let mode = match target {
+                Target::New { selected, .. } => Mode::Add { selected },
+                _ => Mode::Edit,
+            };
+            let errors = form.validate(mode, self.effects);
+            if !errors.is_empty() {
+                return Err(Stop::Fields(Value::Object(errors)));
+            }
+        }
+        let (companion, existing) = match target {
+            Target::New { companion, .. } => (
+                companion
+                    .filter(|c| companion_key(c))
+                    .ok_or(Stop::MissingCompanion)?,
+                None,
+            ),
+            Target::Edit { task, companion } | Target::Delete { task, companion } => (
+                companion,
+                Some(Existing::read(
+                    &self.tasks.borrow(),
+                    task,
+                    companion,
+                    delete,
+                )?),
+            ),
+        };
+        self.busy.set(true);
+        Ok(Pending {
+            editor: self,
+            companion: companion.into(),
+            existing,
+            form,
+        })
+    }
+
+    fn start(&self, action: Action) -> Result<Request, Stop> {
+        self.current()?;
+        let req = self
+            .tasks
+            .borrow_mut()
+            .start(action)
+            .map_err(|_| Stop::Unavailable)?;
+        self.effects.changed(&self.tasks.borrow());
+        Ok(req)
+    }
+
+    async fn deliver(&self, mut req: Request, companion: &str) -> Result<Outcome, Stop> {
+        loop {
+            self.current()?;
+            let result = self.effects.send(&req).await;
+            self.current()?;
+            let reply = result
+                .as_ref()
+                .map_err(String::as_str)
+                .and_then(|data| checked_reply(&req, companion, data));
+            let outcome = self
+                .tasks
+                .borrow_mut()
+                .settle(req, reply, self.effects, &mut |s| self.effects.changed(s));
+            match outcome {
+                Outcome::Refresh(next) => req = next,
+                _ => return Ok(outcome),
+            }
+        }
+    }
+
+    fn remember(&self, task: &str, event: Option<&str>) {
+        self.tasks.borrow_mut().set_calendar_event(task, event);
+        self.effects.changed(&self.tasks.borrow());
+    }
+}
+
+impl<E: Effects> Pending<'_, '_, E> {
+    fn current(&self) -> Result<(), Stop> {
+        self.editor.current()?;
+        if let Some(task) = &self.existing
+            && Existing::read(
+                &self.editor.tasks.borrow(),
+                &task.task,
+                &self.companion,
+                task.delete,
+            )? != *task
+        {
+            return Err(Stop::Unavailable);
+        }
+        Ok(())
+    }
+
+    pub fn prompt(&self) -> Prompt {
+        match self.existing.as_ref().map(|t| (t.delete, t.series)) {
+            Some((true, true)) => Prompt::DeleteSeries,
+            Some((true, false)) => Prompt::ConfirmDelete,
+            Some((false, true)) => Prompt::SaveSeries,
+            _ => Prompt::None,
+        }
+    }
+
+    fn alert(&self, scope: Scope, message: String, saved: bool) -> Stop {
+        let title = match self.prompt() {
+            Prompt::DeleteSeries if scope == Scope::This => "Unable to delete task for this day",
+            Prompt::DeleteSeries | Prompt::ConfirmDelete => "Unable to delete task",
+            _ if self.existing.is_none() => "Unable to add task",
+            _ => "Unable to update task",
+        };
+        Stop::Alert {
+            title,
+            message,
+            saved,
+        }
+    }
+
+    async fn discard_event(&self, scope: Scope, saved: bool) -> Result<(), Stop> {
+        if let Some(event) = self.existing.as_ref().and_then(|t| t.event.as_deref()) {
+            let result = self.editor.effects.remove(event).await;
+            self.editor.current()?;
+            result.map_err(|message| self.alert(scope, message, saved))?;
+        }
+        Ok(())
+    }
+
+    async fn write(&mut self, scope: Scope, zone: Option<&str>) -> Result<Record, Stop> {
+        if !self.form.attachments.is_empty() {
+            let files = std::mem::take(&mut self.form.attachments);
+            let uploaded = self.editor.effects.upload(&self.companion, files).await;
+            self.current()?;
+            self.form.attachments =
+                uploaded.map_err(|message| self.alert(scope, message, false))?;
+        }
+        let tool = self.existing.as_ref().and_then(|t| t.tool.as_deref());
+        let draft = self
+            .form
+            .draft(&self.companion, tool, zone, self.editor.effects)
+            .map_err(Stop::Draft)?;
+        let action = match &self.existing {
+            Some(info) => Action::Edit {
+                task: info.task.clone(),
+                updates: draft,
+                scope,
+                companion: Some(self.companion.clone()),
+            },
+            None => Action::Add { draft },
+        };
+        let request = self.editor.start(action)?;
+        let Outcome::Saved(Some(record)) = self.editor.deliver(request, &self.companion).await?
+        else {
+            return Err(self.alert(scope, "Please try again.".into(), false));
+        };
+        Ok(record)
+    }
+
+    async fn calendar(&self, record: &Record, scope: Scope) -> Result<Option<Request>, Stop> {
+        let id = record.0["id"].as_str().expect("verified task ID");
+        self.discard_event(scope, true).await?;
+        if !self.form.sync_with_calendar {
+            if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
+                self.editor.remember(id, None);
+            }
+            return Ok(None);
+        }
+        let result = self
+            .editor
+            .effects
+            .create(record, self.form.calendar_provider.as_deref())
+            .await;
+        self.editor.current()?;
+        let Some(event) = result
+            .map_err(|message| self.alert(scope, message, true))?
+            .filter(|e| !e.is_empty())
+        else {
+            return Ok(None);
+        };
+        self.editor.remember(id, Some(&event));
+        let action = Action::Edit {
+            task: id.into(),
+            updates: json!({"calendarEventId":event}),
+            scope: Scope::This,
+            companion: None,
+        };
+        self.editor.start(action).map(Some)
+    }
+
+    /// The caller retains the future through the final calendar update, even
+    /// after leaving the edit screen. Its failure stays in the task store.
+    pub async fn confirm(
+        mut self,
+        scope: Scope,
+        zone: Option<&str>,
+        back: Back,
+    ) -> Result<(), Stop> {
+        self.current()?;
+        if scope != Scope::This
+            && !(scope == Scope::All && self.existing.as_ref().is_some_and(|t| t.series))
+        {
+            return Err(Stop::InvalidChoice);
+        }
+        if let Some(task) = self.existing.as_ref().filter(|t| t.delete) {
+            self.discard_event(scope, false).await?;
+            self.current()?;
+            let action = Action::Cancel {
+                task: task.task.clone(),
+                scope,
+                companion: Some(self.companion.clone()),
+            };
+            let req = self.editor.start(action)?;
+            if !matches!(
+                self.editor.deliver(req, &self.companion).await?,
+                Outcome::Saved(None)
+            ) {
+                return Err(self.alert(scope, "Please try again.".into(), false));
+            }
+            self.editor.effects.navigate(Destination::Return(back));
+            return Ok(());
+        }
+        let saved = self.write(scope, zone).await?;
+        let event = self.calendar(&saved, scope).await?;
+        if self.existing.is_some() {
+            self.editor.effects.navigate(Destination::Return(back));
+        }
+        if let Some(req) = event {
+            self.editor.deliver(req, &self.companion).await?;
+        }
+        if self.existing.is_none() {
+            let day = saved
+                .0
+                .get("date")
+                .and_then(Value::as_str)
+                .ok_or(Stop::Unavailable)?;
+            self.editor
+                .effects
+                .navigate(Destination::Created(day.into()));
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,508 @@
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    task::{Context, Poll, Waker},
+};
+use yc_mobile::task_record::{
+    Host, Record,
+    collection::{
+        Action, Collection, Outcome, Request, Scope,
+        editor::{Back, Destination, Editor, Effects, Prompt, Stop, Target},
+    },
+    draft::{DraftError, Form},
+};
+use yc_shared::companion::Date;
+
+#[derive(Default)]
+struct Phone {
+    store: RefCell<Collection>,
+    events: RefCell<Vec<String>>,
+    fault: Cell<&'static str>,
+    changes: Cell<u32>,
+}
+
+fn row() -> Value {
+    json!({"id":"item","patientId":"pet","name":"Entry","category":"HYGIENE","dueAt":"2026-03-08T12:15:00Z"})
+}
+
+impl Phone {
+    fn seeded(series: bool, calendar: bool) -> Self {
+        let phone = Self::default();
+        let mut existing = row();
+        if series {
+            existing["recurrence"] = json!({"type":"WEEKLY"});
+        }
+        if calendar {
+            existing["calendarEventId"] = json!("old");
+        }
+        existing["observationToolId"] = json!("tool");
+        phone.fetch(json!([existing]));
+        phone
+    }
+    fn fetch(&self, rows: Value) {
+        let mut state = self.store.borrow_mut();
+        let req = state
+            .start(Action::Fetch {
+                companion: "pet".into(),
+            })
+            .unwrap();
+        assert!(matches!(
+            state.settle(req, Ok(&rows), self, &mut |_| {}),
+            Outcome::Fetched
+        ));
+    }
+    fn editor(&self) -> Editor<'_, Self> {
+        Editor::new(&self.store, self)
+    }
+    fn record(&self, step: &str) {
+        self.events.borrow_mut().push(step.to_owned());
+    }
+    fn log(&self) -> String {
+        self.events.borrow().join(" ")
+    }
+    fn event(&self) -> Value {
+        self.store.borrow().items()[0].fields()["calendarEventId"].clone()
+    }
+}
+
+impl Host for Phone {
+    fn now(&self) -> Date {
+        "2026-03-08T01:45:59.124Z".parse().unwrap()
+    }
+    fn local_clock(&self, v: &Date) -> Date {
+        v.clone()
+    }
+    fn local_instant(&self, wall: &str) -> Option<Date> {
+        if self.fault.get() == "date" {
+            return None;
+        }
+        wall.parse().ok()
+    }
+    fn observation_id(&self, id: &str) -> Option<String> {
+        Some(id.into())
+    }
+    fn attachment_base(&self) -> &str {
+        "asset:/"
+    }
+}
+
+impl Effects for Phone {
+    async fn upload(&self, pet: &str, files: Vec<Value>) -> Result<Vec<Value>, String> {
+        assert_eq!(pet, "pet");
+        assert_eq!(files, vec![json!({"key":"pending"})]);
+        self.record("upload");
+        match self.fault.get() {
+            "upload" => return Err("offline".into()),
+            "switch" => self.store.borrow_mut().reset(),
+            _ => {}
+        }
+        Ok(vec![json!({"key":"folder/ready.pdf"})])
+    }
+    async fn send(&self, r: &Request) -> Result<Value, String> {
+        let refresh = r.path() == "/v1/task/mobile/task";
+        let link = r.body().and_then(|v| v.get("calendarEventId"));
+        let step = if refresh {
+            "refresh"
+        } else if link.is_some() {
+            "link"
+        } else {
+            r.method()
+        };
+        self.record(step);
+        let fail = self.fault.get();
+        if fail == step {
+            return Err("not saved".into());
+        }
+        if fail == "reset on send" {
+            self.store.borrow_mut().reset();
+        }
+        if refresh {
+            return Ok(json!([row()]));
+        }
+        if r.method() == "DELETE" {
+            return Ok(Value::Null);
+        }
+        let body = r.body().unwrap();
+        if let Some(event) = link {
+            assert_eq!(event, "new");
+            assert!(matches!(r.scope(), Some(Scope::This)));
+            assert_eq!(self.event(), "new");
+        } else {
+            assert_eq!(body["patientId"], "pet");
+            if !body["attachments"].as_array().unwrap().is_empty() {
+                assert_eq!(body["attachments"][0]["key"], "folder/ready.pdf");
+            }
+            if body["category"] == "OBSERVATION_TOOL" {
+                assert_eq!(body["observationToolId"], "tool");
+            }
+        }
+        let mut saved = row();
+        if let Some(id) = link {
+            saved["calendarEventId"] = id.clone()
+        }
+        match fail {
+            "wrong item" => saved["id"] = json!("moved"),
+            "wrong companion" => saved["patientId"] = json!("other"),
+            "missing id" => saved["id"] = Value::Null,
+            _ => {}
+        }
+        Ok(saved)
+    }
+    async fn remove(&self, old: &str) -> Result<(), String> {
+        assert_eq!(old, "old");
+        self.record("remove");
+        match self.fault.get() {
+            "remove" => Err("calendar".into()),
+            "reset on remove" => {
+                self.store.borrow_mut().reset();
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    async fn create(
+        &self,
+        saved: &Record,
+        provider: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        assert_eq!(saved.fields()["id"], "item");
+        assert_eq!(provider, Some("local"));
+        self.record("create");
+        match self.fault.get() {
+            "create" => Err("calendar".into()),
+            "empty" => Ok(None),
+            "reset on create" => {
+                self.store.borrow_mut().reset();
+                Ok(Some("unused".into()))
+            }
+            _ => Ok(Some("new".into())),
+        }
+    }
+    fn changed(&self, _: &Collection) {
+        self.changes.set(self.changes.get() + 1);
+    }
+    fn navigate(&self, exit: Destination) {
+        self.record(&format!("{exit:?}"))
+    }
+}
+
+const NEW: Target<'static> = Target::New {
+    companion: Some("pet"),
+    selected: true,
+};
+const EDIT: Target<'static> = Target::Edit {
+    task: "item",
+    companion: "pet",
+};
+const DELETE: Target<'static> = Target::Delete {
+    task: "item",
+    companion: "pet",
+};
+
+fn form(sync: bool) -> Form {
+    Form {
+        title: "Entry".into(),
+        category: Some("hygiene".into()),
+        date: Some(row()["dueAt"].as_str().unwrap().parse().unwrap()),
+        assigned_to: Some("parent".into()),
+        frequency: Some("once".into()),
+        calendar_provider: Some("local".into()),
+        sync_with_calendar: sync,
+        ..Form::default()
+    }
+}
+
+fn ready<F: Future>(future: F) -> F::Output {
+    let Poll::Ready(value) = std::pin::pin!(future)
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    else {
+        panic!("in-memory effect did not finish")
+    };
+    value
+}
+
+fn run(phone: &Phone, target: Target<'_>, form: Form, scope: Scope) -> Result<(), Stop> {
+    let editor = phone.editor();
+    let pending = editor.prepare(target, form)?;
+    ready(pending.confirm(scope, Some("UTC"), Back::Home))
+}
+
+#[test]
+fn create_uploads_first_links_the_calendar_then_returns_to_the_created_day() {
+    let phone = Phone::default();
+    let mut input = form(true);
+    input.attachments.push(json!({"key":"pending"}));
+    run(&phone, NEW, input, Scope::This).unwrap();
+    assert_eq!(
+        phone.log(),
+        "upload POST create link Created(\"2026-03-08\")"
+    );
+    assert_eq!(phone.event(), "new");
+    assert_eq!(phone.changes.get(), 5);
+}
+
+#[test]
+fn duplicate_save_is_ignored_until_the_prepared_form_is_dropped() {
+    let phone = Phone::default();
+    let editor = phone.editor();
+    let action = editor.prepare(NEW, form(false)).unwrap();
+    assert_eq!(action.prompt(), Prompt::None);
+    assert!(matches!(editor.prepare(NEW, form(false)), Err(Stop::Busy)));
+    drop(action);
+    let next = editor.prepare(NEW, form(false)).unwrap();
+    ready(next.confirm(Scope::This, None, Back::Pop)).unwrap();
+    assert_eq!(phone.log(), "POST Created(\"2026-03-08\")");
+}
+
+#[test]
+fn validation_and_missing_companion_stop_before_any_upload() {
+    let phone = Phone::default();
+    let missing = Target::New {
+        companion: None,
+        selected: true,
+    };
+    assert!(
+        matches!(run(&phone,NEW,Form::default(),Scope::This),Err(Stop::Fields(fields)) if fields["title"]=="Task name is required")
+    );
+    assert_eq!(
+        run(&phone, missing, form(false), Scope::This),
+        Err(Stop::MissingCompanion)
+    );
+    phone.fault.set("date");
+    assert_eq!(
+        run(&phone, NEW, form(false), Scope::This),
+        Err(Stop::Draft(DraftError::InvalidDueTime))
+    );
+    assert!(phone.log().is_empty());
+}
+
+#[test]
+fn upload_failure_and_owner_change_never_reach_the_task_service() {
+    for fault in ["upload", "switch"] {
+        let phone = Phone::default();
+        phone.fault.set(fault);
+        let mut input = form(false);
+        input.attachments.push(json!({"key":"pending"}));
+        let err = run(&phone, NEW, input, Scope::This).unwrap_err();
+        if fault == "switch" {
+            assert_eq!(err, Stop::Unavailable)
+        } else {
+            assert_eq!(
+                err,
+                Stop::Alert {
+                    title: "Unable to add task",
+                    message: "offline".into(),
+                    saved: false
+                }
+            )
+        }
+        assert_eq!(phone.log(), "upload");
+    }
+}
+
+#[test]
+fn editing_a_series_refreshes_once_and_navigates_before_the_calendar_link() {
+    let phone = Phone::seeded(true, true);
+    let editor = phone.editor();
+    let mut input = form(true);
+    input.health_task_type = Some("take-observational-tool".into());
+    input.observational_tool = Some("fallback".into());
+    let job = editor.prepare(EDIT, input).unwrap();
+    assert_eq!(job.prompt(), Prompt::SaveSeries);
+    ready(job.confirm(Scope::All, None, Back::Tasks)).unwrap();
+    assert_eq!(
+        phone.log(),
+        "PATCH refresh remove create Return(Tasks) link"
+    );
+    assert_eq!(phone.event(), "new");
+}
+
+#[test]
+fn disabling_sync_removes_the_preceding_event_and_clears_the_local_link() {
+    let phone = Phone::seeded(false, true);
+    run(&phone, EDIT, form(false), Scope::This).unwrap();
+    assert_eq!(phone.log(), "PATCH remove Return(Home)");
+    assert!(phone.event().is_null());
+    assert_eq!(phone.changes.get(), 3);
+}
+
+#[test]
+fn calendar_failure_after_a_write_reports_that_the_task_is_already_saved() {
+    for fault in ["remove", "create", "empty", "link"] {
+        let phone = Phone::seeded(false, true);
+        phone.fault.set(fault);
+        let result = run(&phone, EDIT, form(true), Scope::This);
+        match fault {
+            "remove" | "create" => assert_eq!(
+                result,
+                Err(Stop::Alert {
+                    title: "Unable to update task",
+                    message: "calendar".into(),
+                    saved: true
+                })
+            ),
+            "empty" => {
+                result.unwrap();
+                assert_eq!(phone.log(), "PATCH remove create Return(Home)");
+            }
+            _ => {
+                result.unwrap();
+                assert_eq!(phone.store.borrow().error(), Some("not saved"));
+                assert_eq!(phone.event(), "new");
+            }
+        }
+        assert_eq!(phone.log().matches("PATCH").count(), 1);
+    }
+}
+
+#[test]
+fn a_failed_series_refresh_does_not_repeat_the_primary_edit() {
+    let phone = Phone::seeded(true, false);
+    phone.fault.set("refresh");
+    run(&phone, EDIT, form(false), Scope::All).unwrap();
+    assert_eq!(phone.log(), "PATCH refresh Return(Home)");
+    assert_eq!(phone.changes.get(), 2);
+}
+
+#[test]
+fn cancellation_confirmations_precede_removal_and_scoped_delete() {
+    for series in [false, true] {
+        let phone = Phone::seeded(series, true);
+        let editor = phone.editor();
+        let job = editor.prepare(DELETE, Form::default()).unwrap();
+        assert_eq!(
+            job.prompt(),
+            if series {
+                Prompt::DeleteSeries
+            } else {
+                Prompt::ConfirmDelete
+            }
+        );
+        let scope = if series { Scope::All } else { Scope::This };
+        ready(job.confirm(scope, None, Back::Pop)).unwrap();
+        assert_eq!(
+            phone.log(),
+            if series {
+                "remove DELETE refresh Return(Pop)"
+            } else {
+                "remove DELETE Return(Pop)"
+            }
+        );
+    }
+}
+
+#[test]
+fn cancellation_errors_identify_a_single_occurrence_and_prevent_navigation() {
+    for (series, scope, title) in [
+        (false, Scope::This, "Unable to delete task"),
+        (true, Scope::All, "Unable to delete task"),
+        (true, Scope::This, "Unable to delete task for this day"),
+    ] {
+        let phone = Phone::seeded(series, false);
+        phone.fault.set("DELETE");
+        let result = run(&phone, DELETE, Form::default(), scope);
+        assert_eq!(
+            result,
+            Err(Stop::Alert {
+                title,
+                message: "Please try again.".into(),
+                saved: false
+            })
+        );
+        assert_eq!(phone.log(), "DELETE");
+    }
+}
+
+#[test]
+fn the_editor_cannot_expand_a_single_occurrence_or_choose_an_unlisted_scope() {
+    let phone = Phone::seeded(false, false);
+    assert_eq!(
+        run(&phone, EDIT, form(false), Scope::All),
+        Err(Stop::InvalidChoice)
+    );
+    let series = Phone::seeded(true, true);
+    assert_eq!(
+        run(&series, DELETE, Form::default(), Scope::ThisAndFollowing),
+        Err(Stop::InvalidChoice)
+    );
+    assert!(phone.log().is_empty() && series.log().is_empty());
+}
+
+#[test]
+fn confirmation_stops_when_the_selected_record_disappears_or_changes() {
+    let phone = Phone::seeded(false, true);
+    let editor = phone.editor();
+    let job = editor.prepare(DELETE, Form::default()).unwrap();
+    phone
+        .store
+        .borrow_mut()
+        .set_calendar_event("item", Some("new"));
+    assert_eq!(
+        ready(job.confirm(Scope::This, None, Back::Home)),
+        Err(Stop::Unavailable)
+    );
+    phone.fetch(json!([]));
+    assert_eq!(
+        run(&phone, EDIT, form(false), Scope::This),
+        Err(Stop::Unavailable)
+    );
+    phone.fetch(json!([row(), row()]));
+    assert_eq!(
+        run(&phone, DELETE, Form::default(), Scope::This),
+        Err(Stop::Unavailable)
+    );
+    assert!(phone.log().is_empty());
+}
+
+#[test]
+fn another_companions_task_cannot_supply_the_edit_target() {
+    let phone = Phone::seeded(false, false);
+    let target = Target::Edit {
+        task: "item",
+        companion: "other",
+    };
+    assert_eq!(
+        run(&phone, target, form(false), Scope::This),
+        Err(Stop::Unavailable)
+    );
+    assert!(phone.log().is_empty());
+}
+
+#[test]
+fn mismatched_write_results_cannot_change_the_calendar_or_open_a_task() {
+    for (target, fault) in [
+        (NEW, "missing id"),
+        (NEW, "wrong companion"),
+        (EDIT, "wrong item"),
+        (EDIT, "PATCH"),
+    ] {
+        let phone = Phone::seeded(false, true);
+        phone.fault.set(fault);
+        assert!(matches!(
+            run(&phone, target, form(true), Scope::This),
+            Err(Stop::Alert { saved: false, .. })
+        ));
+        assert_eq!(phone.event(), "old");
+        assert_eq!(phone.store.borrow().items().len(), 1);
+        assert_eq!(phone.log().split_whitespace().count(), 1);
+    }
+}
+
+#[test]
+fn switching_accounts_mid_effect_discards_remaining_work() {
+    for (target, fault, trace) in [
+        (DELETE, "reset on remove", "remove"),
+        (NEW, "reset on send", "POST"),
+        (EDIT, "reset on create", "PATCH remove create"),
+    ] {
+        let phone = Phone::seeded(false, true);
+        phone.fault.set(fault);
+        assert_eq!(
+            run(&phone, target, form(true), Scope::This),
+            Err(Stop::Unavailable)
+        );
+        assert!(phone.store.borrow().items().is_empty());
+        assert_eq!(phone.log(), trace);
+    }
+}

@@ -1,5 +1,7 @@
 //! Build the mobile create or edit payload from a validated task form.
 
+pub mod validation;
+
 use super::{Date, Fields, Host, Value, attachment, dose_time, json, parts};
 use serde::Deserialize;
 
