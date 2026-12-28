@@ -21,6 +21,8 @@ pub mod persisted;
 pub mod preferences;
 pub mod stacks;
 pub mod tabs;
+pub mod task_home;
+pub mod task_list;
 pub mod update_policy;
 pub mod update_sheet;
 pub mod visits;
