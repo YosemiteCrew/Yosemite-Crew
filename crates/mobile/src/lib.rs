@@ -5,6 +5,8 @@ pub mod connectivity;
 pub mod due_reminders;
 pub mod forms;
 pub mod inbox;
+pub mod onboarding;
+pub mod persisted;
 pub mod preferences;
 pub mod update_policy;
 pub mod update_sheet;
