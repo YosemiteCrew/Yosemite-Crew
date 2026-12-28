@@ -1,8 +1,6 @@
 use super::{appointment, item, movement};
+use crate::fixture;
 use postgres::{Client, Row};
-
-#[path = "../../../../tests/support/postgres.rs"]
-mod fixture;
 
 fn select(db: &mut Client, columns: &str) -> Row {
     db.query_one(columns, &[]).unwrap()

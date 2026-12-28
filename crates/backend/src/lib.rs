@@ -10,6 +10,7 @@ pub mod developer_meter;
 pub mod feedback;
 pub mod history;
 mod keyset;
+pub mod notification_inbox;
 pub mod parent_read;
 pub mod patient_flags;
 pub mod platform_status;
@@ -24,3 +25,7 @@ pub mod task_schedule;
 pub mod tax;
 pub mod templates;
 mod utc;
+
+#[cfg(test)]
+#[path = "../tests/support/postgres.rs"]
+mod fixture;

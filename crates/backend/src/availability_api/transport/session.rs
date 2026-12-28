@@ -1,5 +1,6 @@
 //! Request handling for the signed-in user's portal, practice and companion app.
 mod feedback;
+mod inbox;
 mod portal;
 
 use super::{Bytes, Full, HeaderMap, Method, Response, Timestamp, encode, message, read};
