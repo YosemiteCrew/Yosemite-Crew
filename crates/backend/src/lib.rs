@@ -10,6 +10,7 @@ pub mod developer_meter;
 pub mod feedback;
 pub mod history;
 mod keyset;
+pub mod mobile_configuration;
 pub mod notification_inbox;
 pub mod parent_read;
 pub mod patient_flags;
