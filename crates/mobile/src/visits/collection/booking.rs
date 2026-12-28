@@ -282,7 +282,23 @@ impl<H: BookingHost> Visits<'_, H> {
     }
 }
 
-impl<H: BookingHost> Collection<'_, H> {
+impl ChangeResult {
+    /// Check the submitted selection before a reply enters the visit list.
+    pub(crate) fn checked(mut self, accepts: impl FnOnce(&V) -> bool) -> Self {
+        if let Ok(value) = &self.result
+            && !accepts(&value.appointment)
+        {
+            self.result = Err("Unable to confirm appointment".into());
+        }
+        self
+    }
+}
+
+impl<'a, H: BookingHost> Collection<'a, H> {
+    pub(crate) fn booking_host(&self) -> &'a H {
+        self.visits.host
+    }
+
     pub fn display_rows(&self) -> &[V] {
         &self.display
     }

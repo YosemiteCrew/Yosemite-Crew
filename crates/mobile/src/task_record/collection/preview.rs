@@ -1,6 +1,7 @@
 //! Read the most recent responses for the selected companion's task.
 
 mod answers;
+pub mod assessment;
 
 use super::{Collection, Host, Value, companion_key, task_key};
 use answers::Responses;
@@ -80,6 +81,9 @@ pub(super) struct Definition {
     id: String,
     name: Option<String>,
     labels: BTreeMap<String, String>,
+    description: Option<String>,
+    fields: Rc<[Value]>,
+    active: bool,
 }
 
 fn read_definition(raw: &Value, id: &str) -> Definition {
@@ -96,6 +100,11 @@ fn read_definition(raw: &Value, id: &str) -> Definition {
         id: id.into(),
         name: raw["name"].as_str().map(String::from),
         labels,
+        description: raw["description"].as_str().map(String::from),
+        fields: raw["fields"]
+            .as_array()
+            .map_or_else(Rc::default, |v| Rc::from(v.as_slice())),
+        active: raw["isActive"] != false,
     }
 }
 
@@ -202,22 +211,15 @@ fn subtitle(host: &impl Host, text: Option<&str>) -> String {
     format!("Submitted on {}-{}-{year}", &rest[4..], MONTHS[month - 1])
 }
 
-pub struct Preview<'a> {
+#[derive(Clone)]
+struct Binding<'a> {
     tasks: &'a RefCell<Collection>,
     owner: Rc<()>,
     task: String,
     companion: String,
-    tool: Option<String>,
-    state: State,
 }
-
-impl<'a> Preview<'a> {
-    pub fn open(
-        tasks: &'a RefCell<Collection>,
-        task: &str,
-        companion: &str,
-        tool: Option<&str>,
-    ) -> Option<Self> {
+impl<'a> Binding<'a> {
+    fn open(tasks: &'a RefCell<Collection>, task: &str, companion: &str) -> Option<Self> {
         if !task_key(task) || !companion_key(companion) {
             return None;
         }
@@ -227,8 +229,6 @@ impl<'a> Preview<'a> {
             owner,
             task: task.into(),
             companion: companion.into(),
-            tool: tool.map(String::from),
-            state: State::Loading,
         };
         screen.current().then_some(screen)
     }
@@ -243,33 +243,87 @@ impl<'a> Preview<'a> {
             && rows.next().is_none()
     }
 
+    async fn load_definition(&self, source: &impl Source, key: &str) -> Option<String> {
+        if key.is_empty() || self.tasks.borrow().definition(key).is_some() {
+            return Some(key.into());
+        }
+        let mut id = key.to_owned();
+        if !(key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit())) {
+            load_active(self.tasks, source).await;
+            if !self.current() {
+                return None;
+            }
+            if let Some(def) = self.tasks.borrow().definition(key) {
+                id.clone_from(&def.id)
+            }
+        }
+        if task_key(&id) {
+            let response = source.get(&format!("{TOOLS}/{id}"), false).await;
+            if !self.current() {
+                return None;
+            }
+            if let Some(item) = response.and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                && item.is_object()
+                && super::super::first(&item, &["_id", "id"]).is_none_or(|v| v == &id)
+            {
+                self.tasks
+                    .borrow_mut()
+                    .remember_tool(read_definition(&item, &id));
+            }
+        }
+        Some(id)
+    }
+}
+
+pub struct Preview<'a> {
+    target: Binding<'a>,
+    tool: Option<String>,
+    state: State,
+}
+
+impl<'a> Preview<'a> {
+    pub fn open(
+        tasks: &'a RefCell<Collection>,
+        task: &str,
+        companion: &str,
+        tool: Option<&str>,
+    ) -> Option<Self> {
+        Some(Self {
+            target: Binding::open(tasks, task, companion)?,
+            tool: tool.map(String::from),
+            state: State::Loading,
+        })
+    }
     /// A closed or replaced account must not keep showing the previous answers.
     pub fn state(&self) -> Option<&State> {
-        self.current().then_some(&self.state)
+        self.target.current().then_some(&self.state)
     }
 
     /// Drop the screen and its pending read on back navigation.
     pub async fn load(&mut self, source: &impl Source) {
-        if self.current() && matches!(self.state, State::Loading) {
+        if self.target.current() && matches!(self.state, State::Loading) {
             self.state = self.fetch(source).await.map_or(State::Failed, State::Ready);
         }
     }
 
     async fn fetch(&self, source: &impl Source) -> Option<Record> {
-        let path = format!("/v1/observation-tools/mobile/tasks/{}/preview", self.task);
+        let path = format!(
+            "/v1/observation-tools/mobile/tasks/{}/preview",
+            self.target.task
+        );
         let body = source.get(&path, false).await?;
         let submission = serde_json::from_str::<Option<Submission>>(&body)
             .ok()?
             .unwrap_or_default();
-        if !self.current()
+        if !self.target.current()
             || submission
                 .task_id
                 .as_deref()
-                .is_some_and(|s| s != self.task)
+                .is_some_and(|s| s != self.target.task)
             || submission
                 .companion_id
                 .as_deref()
-                .is_some_and(|s| s != self.companion)
+                .is_some_and(|s| s != self.target.companion)
         {
             return None;
         }
@@ -279,11 +333,11 @@ impl<'a> Preview<'a> {
             .filter(|s| !s.is_empty())
             .or(self.tool.as_deref())
             .unwrap_or_default();
-        let id = self.load_definition(source, key).await?;
-        if !self.current() {
+        let id = self.target.load_definition(source, key).await?;
+        if !self.target.current() {
             return None;
         }
-        let tasks = self.tasks.borrow();
+        let tasks = self.target.tasks.borrow();
         let definition = tasks.definition(&id);
         let title = definition.and_then(|v| v.name.as_deref());
         let name = submission
@@ -325,36 +379,5 @@ impl<'a> Preview<'a> {
             overview: overview(tool, name.or(title).unwrap_or_default()),
             rows,
         })
-    }
-
-    async fn load_definition(&self, source: &impl Source, key: &str) -> Option<String> {
-        if key.is_empty() || self.tasks.borrow().definition(key).is_some() {
-            return Some(key.into());
-        }
-        let mut id = key.to_owned();
-        if !(key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit())) {
-            load_active(self.tasks, source).await;
-            if !self.current() {
-                return None;
-            }
-            if let Some(def) = self.tasks.borrow().definition(key) {
-                id.clone_from(&def.id)
-            }
-        }
-        if task_key(&id) {
-            let response = source.get(&format!("{TOOLS}/{id}"), false).await;
-            if !self.current() {
-                return None;
-            }
-            if let Some(item) = response.and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                && item.is_object()
-                && super::super::first(&item, &["_id", "id"]).is_none_or(|v| v == &id)
-            {
-                self.tasks
-                    .borrow_mut()
-                    .remember_tool(read_definition(&item, &id));
-            }
-        }
-        Some(id)
     }
 }
