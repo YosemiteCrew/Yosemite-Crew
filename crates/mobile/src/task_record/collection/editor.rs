@@ -70,7 +70,8 @@ pub trait Effects: Host {
         files: Vec<Value>,
     ) -> impl Future<Output = Result<Vec<Value>, String>>;
     fn send(&self, request: &Request) -> impl Future<Output = Result<Value, String>>;
-    fn remove(&self, event: &str) -> impl Future<Output = Result<(), String>>;
+    /// Return the device's removal confirmation, or an error if the request itself failed.
+    fn remove(&self, event: &str) -> impl Future<Output = Result<bool, String>>;
     fn create(
         &self,
         saved: &Record,
@@ -105,6 +106,7 @@ pub struct Editor<'a, E> {
     effects: &'a E,
     owner: Rc<()>,
     busy: Cell<bool>,
+    cancelled: Cell<bool>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -159,6 +161,7 @@ impl<'store, E: Effects> Editor<'store, E> {
             effects,
             owner,
             busy: Cell::new(false),
+            cancelled: Cell::new(false),
         }
     }
     fn current(&self) -> Result<(), Stop> {
@@ -170,6 +173,9 @@ impl<'store, E: Effects> Editor<'store, E> {
     }
     pub fn prepare(&self, target: Target<'_>, form: Form) -> Result<Pending<'_, 'store, E>, Stop> {
         self.current()?;
+        if self.cancelled.get() {
+            return Err(Stop::Unavailable);
+        }
         if self.busy.get() {
             return Err(Stop::Busy);
         }
@@ -230,6 +236,9 @@ impl<'store, E: Effects> Editor<'store, E> {
                 .as_ref()
                 .map_err(String::as_str)
                 .and_then(|data| checked_reply(&req, companion, data));
+            if reply.is_ok() && matches!(req.operation, Operation::Cancel(_)) {
+                self.cancelled.set(true);
+            }
             let outcome = self
                 .tasks
                 .borrow_mut()
@@ -286,13 +295,12 @@ impl<E: Effects> Pending<'_, '_, E> {
         }
     }
 
-    async fn discard_event(&self, scope: Scope, saved: bool) -> Result<(), Stop> {
+    async fn discard_event(&self) -> Result<bool, String> {
         if let Some(event) = self.existing.as_ref().and_then(|t| t.event.as_deref()) {
-            let result = self.editor.effects.remove(event).await;
-            self.editor.current()?;
-            result.map_err(|message| self.alert(scope, message, saved))?;
+            self.editor.effects.remove(event).await
+        } else {
+            Ok(true)
         }
-        Ok(())
     }
 
     async fn write(&mut self, scope: Scope, zone: Option<&str>) -> Result<Record, Stop> {
@@ -327,7 +335,9 @@ impl<E: Effects> Pending<'_, '_, E> {
 
     async fn calendar(&self, record: &Record, scope: Scope) -> Result<Option<Request>, Stop> {
         let id = record.0["id"].as_str().expect("verified task ID");
-        self.discard_event(scope, true).await?;
+        let cleanup = self.discard_event().await;
+        self.editor.current()?;
+        cleanup.map_err(|message| self.alert(scope, message, true))?;
         if !self.form.sync_with_calendar {
             if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
                 self.editor.remember(id, None);
@@ -371,8 +381,6 @@ impl<E: Effects> Pending<'_, '_, E> {
             return Err(Stop::InvalidChoice);
         }
         if let Some(task) = self.existing.as_ref().filter(|t| t.delete) {
-            self.discard_event(scope, false).await?;
-            self.current()?;
             let action = Action::Cancel {
                 task: task.task.clone(),
                 scope,
@@ -385,8 +393,17 @@ impl<E: Effects> Pending<'_, '_, E> {
             ) {
                 return Err(self.alert(scope, "Please try again.".into(), false));
             }
+            let cleanup = self.discard_event().await;
+            self.editor.current()?;
             self.editor.effects.navigate(Destination::Return(back));
-            return Ok(());
+            if matches!(cleanup, Ok(true)) {
+                return Ok(());
+            }
+            return Err(Stop::Alert {
+                title: "Task cancelled",
+                message: "A reminder may still appear. Remove it in your calendar.".into(),
+                saved: true,
+            });
         }
         let saved = self.write(scope, zone).await?;
         let event = self.calendar(&saved, scope).await?;

@@ -148,16 +148,16 @@ impl Effects for Phone {
         }
         Ok(saved)
     }
-    async fn remove(&self, old: &str) -> Result<(), String> {
+    async fn remove(&self, old: &str) -> Result<bool, String> {
         assert_eq!(old, "old");
         self.record("remove");
         match self.fault.get() {
             "remove" => Err("calendar".into()),
             "reset on remove" => {
                 self.store.borrow_mut().reset();
-                Ok(())
+                Ok(true)
             }
-            _ => Ok(()),
+            _ => Ok(self.fault.get() != "unconfirmed"),
         }
     }
     async fn create(
@@ -384,9 +384,9 @@ fn cancellation_confirmations_precede_removal_and_scoped_delete() {
         assert_eq!(
             phone.log(),
             if series {
-                "remove DELETE refresh Return(Pop)"
+                "DELETE refresh remove Return(Pop)"
             } else {
-                "remove DELETE Return(Pop)"
+                "DELETE remove Return(Pop)"
             }
         );
     }
@@ -492,7 +492,7 @@ fn mismatched_write_results_cannot_change_the_calendar_or_open_a_task() {
 #[test]
 fn switching_accounts_mid_effect_discards_remaining_work() {
     for (target, fault, trace) in [
-        (DELETE, "reset on remove", "remove"),
+        (DELETE, "reset on remove", "DELETE remove"),
         (NEW, "reset on send", "POST"),
         (EDIT, "reset on create", "PATCH remove create"),
     ] {
@@ -505,4 +505,126 @@ fn switching_accounts_mid_effect_discards_remaining_work() {
         assert!(phone.store.borrow().items().is_empty());
         assert_eq!(phone.log(), trace);
     }
+}
+
+#[test]
+fn rejected_cancellation_never_removes_the_linked_reminder() {
+    for (series, scope) in [
+        (false, Scope::This),
+        (true, Scope::This),
+        (true, Scope::All),
+    ] {
+        let phone = Phone::seeded(series, true);
+        phone.fault.set("DELETE");
+        let editor = phone.editor();
+        let pending = editor.prepare(DELETE, Form::default()).unwrap();
+        assert!(matches!(
+            ready(pending.confirm(scope, None, Back::Pop)),
+            Err(Stop::Alert { saved: false, .. })
+        ));
+        assert_eq!(phone.log(), "DELETE");
+        assert_eq!(phone.event(), "old");
+        assert_eq!(
+            phone.store.borrow().items()[0].fields()["status"],
+            "PENDING"
+        );
+        phone.fault.set("");
+        let next = editor.prepare(DELETE, Form::default()).unwrap();
+        ready(next.confirm(scope, None, Back::Pop)).unwrap();
+        assert_eq!(
+            phone.log(),
+            if scope == Scope::All {
+                "DELETE DELETE refresh remove Return(Pop)"
+            } else {
+                "DELETE DELETE remove Return(Pop)"
+            }
+        );
+    }
+}
+
+#[test]
+fn after_a_confirmed_cancellation_calendar_failure_offers_manual_recovery_without_resubmitting() {
+    for (series, scope) in [
+        (false, Scope::This),
+        (true, Scope::This),
+        (true, Scope::All),
+    ] {
+        let phone = Phone::seeded(series, true);
+        phone.fault.set("remove");
+        let editor = phone.editor();
+        let pending = editor.prepare(DELETE, Form::default()).unwrap();
+        assert_eq!(
+            ready(pending.confirm(scope, None, Back::Tasks)),
+            Err(Stop::Alert {
+                title: "Task cancelled",
+                message: "A reminder may still appear. Remove it in your calendar.".into(),
+                saved: true
+            })
+        );
+        assert!(matches!(
+            editor.prepare(DELETE, Form::default()),
+            Err(Stop::Unavailable)
+        ));
+        assert_eq!(
+            phone.log(),
+            if scope == Scope::All {
+                "DELETE refresh remove Return(Tasks)"
+            } else {
+                "DELETE remove Return(Tasks)"
+            }
+        );
+        if scope == Scope::This {
+            assert_eq!(
+                phone.store.borrow().items()[0].fields()["status"],
+                "CANCELLED"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_failed_series_refresh_cannot_repeat_cancellation_or_suppress_calendar_cleanup() {
+    let phone = Phone::seeded(true, true);
+    phone.fault.set("refresh");
+    let editor = phone.editor();
+    let pending = editor.prepare(DELETE, Form::default()).unwrap();
+    ready(pending.confirm(Scope::All, None, Back::Home)).unwrap();
+    assert!(matches!(
+        editor.prepare(DELETE, Form::default()),
+        Err(Stop::Unavailable)
+    ));
+    assert_eq!(phone.log(), "DELETE refresh remove Return(Home)");
+}
+
+#[test]
+fn a_session_change_while_waiting_for_cancellation_keeps_calendar_and_navigation_untouched() {
+    let phone = Phone::seeded(true, true);
+    phone.fault.set("reset on send");
+    assert_eq!(
+        run(&phone, DELETE, Form::default(), Scope::All),
+        Err(Stop::Unavailable)
+    );
+    assert_eq!(phone.log(), "DELETE");
+    assert!(phone.store.borrow().items().is_empty());
+}
+
+#[test]
+fn unconfirmed_removal_warns_after_cancelling_but_does_not_interrupt_replacement() {
+    let phone = Phone::seeded(false, true);
+    phone.fault.set("unconfirmed");
+    run(&phone, EDIT, form(true), Scope::This).unwrap();
+    assert_eq!(phone.log(), "PATCH remove create Return(Home) link");
+    assert_eq!(phone.event(), "new");
+
+    let phone = Phone::seeded(false, true);
+    phone.fault.set("unconfirmed");
+    assert_eq!(
+        run(&phone, DELETE, Form::default(), Scope::This),
+        Err(Stop::Alert {
+            title: "Task cancelled",
+            message: "A reminder may still appear. Remove it in your calendar.".into(),
+            saved: true,
+        })
+    );
+    assert_eq!(phone.log(), "DELETE remove Return(Home)");
 }

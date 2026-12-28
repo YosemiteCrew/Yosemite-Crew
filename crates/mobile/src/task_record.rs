@@ -1,5 +1,6 @@
 //! Convert one task response into the record shared by the daily and category views.
 
+pub mod calendar;
 pub mod collection;
 pub mod draft;
 
