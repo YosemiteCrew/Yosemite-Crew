@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod credit;
 pub mod developer_data;
 pub mod developer_meter;
+pub mod feedback;
 pub mod history;
 pub mod parent_read;
 pub mod patient_flags;

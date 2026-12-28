@@ -1,4 +1,5 @@
-//! Request handling for the signed-in user's portal and practice.
+//! Request handling for the signed-in user's portal, practice and companion app.
+mod feedback;
 mod portal;
 
 use super::{Bytes, Full, HeaderMap, Method, Response, Timestamp, encode, message, read};
@@ -17,7 +18,30 @@ pub struct Forward {
     pub headers: HeaderMap,
 }
 
-pub struct StaffRequests {
+#[derive(PartialEq, Eq)]
+pub struct Registration {
+    pub provider: Provider,
+    pub generation: u64,
+}
+
+impl Registration {
+    fn provider_name(&self) -> &'static str {
+        provider_name(&self.provider)
+    }
+}
+
+fn provider_name(provider: &Provider) -> &'static str {
+    match provider {
+        Provider::Cognito => "cognito",
+        Provider::Firebase => "firebase",
+        Provider::SuperTokens => "supertokens",
+    }
+}
+
+pub use Registration as MobileRegistration;
+pub use SessionRequests as StaffRequests;
+
+pub struct SessionRequests {
     primary: Arc<dyn Primary + Send>,
     grace: Option<Arc<Grace>>,
     slots: Arc<Semaphore>,
@@ -56,7 +80,7 @@ fn session_headers(source: HeaderMap) -> HeaderMap {
     headers
 }
 
-impl StaffRequests {
+impl SessionRequests {
     pub fn new(
         primary: impl Primary + Send + 'static,
         grace: Option<Grace>,
@@ -79,7 +103,6 @@ impl StaffRequests {
         self
     }
 
-    /// Keep the permit until the blocking work ends, even if the request is cancelled.
     pub async fn serve<B, C>(
         &self,
         request: http::Request<B>,
@@ -91,6 +114,38 @@ impl StaffRequests {
         B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
         C: std::ops::DerefMut<Target = postgres::Client>,
     {
+        let name_order = self.name_order.clone();
+        self.authenticated(request, REQUIRE_WEB_AUTH, move |input, uri, session| {
+            let request = input.request(now);
+            match portal::Report::route(request.method, uri.path()) {
+                Some(report) => report.read(checkout(), &session, request),
+                None => match checkout() {
+                    Ok(mut db) => web(
+                        &mut db,
+                        request,
+                        &principal(session),
+                        &input.organisations,
+                        name_order.as_deref(),
+                    ),
+                    Err(error) => error.into(),
+                },
+            }
+        })
+        .await
+    }
+
+    async fn authenticated<B>(
+        &self,
+        request: http::Request<B>,
+        policy: yc_auth::Route,
+        dispatch: impl FnOnce(&super::Input<HeaderMap>, &http::Uri, Session) -> Response
+        + Send
+        + 'static,
+    ) -> Result<http::Response<Full<Bytes>>, Forward>
+    where
+        B: BodyExt,
+        B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
         let head = request.method() == Method::HEAD;
         let uri = request.uri().clone();
         let input = match read(request, |headers| Ok(headers.clone())).await {
@@ -99,7 +154,6 @@ impl StaffRequests {
         };
         let primary = Arc::clone(&self.primary);
         let grace = self.grace.clone();
-        let name_order = self.name_order.clone();
         let permit = Arc::clone(&self.slots)
             .acquire_owned()
             .await
@@ -113,30 +167,10 @@ impl StaffRequests {
                 headers: &input.auth,
                 response: &mut pending,
             };
-            let decision = guard(
-                &mut ctx,
-                REQUIRE_WEB_AUTH,
-                Some(primary.as_ref()),
-                grace.as_deref(),
-            );
+            let decision = guard(&mut ctx, policy, Some(primary.as_ref()), grace.as_deref());
             let headers = session_headers(pending);
             let result = match decision {
-                Outcome::Next(Some(session)) => {
-                    let request = input.request(now);
-                    match portal::Report::route(request.method, uri.path()) {
-                        Some(report) => report.read(checkout(), &session, request),
-                        None => match checkout() {
-                            Ok(mut db) => web(
-                                &mut db,
-                                request,
-                                &principal(*session),
-                                &input.organisations,
-                                name_order.as_deref(),
-                            ),
-                            Err(error) => error.into(),
-                        },
-                    }
-                }
+                Outcome::Next(Some(session)) => dispatch(&input, &uri, *session),
                 Outcome::Next(None) => message(401, "Authentication required"),
                 Outcome::Reply(status, body) => Response { status, body },
                 Outcome::Forward(error) => return Err(Forward { error, headers }),

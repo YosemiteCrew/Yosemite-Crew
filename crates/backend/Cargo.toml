@@ -27,3 +27,4 @@ yc-shared = { path = "../shared" }
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["net", "io-util"] }
+yc-mobile = { path = "../mobile" }
