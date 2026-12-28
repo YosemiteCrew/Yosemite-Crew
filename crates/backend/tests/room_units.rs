@@ -1,7 +1,9 @@
 #[path = "support/postgres.rs"]
 mod fixture;
+#[path = "support/projection.rs"]
+mod projection;
 use fixture::Cluster;
-use postgres::{Client, Config, NoTls};
+use postgres::Client;
 use serde_json::{Value as V, json};
 use yc_backend::rooms::{Failure, Operation, Practice, Request, Storage, handle, units::Units};
 use yc_shared::rooms::{
@@ -10,38 +12,7 @@ use yc_shared::rooms::{
 };
 
 fn setup() -> (Cluster, Client) {
-    let cluster = Cluster::start();
-    let mut app = cluster.connect();
-    // Bootstrap a separate DDL role only on this freshly initialized private cluster.
-    let user = std::process::Command::new("/usr/bin/id")
-        .arg("-un")
-        .output()
-        .unwrap();
-    let mut schema = Config::new()
-        .host_path(&cluster.root)
-        .user(String::from_utf8(user.stdout).unwrap().trim())
-        .dbname("postgres")
-        .connect(NoTls)
-        .unwrap();
-    schema
-        .batch_execute(
-            "CREATE ROLE fixture_schema NOLOGIN NOSUPERUSER NOBYPASSRLS;
- GRANT CREATE ON SCHEMA public TO fixture_schema; SET SESSION AUTHORIZATION fixture_schema",
-        )
-        .unwrap();
-    schema
-        .batch_execute(include_str!("rooms/units.sql"))
-        .unwrap();
-    drop(schema);
-    assert!(
-        app.query_one(
-            r#"SELECT current_user='test_app' AND NOT EXISTS(
- SELECT FROM pg_tables WHERE schemaname='public' AND tableowner=current_user)"#,
-            &[]
-        )
-        .unwrap()
-        .get::<_, bool>(0)
-    );
+    let (cluster, mut app) = projection::start(&[include_str!("rooms/units.sql")]);
     app.batch_execute(r#"SET lock_timeout='3s';
  INSERT INTO "OrganisationRoom" VALUES ('r','a','ICU'),('s','a','BOARDING'),('z','a','DENTAL'),('b','other','ICU');
  INSERT INTO "RoomUnitGroup"(id,"organisationId","roomId",name,"unitCount","updatedAt") VALUES
@@ -156,6 +127,35 @@ fn concurrent_code_and_rollback() {
     );
 }
 #[test]
+fn rejected_partial_edits_preserve_the_occupied_unit() {
+    let (_cluster, mut db) = setup();
+    let mut units = Units(&mut db);
+    for (patch, expected) in [
+        (json!({"roomId":false}), "Invalid string value."),
+        (json!({"unitGroupId":17}), "Invalid string value."),
+        (json!({"code":" "}), "code is required."),
+        (json!({"displayName":null}), "displayName is required."),
+    ] {
+        assert!(matches!(
+            units.execute("a", Unit, Operation::Update("u", patch)),
+            Err(Failure::Service(400, message)) if message == expected
+        ));
+    }
+    let row = db
+        .query_one(
+            r#"SELECT u.code, u."displayName", u."roomId", u."unitGroupId"
+               FROM "RoomUnit" u JOIN "Admission" a ON a."unitId"=u.id
+               WHERE u.id='u' AND a."encounterId"='e' AND a."dischargedAt" IS NULL"#,
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        [0, 1, 2, 3].map(|i| row.get::<_, &str>(i)),
+        ["C", "Zulu", "r", "g"]
+    );
+}
+
+#[test]
 fn partial_and_invalid_service_calls() {
     let (_cluster, mut db) = setup();
     let mut s = Units(&mut db);
@@ -249,16 +249,6 @@ fn legacy_service_records() {
     assert_eq!(cases.len(), 22);
     for (route, id, input, query, status, expected, persisted) in cases {
         let (actual, mut body) = request(&mut db, route, &id, &input, &query);
-        // The legacy converter emits Location/undefined. The existing Rust controller
-        // rejects unresolved parent IDs before service validation.
-        if route == 7 && input == json!({}) {
-            assert_eq!((actual, body), (403, json!({"message":"Forbidden"})));
-            assert_eq!(
-                (status, expected),
-                (400, json!({"message":"code is required."}))
-            );
-            continue;
-        }
         assert_eq!(actual, status, "{route} {input} {body}");
         if !persisted.is_null() {
             let table = if route < 11 {
@@ -291,4 +281,44 @@ fn legacy_service_records() {
         }
         assert_eq!(body, expected, "{route} {input}");
     }
+}
+
+#[test]
+fn create_reports_required_fields_before_resolving_a_room() {
+    let (_cluster, mut db) = setup();
+    for room in ["r", "b", "missing"] {
+        for (route, mut attrs, reason) in [
+            (7, json!({}), "code is required."),
+            (7, json!({"code":"B"}), "displayName is required."),
+            (11, json!({}), "name is required."),
+            (
+                11,
+                json!({"name":"South"}),
+                "unitCount must be greater than 0.",
+            ),
+        ] {
+            attrs["roomId"] = json!(room);
+            assert_eq!(
+                request(&mut db, route, "", &attrs, &V::Null),
+                (400, json!({"message":reason})),
+                "{attrs}"
+            );
+        }
+    }
+    for (route, attrs) in [
+        (7, json!({"roomId":"b","code":"C","displayName":"South"})),
+        (11, json!({"roomId":"b","name":"South","unitCount":3})),
+    ] {
+        assert_eq!(
+            request(&mut db, route, "", &attrs, &V::Null),
+            (403, json!({"message":"Forbidden"}))
+        );
+    }
+    let counts = db
+        .query_one(
+            r#"SELECT (SELECT count(*) FROM "RoomUnit"), (SELECT count(*) FROM "RoomUnitGroup")"#,
+            &[],
+        )
+        .unwrap();
+    assert_eq!((counts.get::<_, i64>(0), counts.get::<_, i64>(1)), (3, 3));
 }

@@ -9,6 +9,17 @@ struct Recorder<'a> {
     owners: Vec<(Kind, String)>,
 }
 impl Storage for Recorder<'_> {
+    fn validate_create(&self, org: &str, kind: Kind, payload: &Value) -> Result<(), Failure> {
+        // These controller recordings supply service responses independently of field validity.
+        assert!(matches!(kind, Unit | Group));
+        assert_eq!(org, "a");
+        assert_eq!(payload["organisationId"], org);
+        if self.mode == "invalid" {
+            return Err(Failure::Service(400, "Invalid input".into()));
+        }
+        Ok(())
+    }
+
     fn owner(&mut self, org: &str, k: Kind, id: &str) -> Result<Option<String>, Failure> {
         assert_eq!(org, "a");
         self.owners.push((k, id.into()));
@@ -130,6 +141,16 @@ fn practice_and_ownership_are_required() {
     }
     assert!(store.owners.is_empty());
     let p = practice();
+    store.mode = "invalid";
+    for route in [7, 11] {
+        assert_eq!(
+            handle(&mut store, Some(&p), route, request()),
+            (400, json!({"message":"Invalid input"}))
+        );
+    }
+    assert!(store.owners.is_empty());
+    assert!(store.calls.is_empty());
+    store.mode = "foreign";
     assert_eq!(handle(&mut store, Some(&p), 15, request()).0, 404);
     assert_eq!(
         handle(

@@ -1,4 +1,6 @@
 //! Controller boundary only. The host supplies authenticated practice grants separately.
+mod fields;
+pub mod organisation;
 pub mod units;
 use serde_json::{Value, json};
 use yc_shared::rooms::{
@@ -85,6 +87,10 @@ pub enum Records {
 /// Resolve against storage. Recheck ownership and parent/group relationships atomically
 /// with each scoped operation, including retained links on partial updates.
 pub trait Storage {
+    /// Validate creation fields before looking up linked rooms or groups.
+    fn validate_create(&self, practice: &str, kind: Kind, payload: &Value) -> Result<(), Failure> {
+        units::validate_create(practice, kind, payload)
+    }
     fn owner(&mut self, practice: &str, kind: Kind, id: &str) -> Result<Option<String>, Failure>;
     fn execute(
         &mut self,
@@ -196,6 +202,9 @@ fn dispatch(
             403,
             "Organization identifier does not match the authorized organisation.",
         ));
+    }
+    if k != Room && a == Create {
+        storage.validate_create(org, k, &payload)?;
     }
     let mut owned = |kind, id: &str| {
         storage

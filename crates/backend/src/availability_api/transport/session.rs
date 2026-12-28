@@ -4,7 +4,7 @@ mod portal;
 use super::{Bytes, Full, HeaderMap, Method, Response, Timestamp, encode, message, read};
 use crate::availability_api::{
     StorageError,
-    persistence::{identity::Principal, web},
+    persistence::{NameOrder, identity::Principal, web},
 };
 use http_body_util::BodyExt;
 use std::{num::NonZeroU16, sync::Arc};
@@ -21,6 +21,7 @@ pub struct StaffRequests {
     primary: Arc<dyn Primary + Send>,
     grace: Option<Arc<Grace>>,
     slots: Arc<Semaphore>,
+    name_order: Option<Arc<NameOrder>>,
 }
 
 fn principal(session: Session) -> Principal {
@@ -65,7 +66,17 @@ impl StaffRequests {
             primary: Arc::new(primary),
             grace: grace.map(Arc::new),
             slots: Arc::new(Semaphore::new(usize::from(capacity.get()))),
+            name_order: None,
         }
+    }
+
+    /// Use the practice host's name ordering before applying page boundaries.
+    pub fn with_name_order(
+        mut self,
+        compare: impl Fn(&str, &str) -> std::cmp::Ordering + Send + Sync + 'static,
+    ) -> Self {
+        self.name_order = Some(Arc::new(compare));
+        self
     }
 
     /// Keep the permit until the blocking work ends, even if the request is cancelled.
@@ -88,6 +99,7 @@ impl StaffRequests {
         };
         let primary = Arc::clone(&self.primary);
         let grace = self.grace.clone();
+        let name_order = self.name_order.clone();
         let permit = Arc::clone(&self.slots)
             .acquire_owned()
             .await
@@ -114,7 +126,13 @@ impl StaffRequests {
                     match portal::Report::route(request.method, uri.path()) {
                         Some(report) => report.read(checkout(), &session, request),
                         None => match checkout() {
-                            Ok(mut db) => web(&mut db, request, &principal(*session)),
+                            Ok(mut db) => web(
+                                &mut db,
+                                request,
+                                &principal(*session),
+                                &input.organisations,
+                                name_order.as_deref(),
+                            ),
                             Err(error) => error.into(),
                         },
                     }

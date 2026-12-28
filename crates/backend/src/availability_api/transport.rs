@@ -99,6 +99,7 @@ struct Input<A> {
     path: String,
     query: Value,
     body: Value,
+    organisations: Vec<HeaderValue>,
     auth: A,
 }
 
@@ -140,6 +141,13 @@ where
         path: path.into_owned(),
         query: filters(parts.uri.query().unwrap_or_default()),
         body,
+        organisations: parts
+            .headers
+            .get_all("x-org-id")
+            .iter()
+            .take(2)
+            .cloned()
+            .collect(),
         auth,
     })
 }
@@ -193,7 +201,13 @@ where
     let result = match read(request, resolve).await {
         Err(error) => error,
         Ok(input) => tokio::task::spawn_blocking(move || match checkout() {
-            Ok(mut client) => super::persistence::web(&mut client, input.request(now), &input.auth),
+            Ok(mut client) => super::persistence::web(
+                &mut client,
+                input.request(now),
+                &input.auth,
+                &input.organisations,
+                None,
+            ),
             Err(error) => error.into(),
         })
         .await

@@ -1,5 +1,7 @@
-use super::{Db, StorageError, Store, WebAuth, field};
+use super::{Db, Request, StorageError, Store, WebAuth, field, message};
 use crate::availability_api::Response;
+use http::HeaderValue;
+use serde_json::Value;
 use std::{collections::BTreeMap, sync::LazyLock};
 use yc_shared::ecma_whitespace;
 
@@ -10,6 +12,56 @@ static ROLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
 pub(super) struct Practitioner<'a, 'db> {
     pub user: &'a str,
     pub store: &'a Store<'db>,
+}
+
+pub(super) fn normalized_id(value: &str) -> Option<&str> {
+    let value = value.trim_matches(ecma_whitespace);
+    (!value.is_empty()).then_some(value)
+}
+
+fn from_body(body: &Value) -> Option<&str> {
+    fn organisation(row: &Value) -> Option<&str> {
+        row["organisationId"].as_str().and_then(normalized_id)
+    }
+    match body.as_array() {
+        None => organisation(body),
+        Some(items) => {
+            let mut ids = items.iter().filter_map(organisation);
+            let first = ids.next()?;
+            ids.all(|id| id == first).then_some(first)
+        }
+    }
+}
+
+pub(super) fn requested<'a>(
+    request: &'a Request<'_>,
+    headers: &'a [HeaderValue],
+) -> Result<&'a str, Response> {
+    let invalid = || message(400, "Missing userId or organisationId");
+    let header = match headers {
+        [] => None,
+        [value] => normalized_id(value.to_str().map_err(|_| invalid())?),
+        _ => return Err(invalid()),
+    };
+    header
+        .or_else(|| {
+            request.query["organisationId"]
+                .as_str()
+                .and_then(normalized_id)
+        })
+        .or_else(|| {
+            request.query["organizationId"]
+                .as_str()
+                .and_then(normalized_id)
+        })
+        .or_else(|| from_body(request.body))
+        .ok_or_else(invalid)
+}
+
+pub(super) fn grants(auth: &Practitioner<'_, '_>, org: &str) -> Result<Vec<String>, Response> {
+    auth.permissions(auth.user, org)
+        .map_err(|_| message(500, "Failed to resolve permissions"))?
+        .ok_or_else(|| message(403, "You are not associated with this organisation"))
 }
 
 fn normalized(items: Option<Vec<Option<String>>>) -> Vec<String> {

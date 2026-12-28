@@ -2,6 +2,7 @@
 pub(super) mod developer;
 mod finance;
 pub mod identity;
+mod locations;
 mod membership;
 mod series;
 use super::{
@@ -37,10 +38,14 @@ pub fn dispatch(client: &mut Client, request: Request<'_>, auth: &impl WebAuth) 
     })
 }
 
+pub(super) type NameOrder = dyn Fn(&str, &str) -> std::cmp::Ordering + Send + Sync;
+
 pub(super) fn web(
     client: &mut Client,
     request: Request<'_>,
     principal: &identity::Principal,
+    organisations: &[http::HeaderValue],
+    order: Option<&NameOrder>,
 ) -> Response {
     transaction(client, |mut store| {
         let user = match principal.practitioner(store) {
@@ -48,6 +53,9 @@ pub(super) fn web(
             Err(error) => return error.into(),
         };
         let auth = membership::Practitioner { user: &user, store };
+        if let Some(result) = locations::handle(&auth, &request, organisations, order) {
+            return result.unwrap_or_else(|error| error);
+        }
         if let Some(path) = request.path.strip_prefix("/v1/finance/organisation/") {
             return finance::handle(&auth, &request, path).unwrap_or_else(|error| error);
         }

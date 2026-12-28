@@ -1,66 +1,12 @@
 //! Unit and group service. Wrap a client or caller-owned transaction.
 //! Room actions are handled separately by the host.
+use super::fields::{Result, clean, db, error, optional, required, strict};
 use super::{Failure, Operation, Records, Storage};
 use postgres::{GenericClient, Transaction};
 use serde_json::{Value as V, json};
-use yc_shared::{
-    ecma_whitespace,
-    rooms::Kind::{self, Group, Room, Unit},
-};
+use yc_shared::rooms::Kind::{self, Group, Room, Unit};
 
 pub struct Units<'a, C>(pub &'a mut C);
-type Result<T> = std::result::Result<T, Failure>;
-fn db(_: postgres::Error) -> Failure {
-    Failure::Unexpected
-}
-fn error(code: u16, message: impl Into<String>) -> Failure {
-    Failure::Service(code, message.into())
-}
-fn clean(s: &str) -> &str {
-    s.trim_matches(ecma_whitespace)
-}
-fn required<'a>(s: Option<&'a str>, key: &str) -> Result<&'a str> {
-    let s = s
-        .map(clean)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| error(400, format!("{key} is required.")))?;
-    if s.contains('$') {
-        return Err(error(400, format!("Invalid character in {key}.")));
-    }
-    Ok(s)
-}
-fn optional(v: &V) -> Result<Option<&str>> {
-    if v.is_null() {
-        return Ok(None);
-    }
-    Ok(Some(clean(
-        v.as_str()
-            .ok_or_else(|| error(400, "Invalid string value."))?,
-    ))
-    .filter(|x| !x.is_empty()))
-}
-fn strict(v: &V, key: &str) -> Result<Vec<String>> {
-    if v.is_null() {
-        return Ok(vec![]);
-    }
-    let a = v
-        .as_array()
-        .ok_or_else(|| error(400, format!("{key} must be an array.")))?;
-    let mut result = vec![];
-    for (i, x) in a.iter().enumerate() {
-        let s = clean(
-            x.as_str()
-                .ok_or_else(|| error(400, format!("{key} at index {i} must be a string.")))?,
-        );
-        if s.is_empty() {
-            return Err(error(400, format!("{key} at index {i} cannot be empty.")));
-        }
-        if !result.iter().any(|old| old == s) {
-            result.push(s.to_owned())
-        }
-    }
-    Ok(result)
-}
 fn table(k: Kind) -> &'static str {
     match k {
         Unit => "RoomUnit",
@@ -95,10 +41,7 @@ impl<C: GenericClient> Storage for Units<'_, C> {
         if k == Room {
             return Err(Failure::Unexpected);
         }
-        if org != clean(org) {
-            return Err(error(403, "Forbidden"));
-        }
-        let org = required(Some(org), "organisationId")?;
+        let org = practice(org)?;
         let mut tx = self.0.transaction().map_err(db)?;
         let result = match op {
             Operation::Units {
@@ -207,37 +150,44 @@ fn count(v: &V, old: &V) -> Result<i32> {
     }
     Ok(n as i32)
 }
+fn practice(org: &str) -> Result<&str> {
+    if org != clean(org) {
+        return Err(error(403, "Forbidden"));
+    }
+    required(Some(org), "organisationId")
+}
+
+pub(super) fn validate_create(org: &str, k: Kind, input: &V) -> Result<()> {
+    practice(org)?;
+    creation(k, input)?;
+    Ok(())
+}
+
+fn creation(k: Kind, input: &V) -> Result<(&str, i32)> {
+    let room = required(input["roomId"].as_str(), "roomId")?;
+    let n = if k == Unit {
+        required(input["code"].as_str(), "code")?;
+        required(input["displayName"].as_str(), "displayName")?;
+        0
+    } else {
+        required(input["name"].as_str(), "name")?;
+        count(&input["unitCount"], &V::Null)?
+    };
+    Ok((room, n))
+}
+
 fn save(tx: &mut Transaction<'_>, k: Kind, org: &str, id: Option<&str>, v: V) -> Result<V> {
     let old = match id {
         Some(id) => current(tx, k, org, id)?,
         None => V::Null,
     };
     let field = |key: &str| v.get(key).unwrap_or(&old[key]);
-    let room = if id.is_some() {
-        optional(&v["roomId"])?.unwrap_or(old["roomId"].as_str().unwrap())
+    let (room, initial) = if id.is_none() {
+        let (room, n) = creation(k, &v)?;
+        (room, Some(n))
     } else {
-        required(v["roomId"].as_str(), "roomId")?
-    };
-    // The legacy services validate required fields before room lookup on create,
-    // but check existing links and room type first on update.
-    let validate = || {
-        if k == Unit {
-            required(field("code").as_str(), "code")?;
-            required(field("displayName").as_str(), "displayName")?;
-            Ok(0)
-        } else {
-            if id.is_none() {
-                required(v["name"].as_str(), "name")?;
-            }
-            let n = count(&v["unitCount"], &old)?;
-            required(field("name").as_str(), "name")?;
-            Ok(n)
-        }
-    };
-    let initial = if id.is_none() {
-        Some(validate()?)
-    } else {
-        None
+        let room = optional(&v["roomId"])?.unwrap_or(old["roomId"].as_str().unwrap());
+        (room, None)
     };
     let row = tx
         .query_opt(
@@ -282,7 +232,16 @@ fn save(tx: &mut Transaction<'_>, k: Kind, org: &str, id: Option<&str>, v: V) ->
     }
     let n = match initial {
         Some(n) => n,
-        None => validate()?,
+        None if k == Unit => {
+            required(field("code").as_str(), "code")?;
+            required(field("displayName").as_str(), "displayName")?;
+            0
+        }
+        None => {
+            let n = count(&v["unitCount"], &old)?;
+            required(field("name").as_str(), "name")?;
+            n
+        }
     };
     let size = optional(field("size"))?;
     let active = match field("isActive") {
