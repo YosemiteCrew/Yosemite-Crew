@@ -45,7 +45,7 @@ impl Calendar {
 pub enum Action<'a> {
     Mount(Platform),
     Checked(Access),
-    Requested(bool),
+    Requested(Access),
     Listed(Result<Vec<Calendar>, Failed>),
     Sync(bool),
     Choose(Option<&'a str>),
@@ -79,9 +79,12 @@ impl Controls {
         self.state = match (&self.state, action) {
             (State::Checking, Action::Checked(Access::Request)) => State::Requesting,
             (State::Checking, Action::Checked(Access::Authorized))
-            | (State::Requesting, Action::Requested(true)) => State::Listing,
-            (State::Checking, Action::Checked(Access::Unavailable))
-            | (State::Requesting, Action::Requested(false)) => State::Denied,
+            | (State::Requesting, Action::Requested(Access::Authorized)) => State::Listing,
+            (State::Checking, Action::Checked(Access::Unavailable | Access::AddOnly))
+            | (
+                State::Requesting,
+                Action::Requested(Access::Unavailable | Access::AddOnly | Access::Request),
+            ) => State::Denied,
             (State::Listing, Action::Listed(result)) => {
                 let mut entries = result.unwrap_or_default();
                 entries.retain(|c| c.supported(self.platform));

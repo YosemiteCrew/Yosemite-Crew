@@ -3,7 +3,7 @@
 use super::{Device, Notice, Value, json};
 use yc_shared::ecma_whitespace;
 
-const LIMIT: u64 = 5 * 1024 * 1024;
+pub(in crate::task_record::collection::editor) const LIMIT: u64 = 5 * 1024 * 1024;
 const BINARY: &str = "application/octet-stream";
 const FORMATS: [(&str, &str); 15] = [
     ("jpg", "image/jpeg"),
@@ -64,7 +64,7 @@ fn from_extension(name: &str) -> Option<&'static str> {
         .map(|f| f.1)
 }
 
-fn allowed(mime: &str) -> bool {
+pub(in crate::task_record::collection::editor) fn allowed(mime: &str) -> bool {
     FORMATS.iter().any(|f| f.1 == mime)
 }
 

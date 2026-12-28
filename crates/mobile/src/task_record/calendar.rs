@@ -9,6 +9,7 @@ use yc_shared::ecma_whitespace;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Authorized,
+    AddOnly,
     Request,
     Unavailable,
 }
@@ -24,19 +25,34 @@ pub enum Notice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed;
 
+/// Report an absent event only after a successful lookup in the original calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    Deleted,
+    AlreadyAbsent,
+}
+
+impl TryFrom<bool> for Removal {
+    type Error = Failed;
+
+    fn try_from(deleted: bool) -> Result<Self, Failed> {
+        deleted.then_some(Self::Deleted).ok_or(Failed)
+    }
+}
+
 /// The settings prompt opens settings only if the user chooses that action.
 /// All events and requests stay bound to the calendar of the original account.
 pub trait Device: Host {
     fn active(&self) -> bool;
     fn check(&self) -> impl Future<Output = Access>;
-    fn request(&self) -> impl Future<Output = bool>;
+    fn request(&self) -> impl Future<Output = Access>;
     fn notice(&self, notice: Notice);
     fn save(
         &self,
         title: String,
         event: Value,
     ) -> impl Future<Output = Result<Option<String>, Failed>>;
-    fn remove(&self, id: &str) -> impl Future<Output = Result<(), Failed>>;
+    fn remove(&self, id: &str) -> impl Future<Output = Result<Removal, Failed>>;
     fn find_start(&self, id: &str) -> impl Future<Output = Result<Option<String>, Failed>>;
     fn supports(&self, url: &str) -> impl Future<Output = bool>;
     fn open(&self, url: &str) -> impl Future<Output = bool>;
@@ -48,7 +64,7 @@ async fn permitted(device: &impl Device) -> bool {
     }
     let granted = match device.check().await {
         Access::Authorized => true,
-        Access::Request if device.active() => device.request().await,
+        Access::Request if device.active() => device.request().await == Access::Authorized,
         _ => false,
     };
     if !device.active() {

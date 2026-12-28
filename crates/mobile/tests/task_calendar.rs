@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::task::{Context, Poll, Waker};
 use yc_mobile::task_record::{
     Host,
-    calendar::{self, Access, Device, Event, Failed, Notice, Platform},
+    calendar::{self, Access, Device, Event, Failed, Notice, Platform, Removal},
 };
 use yc_shared::companion::Date;
 
@@ -83,14 +83,20 @@ impl Device for Calendar {
         self.mark("check");
         match self.simulate {
             "blocked" => Access::Unavailable,
+            "write only" => Access::AddOnly,
+            "grant write only" => Access::Request,
             "permission" | "denied" | "leave check" | "leave request" => Access::Request,
             "partial denied" if !self.writes.borrow().is_empty() => Access::Request,
             _ => Access::Authorized,
         }
     }
-    async fn request(&self) -> bool {
+    async fn request(&self) -> Access {
         self.mark("request");
-        self.simulate == "permission"
+        match self.simulate {
+            "permission" => Access::Authorized,
+            "grant write only" => Access::AddOnly,
+            _ => Access::Unavailable,
+        }
     }
     fn notice(&self, n: Notice) {
         self.mark(&format!("{n:?}"))
@@ -119,12 +125,15 @@ impl Device for Calendar {
             _ => Ok(Some(format!("event-{n}"))),
         }
     }
-    async fn remove(&self, id: &str) -> Result<(), Failed> {
+    async fn remove(&self, id: &str) -> Result<Removal, Failed> {
         self.mark(&format!("remove-{id}"));
         if self.simulate == "remove error" && id == "two" {
             return Err(Failed);
         }
-        Ok(())
+        if self.simulate == "absent" && id == "two" {
+            return Ok(Removal::AlreadyAbsent);
+        }
+        Removal::try_from(self.simulate != "unchanged" || id != "two")
     }
     async fn find_start(&self, id: &str) -> Result<Option<String>, Failed> {
         assert_eq!(id, "event");
@@ -438,4 +447,33 @@ fn a_nonempty_group_without_an_event_id_cannot_confirm_cleanup() {
     let phone = Calendar::new("");
     assert!(!run(calendar::remove(&phone, Some(" ,\u{feff},  "))));
     assert_eq!(phone.log(), "check");
+}
+
+#[test]
+fn a_fulfilled_negative_removal_is_not_confirmation_for_the_group() {
+    let device = Calendar::new("unchanged");
+    assert_eq!(Removal::try_from(true), Ok(Removal::Deleted));
+    assert_eq!(Removal::try_from(false), Err(Failed));
+    assert!(!run(calendar::remove(&device, Some("one,two,three"))));
+    assert_eq!(device.log(), "check remove-one remove-two remove-three");
+}
+#[test]
+fn a_known_absence_completes_an_interrupted_group() {
+    let device = Calendar::new("absent");
+    assert!(run(calendar::remove(&device, Some("one,two"))));
+    assert_eq!(device.log(), "check remove-one remove-two");
+}
+#[test]
+fn write_only_access_does_not_confirm_cleanup_or_expose_other_events() {
+    for (mode, steps) in [
+        ("write only", "check Settings"),
+        ("grant write only", "check request Settings"),
+    ] {
+        let device = Calendar::new(mode);
+        assert!(!run(calendar::remove(&device, Some("one,two"))));
+        assert_eq!(device.log(), steps);
+        let view = Calendar::new(mode);
+        view.visit(None, Platform::Ios);
+        assert_eq!(view.log(), steps);
+    }
 }

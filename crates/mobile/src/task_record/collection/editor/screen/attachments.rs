@@ -1,6 +1,6 @@
 //! Document controls shared by add, reuse and edit.
 
-mod media;
+pub(in crate::task_record::collection::editor) mod media;
 use super::{Effects, Screen, Stop, Value, json};
 pub use media::File;
 use std::rc::Rc;

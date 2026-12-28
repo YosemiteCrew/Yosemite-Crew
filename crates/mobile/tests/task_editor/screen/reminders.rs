@@ -55,7 +55,10 @@ fn permission_and_calendar_results_are_consumed_in_order_once() {
     let editor = phone.editor();
     let (mut form, _) = Screen::mount(&editor, profile(), ADD).unwrap();
     assert_eq!(form.reminder_view(), Err(Stop::Unavailable));
-    assert_eq!(form.reminder(Tap::Requested(true)), Err(Stop::Unavailable));
+    assert_eq!(
+        form.reminder(Tap::Requested(Access::Authorized)),
+        Err(Stop::Unavailable)
+    );
     assert_eq!(
         form.reminder(Tap::Mount(Platform::Ios)),
         Ok(Some(Effect::Check))
@@ -72,7 +75,10 @@ fn permission_and_calendar_results_are_consumed_in_order_once() {
         form.reminder(Tap::Checked(Access::Request)),
         Ok(Some(Effect::Request))
     );
-    assert_eq!(form.reminder(Tap::Requested(true)), Ok(Some(Effect::List)));
+    assert_eq!(
+        form.reminder(Tap::Requested(Access::Authorized)),
+        Ok(Some(Effect::List))
+    );
     let waiting = form.reminder_view().unwrap();
     assert_eq!(
         waiting["menu"]["items"],
@@ -106,7 +112,7 @@ fn denied_and_empty_devices_explain_distinct_next_steps() {
             }
             1 => {
                 s.reminder(Tap::Checked(Access::Request)).unwrap();
-                assert_eq!(s.reminder(Tap::Requested(false)), Ok(None));
+                assert_eq!(s.reminder(Tap::Requested(Access::Unavailable)), Ok(None));
             }
             2 => {
                 s.reminder(Tap::Checked(Access::Authorized)).unwrap();
@@ -332,4 +338,35 @@ fn a_late_calendar_list_cannot_cross_accounts() {
     );
     assert_eq!(s.reminder_view(), Err(Stop::Unavailable));
     assert!(phone.log().is_empty());
+}
+
+#[test]
+fn an_add_only_grant_cannot_list_or_choose_calendars() {
+    let phone = Phone::default();
+    let editor = phone.editor();
+    for platform in [Platform::Ios, Platform::Android] {
+        for prompt in [false, true] {
+            let mut s = mounted(&editor, platform);
+            let result = if prompt {
+                assert_eq!(
+                    s.reminder(Tap::Checked(Access::Request)),
+                    Ok(Some(Effect::Request))
+                );
+                s.reminder(Tap::Requested(Access::AddOnly))
+            } else {
+                s.reminder(Tap::Checked(Access::AddOnly))
+            };
+            assert_eq!(result, Ok(None));
+            assert_eq!(
+                s.reminder(Tap::Listed(Ok(calendars()))),
+                Err(Stop::InvalidChoice)
+            );
+            let view = s.reminder_view().unwrap();
+            assert_eq!(view["menu"]["items"], json!([]));
+            assert_eq!(
+                view["menu"]["emptyMessage"],
+                "Enable calendar permission to pick a calendar"
+            );
+        }
+    }
 }

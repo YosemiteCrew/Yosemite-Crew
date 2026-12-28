@@ -1,6 +1,7 @@
 //! Drive one mounted task editor. Each confirmation consumes its prepared form.
 
 pub mod screen;
+pub mod upload;
 
 use super::super::{
     draft::{DraftError, Form, validation::Mode},
@@ -65,12 +66,7 @@ pub enum Stop {
 }
 
 /// Each effect is scoped to the mounted owner. A request completes once.
-pub trait Effects: Host {
-    fn upload(
-        &self,
-        companion: &str,
-        files: Vec<Value>,
-    ) -> impl Future<Output = Result<Vec<Value>, String>>;
+pub trait Effects: Host + upload::Transport {
     fn send(&self, request: &Request) -> impl Future<Output = Result<Value, String>>;
     /// Confirm only when every linked event is absent, including events
     /// already removed in an earlier attempt.
@@ -415,7 +411,7 @@ impl<E: Effects> Pending<'_, '_, E> {
     async fn write(&mut self, scope: Scope, zone: Option<&str>) -> Result<Record, Stop> {
         if !self.form.attachments.is_empty() {
             let files = std::mem::take(&mut self.form.attachments);
-            let uploaded = self.editor.effects.upload(&self.companion, files).await;
+            let uploaded = self.upload_files(files).await;
             self.current()?;
             self.form.attachments =
                 uploaded.map_err(|message| self.alert(scope, message, false))?;

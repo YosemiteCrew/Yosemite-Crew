@@ -3,7 +3,7 @@ use super::{
 };
 use std::collections::BTreeSet;
 use yc_mobile::task_record::{
-    calendar::{Access, Device, Failed, Notice},
+    calendar::{Access, Device, Failed, Notice, Removal},
     draft::Dose,
 };
 
@@ -37,18 +37,20 @@ impl Device for Diary {
     async fn check(&self) -> Access {
         Access::Authorized
     }
-    async fn request(&self) -> bool {
+    async fn request(&self) -> Access {
         unreachable!()
     }
     fn notice(&self, n: Notice) {
         panic!("unexpected {n:?}")
     }
-    async fn remove(&self, id: &str) -> Result<(), Failed> {
+    async fn remove(&self, id: &str) -> Result<Removal, Failed> {
         if id == "evening" && self.busy.get() {
-            return Err(Failed);
+            return Removal::try_from(false);
         }
-        self.existing.borrow_mut().remove(id);
-        Ok(())
+        if !self.existing.borrow().contains(id) {
+            return Ok(Removal::AlreadyAbsent);
+        }
+        Removal::try_from(self.existing.borrow_mut().remove(id))
     }
     async fn save(&self, title: String, options: Value) -> Result<Option<String>, Failed> {
         assert_eq!(options["calendarId"], "local");

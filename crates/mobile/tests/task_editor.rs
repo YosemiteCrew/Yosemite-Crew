@@ -15,6 +15,7 @@ use yc_shared::companion::Date;
 
 #[derive(Default)]
 struct Phone {
+    transfer: upload::Storage,
     expected_files: Option<Vec<Value>>,
     store: RefCell<Collection>,
     events: RefCell<Vec<String>>,
@@ -89,22 +90,42 @@ impl Host for Phone {
     }
 }
 
-impl Effects for Phone {
-    async fn upload(&self, pet: &str, files: Vec<Value>) -> Result<Vec<Value>, String> {
+impl yc_mobile::task_record::collection::editor::upload::Transport for Phone {
+    async fn authorize(&self, pet: &str, files: &[Value]) -> Result<(), &'static str> {
         assert_eq!(pet, "pet");
         if let Some(expected) = &self.expected_files {
-            assert_eq!(&files, expected);
+            assert_eq!(files, expected);
         } else {
-            assert_eq!(files, vec![json!({"key":"pending"})]);
+            assert_eq!(
+                files,
+                vec![
+                    json!({"uri":"file:///report","name":"report.pdf","type":"application/pdf","size":100,"status":"ready"})
+                ]
+            );
         }
         self.record("upload");
         match self.fault.get() {
-            "upload" => return Err("offline".into()),
+            "upload" => return Err("offline"),
             "switch" => self.store.borrow_mut().reset(),
             _ => {}
         }
-        Ok(vec![json!({"key":"folder/ready.pdf"})])
+        Ok(())
     }
+    async fn request(&self, path: &str, body: Value) -> Result<Value, ()> {
+        self.transfer.request(&self.store, path, body)
+    }
+    async fn selected(&self, uri: &str, limit: u64) -> Result<Vec<u8>, ()> {
+        self.transfer.selected(&self.store, uri, limit)
+    }
+    async fn put(&self, url: &str, mime: &str, bytes: Vec<u8>) -> Result<u16, ()> {
+        self.transfer.put(&self.store, url, mime, bytes).await
+    }
+    fn progress(&self, percent: u8) {
+        self.transfer.progress(percent)
+    }
+}
+
+impl Effects for Phone {
     async fn send(&self, r: &Request) -> Result<Value, String> {
         let refresh = r.path() == "/v1/task/mobile/task";
         let link = r.body().and_then(|v| v.get("calendarEventId"));
@@ -275,7 +296,7 @@ fn run(phone: &Phone, target: Target<'_>, form: Form, scope: Scope) -> Result<()
 fn create_uploads_first_links_the_calendar_then_returns_to_the_created_day() {
     let phone = Phone::default();
     let mut input = form(true);
-    input.attachments.push(json!({"key":"pending"}));
+    input.attachments.push(json!({"uri":"file:///report","name":"report.pdf","type":"application/pdf","size":100,"status":"ready"}));
     run(&phone, NEW, input, Scope::This).unwrap();
     assert_eq!(
         phone.log(),
@@ -326,7 +347,7 @@ fn upload_failure_and_owner_change_never_reach_the_task_service() {
         let phone = Phone::default();
         phone.fault.set(fault);
         let mut input = form(false);
-        input.attachments.push(json!({"key":"pending"}));
+        input.attachments.push(json!({"uri":"file:///report","name":"report.pdf","type":"application/pdf","size":100,"status":"ready"}));
         let err = run(&phone, NEW, input, Scope::This).unwrap_err();
         if fault == "switch" {
             assert_eq!(err, Stop::Unavailable)
@@ -727,3 +748,6 @@ fn a_calendar_error_after_an_edit_does_not_repeat_the_task_write() {
 
 #[path = "task_editor/recovery.rs"]
 mod recovery;
+
+#[path = "task_editor/upload.rs"]
+mod upload;
