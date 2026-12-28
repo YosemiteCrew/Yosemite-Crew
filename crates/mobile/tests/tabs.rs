@@ -121,6 +121,42 @@ fn exact_stack_registration_and_legacy_lookup() {
 }
 
 #[test]
+fn each_tab_switch_lands_on_its_registered_child() {
+    use yc_mobile::stacks::Destination::{AppointmentsEntry, Host};
+
+    let labels = [
+        ("Home", "home"),
+        ("Bookings", "appointments"),
+        ("Docs", "documents"),
+        ("Tasks", "tasks"),
+    ];
+    let destinations = [
+        Host("HomeScreen"),
+        AppointmentsEntry,
+        Host("DocumentsScreen"),
+        Host("TasksMainScreen"),
+    ];
+    for (index, screen) in SCREENS.iter().enumerate() {
+        assert_eq!((screen.label, screen.icon), labels[index]);
+        assert_eq!(screen.tab.screen(), *screen);
+        let stack = screen.tab.stack();
+        let calls = press(&props((index + 1) % SCREENS.len()), index, false);
+        let Some(Send(Navigate {
+            tab,
+            screen: Some(name),
+        })) = calls.last()
+        else {
+            panic!("missing navigation for {}", screen.name);
+        };
+        assert_eq!(*tab, screen.name);
+        assert_eq!(screen.component, stack.component());
+        let target = stack.resolve(name).unwrap();
+        assert_eq!(target, stack.start());
+        assert_eq!(target.destination, destinations[index]);
+    }
+}
+
+#[test]
 fn only_the_focused_button_has_selected_state_and_active_ink() {
     let bar = Tabs::default().render(&props(1)).bar.unwrap();
     assert_eq!(

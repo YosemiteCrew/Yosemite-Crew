@@ -2,6 +2,7 @@
 //! Hosts own navigation, translation, theme values, animations and asynchronous
 //! dispatch. The view guards here never authorize access to underlying data.
 
+use crate::stacks::Stack;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -10,6 +11,36 @@ pub enum Tab {
     Appointments,
     Documents,
     Tasks,
+}
+
+impl Tab {
+    pub const fn stack(self) -> Stack {
+        match self {
+            Self::HomeStack => Stack::Home,
+            Self::Appointments => Stack::Appointment,
+            Self::Documents => Stack::Document,
+            Self::Tasks => Stack::Task,
+        }
+    }
+
+    pub const fn screen(self) -> Screen {
+        let (name, label, icon, pop_to_top_on_blur) = match self {
+            Self::HomeStack => ("HomeStack", "Home", "home", Some(true)),
+            Self::Appointments => ("Appointments", "Bookings", "appointments", None),
+            Self::Documents => ("Documents", "Docs", "documents", None),
+            Self::Tasks => ("Tasks", "Tasks", "tasks", Some(true)),
+        };
+        let stack = self.stack();
+        Screen {
+            tab: self,
+            name,
+            component: stack.component(),
+            root: stack.start().name,
+            label,
+            icon,
+            pop_to_top_on_blur,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,42 +56,10 @@ pub struct Screen {
 }
 
 pub const SCREENS: [Screen; 4] = [
-    Screen {
-        tab: Tab::HomeStack,
-        name: "HomeStack",
-        component: "HomeStackNavigator",
-        root: "Home",
-        label: "Home",
-        icon: "home",
-        pop_to_top_on_blur: Some(true),
-    },
-    Screen {
-        tab: Tab::Appointments,
-        name: "Appointments",
-        component: "AppointmentStackNavigator",
-        root: "MyAppointments",
-        label: "Bookings",
-        icon: "appointments",
-        pop_to_top_on_blur: None,
-    },
-    Screen {
-        tab: Tab::Documents,
-        name: "Documents",
-        component: "DocumentStackNavigator",
-        root: "DocumentsMain",
-        label: "Docs",
-        icon: "documents",
-        pop_to_top_on_blur: None,
-    },
-    Screen {
-        tab: Tab::Tasks,
-        name: "Tasks",
-        component: "TaskStackNavigator",
-        root: "TasksMain",
-        label: "Tasks",
-        icon: "tasks",
-        pop_to_top_on_blur: Some(true),
-    },
+    Tab::HomeStack.screen(),
+    Tab::Appointments.screen(),
+    Tab::Documents.screen(),
+    Tab::Tasks.screen(),
 ];
 
 impl Screen {
@@ -80,7 +79,7 @@ fn screen(name: &str) -> Option<&'static Screen> {
 /// AdverseEvent is a legacy lookup only. It has no registered button.
 pub fn root(name: &str) -> Option<&'static str> {
     match name {
-        "AdverseEvent" => Some("Landing"),
+        "AdverseEvent" => Some(Stack::AdverseEvent.start().name),
         _ => screen(name).map(|s| s.root),
     }
 }
@@ -531,7 +530,7 @@ impl Tabs {
     /// The registered stack listener can also receive native tabPress events
     /// independently of a visible button. Returns whether it prevented default.
     pub fn intercept<'a>(tab: Tab, props: &Props<'a>, host: &mut impl Host<'a>) -> bool {
-        let descriptor = &SCREENS[tab as usize];
+        let descriptor = tab.screen();
         if let Some(label) = props.companions.blocked_label(tab) {
             let message =
                 format!("You don't have access to {label}. Ask the primary parent to enable it.");

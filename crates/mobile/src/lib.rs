@@ -1,3 +1,4 @@
+pub mod application;
 pub mod appointments;
 pub mod companions;
 pub mod configuration_startup;
@@ -9,6 +10,7 @@ pub mod navigator;
 pub mod onboarding;
 pub mod persisted;
 pub mod preferences;
+pub mod stacks;
 pub mod tabs;
 pub mod update_policy;
 pub mod update_sheet;
