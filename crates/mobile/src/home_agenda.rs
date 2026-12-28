@@ -2,6 +2,7 @@
 //! the host's current local calendar day, and the two existing display flags.
 //! Bind one selection cache to each mounted Home. Callbacks describe intent.
 
+use crate::mixed_dates::{Rank, first_index};
 use std::cmp::Ordering;
 
 /// Aliases compare by identity within one host snapshot. Missing represents
@@ -377,106 +378,6 @@ fn utc_key(item: &Appointment<'_>) -> Option<(i32, u32)> {
     Some((day + (ms / 86_400_000) as i32, ms % 86_400_000))
 }
 
-/// Missing starts compare equal to any instant of the same priority, so a
-/// comparison involving one uses the original position. These comparisons
-/// can form cycles. They must never be passed to a sort requiring a total order.
-#[derive(Clone, Copy)]
-struct Rank {
-    status: u8,
-    instant: Option<(i32, u32)>,
-    index: usize,
-}
-
-impl Rank {
-    fn before(self, other: Self) -> bool {
-        self.status
-            .cmp(&other.status)
-            .then_with(|| match (self.instant, other.instant) {
-                (Some(a), Some(b)) => a.cmp(&b),
-                _ => Ordering::Equal,
-            })
-            .then(self.index.cmp(&other.index))
-            .is_lt()
-    }
-}
-
-// The mobile runtime stops partitioning at six entries. Only the left
-// partition can supply the displayed card. Keep the same median and scan
-// order for a missing start, without sorting any of the discarded suffix.
-fn leading_partition(rows: &mut [Rank]) -> usize {
-    let last = rows.len() - 1;
-    rows.swap(1, last / 2);
-    for (a, b) in [(1, last), (0, 1), (1, last)] {
-        if rows[b].before(rows[a]) {
-            rows.swap(a, b);
-        }
-    }
-    let pivot = rows[1];
-    let (mut low, mut high) = (2, last);
-    while low <= high {
-        if rows[low].before(pivot) {
-            low += 1;
-        } else if pivot.before(rows[high]) {
-            high -= 1;
-        } else {
-            rows.swap(low, high);
-            low += 1;
-            high -= 1;
-        }
-    }
-    rows.swap(1, high);
-    high
-}
-
-fn sift(rows: &mut [Rank], mut parent: usize) {
-    while parent < rows.len() / 2 {
-        let left = 2 * parent + 1;
-        let right = left + 1;
-        let child = if right < rows.len() && rows[left].before(rows[right]) {
-            right
-        } else {
-            left
-        };
-        if !rows[parent].before(rows[child]) {
-            break;
-        }
-        rows.swap(parent, child);
-        parent = child;
-    }
-}
-
-fn first_in_heap(rows: &mut [Rank]) -> usize {
-    for parent in (0..rows.len() / 2).rev() {
-        sift(rows, parent);
-    }
-    for end in (1..rows.len()).rev() {
-        rows.swap(0, end);
-        sift(&mut rows[..end], 0);
-    }
-    rows[0].index
-}
-
-fn mixed_start_index(mut rows: &mut [Rank]) -> usize {
-    let mut budget = 2 * rows.len().ilog2();
-    while rows.len() > 6 {
-        if budget == 0 {
-            return first_in_heap(rows);
-        }
-        let count = leading_partition(rows);
-        rows = &mut rows[..count];
-        budget -= 1;
-    }
-    for i in 1..rows.len() {
-        for j in (1..=i).rev() {
-            if !rows[j].before(rows[j - 1]) {
-                break;
-            }
-            rows.swap(j - 1, j);
-        }
-    }
-    rows[0].index
-}
-
 /// Supply appointments after companion and terminal-status filtering.
 /// With complete starts, keep the first minimum in one pass without allocation.
 pub fn next_upcoming_appointment<'a>(items: &'a [Appointment<'a>]) -> Option<&'a Appointment<'a>> {
@@ -492,7 +393,7 @@ pub fn next_upcoming_appointment<'a>(items: &'a [Appointment<'a>]) -> Option<&'a
                     index,
                 })
                 .collect();
-            return Some(&items[mixed_start_index(&mut rows)]);
+            return Some(&items[first_index(&mut rows)]);
         };
         let key = (priority(item.status), instant, i);
         earliest = Some(earliest.map_or(key, |best| key.min(best)));
