@@ -119,7 +119,8 @@ impl SessionRequests {
             let request = input.request(now);
             if session.app_user_id.is_empty()
                 && request.method == "GET"
-                && crate::practice_search::Route::parse(request.path).is_some()
+                && (crate::practice_search::Route::parse(request.path).is_some()
+                    || crate::dashboard_metrics::Metric::route(request.path).is_some())
             {
                 return message(400, "Missing userId or organisationId");
             }

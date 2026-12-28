@@ -152,7 +152,8 @@ where
         method: parts.method,
         query: filters(
             parts.uri.query().unwrap_or_default(),
-            crate::practice_search::Route::parse(&path).is_some(),
+            crate::practice_search::Route::parse(&path).is_some()
+                || crate::dashboard_metrics::Metric::route(&path).is_some(),
         ),
         path: path.into_owned(),
         body,

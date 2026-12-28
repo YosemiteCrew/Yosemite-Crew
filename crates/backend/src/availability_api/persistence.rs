@@ -1,5 +1,6 @@
 //! Handle each practice request in a single transaction.
 mod activity;
+mod dashboard;
 pub(super) mod developer;
 mod finance;
 pub mod identity;
@@ -57,6 +58,9 @@ pub(super) fn web(
             Err(error) => return error.into(),
         };
         let auth = membership::Practitioner { user: &user, store };
+        if let Some(response) = dashboard::handle(&auth, &request) {
+            return response;
+        }
         if crate::activity_history::matches(request.method, request.path) {
             return activity::handle(&auth, &request, organisations).unwrap_or_else(|error| error);
         }
