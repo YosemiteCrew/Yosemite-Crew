@@ -1,0 +1,288 @@
+{
+  "active": {
+    "resourceType": "Bundle",
+    "type": "searchset",
+    "total": 2,
+    "entry": [
+      {
+        "fullUrl": "/fhir/v1/speciality/a",
+        "search": {
+          "mode": "match"
+        },
+        "resource": {
+          "resourceType": "Organization",
+          "id": "a",
+          "active": true,
+          "name": "alpha",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-id",
+              "value": "a"
+            },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            }
+          ],
+          "partOf": {
+            "reference": "Organization/a",
+            "type": "Organization"
+          },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "1970-01-01T00:00:00.000Z"
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+              "valueInstant": "1970-01-01T00:00:00.123Z"
+            }
+          ],
+          "meta": {
+            "lastUpdated": "1970-01-01T00:00:00.123Z"
+          }
+        }
+      },
+      {
+        "fullUrl": "/fhir/v1/speciality/z",
+        "search": {
+          "mode": "match"
+        },
+        "resource": {
+          "resourceType": "Organization",
+          "id": "z",
+          "active": true,
+          "name": "Zulu",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-id",
+              "value": "z"
+            },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            }
+          ],
+          "partOf": {
+            "reference": "Organization/a",
+            "type": "Organization"
+          },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+              "extension": [
+                {
+                  "url": "userId",
+                  "valueString": "h"
+                },
+                {
+                  "url": "name",
+                  "valueString": "TÍM"
+                }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+              "extension": [
+                {
+                  "url": "member",
+                  "valueString": "x"
+                },
+                {
+                  "url": "member",
+                  "valueString": "h"
+                }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "1970-01-01T00:00:00.000Z"
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+              "valueInstant": "1970-01-01T00:00:00.123Z"
+            }
+          ],
+          "meta": {
+            "lastUpdated": "1970-01-01T00:00:00.123Z"
+          }
+        }
+      }
+    ]
+  },
+  "archived": {
+    "resourceType": "Bundle",
+    "type": "searchset",
+    "total": 1,
+    "entry": [
+      {
+        "fullUrl": "/fhir/v1/speciality/b",
+        "search": {
+          "mode": "match"
+        },
+        "resource": {
+          "resourceType": "Organization",
+          "id": "b",
+          "active": false,
+          "name": "Beta",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-id",
+              "value": "b"
+            },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            }
+          ],
+          "partOf": {
+            "reference": "Organization/a",
+            "type": "Organization"
+          },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "1970-01-01T00:00:00.000Z"
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+              "valueInstant": "1970-01-01T00:00:00.123Z"
+            }
+          ],
+          "meta": {
+            "lastUpdated": "1970-01-01T00:00:00.123Z"
+          }
+        }
+      }
+    ]
+  },
+  "detail": {
+    "resourceType": "Organization",
+    "id": "z",
+    "active": true,
+    "name": "Zulu",
+    "identifier": [
+      {
+        "system": "http://example.org/fhir/NamingSystem/speciality-id",
+        "value": "z"
+      },
+      {
+        "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+        "value": "a"
+      }
+    ],
+    "partOf": {
+      "reference": "Organization/a",
+      "type": "Organization"
+    },
+    "extension": [
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+        "extension": [
+          {
+            "url": "userId",
+            "valueString": "h"
+          },
+          {
+            "url": "name",
+            "valueString": "TÍM"
+          }
+        ]
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+        "valueInteger": 1
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+        "valueInteger": 1
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+        "valueInteger": 1
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+        "valueInteger": 0
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+        "extension": [
+          {
+            "url": "member",
+            "valueString": "x"
+          },
+          {
+            "url": "member",
+            "valueString": "h"
+          }
+        ]
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+        "valueInstant": "1970-01-01T00:00:00.000Z"
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+        "valueInstant": "1970-01-01T00:00:00.123Z"
+      }
+    ],
+    "meta": {
+      "lastUpdated": "1970-01-01T00:00:00.123Z"
+    }
+  },
+  "missing": {
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Speciality not found."
+    }
+  }
+}

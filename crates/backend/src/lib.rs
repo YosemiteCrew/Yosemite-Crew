@@ -1,3 +1,4 @@
+pub mod assignments;
 pub mod availability;
 pub mod availability_api;
 pub mod catalog;
@@ -10,7 +11,9 @@ pub mod pricing;
 pub mod public_site;
 pub mod refund;
 pub mod rooms;
+pub mod speciality;
 pub mod statement;
 pub mod task_schedule;
 pub mod tax;
+pub mod templates;
 mod utc;

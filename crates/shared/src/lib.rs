@@ -4,6 +4,7 @@ pub mod companion;
 pub mod parent;
 pub mod questionnaire;
 pub mod rooms;
+pub mod speciality;
 pub mod sync;
 pub mod task_schedule;
 

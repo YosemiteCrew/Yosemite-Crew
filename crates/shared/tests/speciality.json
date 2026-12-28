@@ -1,0 +1,620 @@
+[
+  [
+    [
+      {
+        "_id": "f",
+        "organisationId": "a",
+        "name": " Ward ",
+        "departmentMasterId": "master",
+        "headUserId": "h",
+        "headName": "Alex",
+        "headProfilePicUrl": "urn:test",
+        "teamMemberIds": [" x ", "x", " ", "h"],
+        "services": [" s ", "s", ""],
+        "activeServiceCount": 0,
+        "activePackageCount": 2,
+        "archivedServiceCount": 3,
+        "archivedPackageCount": 4,
+        "createdAt": "2023-09-22T16:05:00.324+02:00",
+        "updatedAt": "2024-01-01",
+        "isActive": false
+      },
+      {
+        "resourceType": "Organization",
+        "id": "f",
+        "active": false,
+        "name": " Ward ",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/speciality-id", "value": "f" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+            "value": "a"
+          },
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-department-master-id",
+            "value": "master"
+          }
+        ],
+        "partOf": { "reference": "Organization/a", "type": "Organization" },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+            "extension": [
+              { "url": "userId", "valueString": "h" },
+              { "url": "name", "valueString": "Alex" },
+              { "url": "profilePicture", "valueUrl": "urn:test" }
+            ]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+            "extension": [
+              { "url": "service", "valueString": " s " },
+              { "url": "service", "valueString": "s" }
+            ]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+            "valueInteger": 0
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+            "valueInteger": 2
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+            "valueInteger": 3
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+            "valueInteger": 4
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+            "extension": [
+              { "url": "member", "valueString": " x " },
+              { "url": "member", "valueString": "x" },
+              { "url": "member", "valueString": " " },
+              { "url": "member", "valueString": "h" }
+            ]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+            "valueInstant": "2023-09-22T14:05:00.324Z"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+            "valueInstant": "2024-01-01T00:00:00.000Z"
+          }
+        ],
+        "meta": { "lastUpdated": "2024-01-01T00:00:00.000Z" }
+      },
+      {
+        "id": "f",
+        "_id": "f",
+        "organisationId": "a",
+        "departmentMasterId": "master",
+        "name": " Ward ",
+        "isActive": false,
+        "teamMemberIds": ["x", "x", "h"],
+        "services": ["s", "s"],
+        "activeServiceCount": 0,
+        "activePackageCount": 2,
+        "archivedServiceCount": 3,
+        "archivedPackageCount": 4,
+        "createdAt": "2023-09-22T14:05:00.324Z",
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "headUserId": "h",
+        "headName": "Alex",
+        "headProfilePicUrl": "urn:test"
+      }
+    ],
+    [
+      { "name": "Desk", "organisationId": "a" },
+      {
+        "resourceType": "Organization",
+        "active": true,
+        "name": "Desk",
+        "identifier": [
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+            "value": "a"
+          }
+        ],
+        "partOf": { "reference": "Organization/a", "type": "Organization" }
+      },
+      { "organisationId": "a", "name": "Desk", "isActive": true }
+    ],
+    [
+      {
+        "name": "Desk",
+        "organisationId": "Organization/a",
+        "createdAt": "2023-09-22T14:05:00.324Z",
+        "updatedAt": "bad"
+      },
+      {
+        "resourceType": "Organization",
+        "active": true,
+        "name": "Desk",
+        "identifier": [
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+            "value": "Organization/a"
+          }
+        ],
+        "partOf": { "reference": "Organization/a", "type": "Organization" },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+            "valueInstant": "2023-09-22T14:05:00.324Z"
+          }
+        ],
+        "meta": { "lastUpdated": "2023-09-22T14:05:00.324Z" }
+      },
+      {
+        "organisationId": "a",
+        "name": "Desk",
+        "isActive": true,
+        "createdAt": "2023-09-22T14:05:00.324Z",
+        "updatedAt": "2023-09-22T14:05:00.324Z"
+      }
+    ],
+    [
+      { "name": "empty", "organisationId": "", "services": [""], "teamMemberIds": [""] },
+      {
+        "resourceType": "Organization",
+        "active": true,
+        "name": "empty",
+        "partOf": { "reference": "", "type": "Organization" },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+            "extension": []
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+            "extension": []
+          }
+        ]
+      },
+      { "organisationId": "", "name": "empty", "isActive": true }
+    ],
+    [
+      {
+        "_id": "f",
+        "organisationId": "a",
+        "name": " Ward ",
+        "departmentMasterId": "master",
+        "headUserId": "h",
+        "headName": "",
+        "headProfilePicUrl": "urn:test",
+        "teamMemberIds": ["m"],
+        "services": ["z"],
+        "activeServiceCount": 0,
+        "activePackageCount": 2,
+        "archivedServiceCount": 3,
+        "archivedPackageCount": 4,
+        "createdAt": "2023-09-22T16:05:00.324+02:00",
+        "updatedAt": "2024-01-01",
+        "isActive": false
+      },
+      {
+        "resourceType": "Organization",
+        "id": "f",
+        "active": false,
+        "name": " Ward ",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/speciality-id", "value": "f" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+            "value": "a"
+          },
+          {
+            "system": "http://example.org/fhir/NamingSystem/speciality-department-master-id",
+            "value": "master"
+          }
+        ],
+        "partOf": { "reference": "Organization/a", "type": "Organization" },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+            "extension": [
+              { "url": "userId", "valueString": "h" },
+              { "url": "profilePicture", "valueUrl": "urn:test" }
+            ]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+            "extension": [{ "url": "service", "valueString": "z" }]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+            "valueInteger": 0
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+            "valueInteger": 2
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+            "valueInteger": 3
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+            "valueInteger": 4
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+            "extension": [{ "url": "member", "valueString": "m" }]
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+            "valueInstant": "2023-09-22T14:05:00.324Z"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+            "valueInstant": "2024-01-01T00:00:00.000Z"
+          }
+        ],
+        "meta": { "lastUpdated": "2024-01-01T00:00:00.000Z" }
+      },
+      {
+        "id": "f",
+        "_id": "f",
+        "organisationId": "a",
+        "departmentMasterId": "master",
+        "name": " Ward ",
+        "isActive": false,
+        "teamMemberIds": ["m"],
+        "services": ["z"],
+        "activeServiceCount": 0,
+        "activePackageCount": 2,
+        "archivedServiceCount": 3,
+        "archivedPackageCount": 4,
+        "createdAt": "2023-09-22T14:05:00.324Z",
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "headUserId": "h",
+        "headProfilePicUrl": "urn:test"
+      }
+    ]
+  ],
+  [
+    {
+      "resourceType": "Organization",
+      "active": false,
+      "name": " Ward ",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/speciality-id", "value": "f" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+          "value": "a"
+        },
+        {
+          "system": "http://example.org/fhir/NamingSystem/speciality-department-master-id",
+          "value": "master"
+        }
+      ],
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+          "extension": [
+            { "url": "userId", "valueString": "h" },
+            { "url": "name", "valueString": "Alex" },
+            { "url": "profilePicture", "valueUrl": "urn:test" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+          "extension": [
+            { "url": "service", "valueString": " s " },
+            { "url": "service", "valueString": "s" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+          "valueInteger": 0
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+          "valueInteger": 2
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+          "valueInteger": 3
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+          "valueInteger": 4
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+          "extension": [
+            { "url": "member", "valueString": " x " },
+            { "url": "member", "valueString": "x" },
+            { "url": "member", "valueString": " " },
+            { "url": "member", "valueString": "h" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+          "valueInstant": "2023-09-22T14:05:00.324Z"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+          "valueInstant": "bad"
+        }
+      ],
+      "meta": { "lastUpdated": "2023-09-22T14:05:00.324Z" }
+    },
+    {
+      "id": "f",
+      "_id": "f",
+      "organisationId": "a",
+      "departmentMasterId": "master",
+      "name": " Ward ",
+      "isActive": false,
+      "teamMemberIds": ["x", "x", "h"],
+      "services": ["s", "s"],
+      "activeServiceCount": 0,
+      "activePackageCount": 2,
+      "archivedServiceCount": 3,
+      "archivedPackageCount": 4,
+      "createdAt": "2023-09-22T14:05:00.324Z",
+      "updatedAt": "2023-09-22T14:05:00.324Z",
+      "headUserId": "h",
+      "headName": "Alex",
+      "headProfilePicUrl": "urn:test"
+    }
+  ],
+  [
+    {
+      "resourceType": "Organization",
+      "active": true,
+      "name": "Desk",
+      "identifier": [
+        {
+          "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+          "value": "a"
+        }
+      ],
+      "partOf": { "reference": "Organization/a", "type": "Organization" },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+          "valueDateTime": "2021-01-01"
+        }
+      ]
+    },
+    {
+      "organisationId": "a",
+      "name": "Desk",
+      "isActive": true,
+      "createdAt": "2021-01-01T00:00:00.000Z"
+    }
+  ],
+  {
+    "resourceType": "Bundle",
+    "type": "searchset",
+    "total": 5,
+    "entry": [
+      {
+        "fullUrl": "path/f",
+        "search": { "mode": "include" },
+        "resource": {
+          "resourceType": "Organization",
+          "id": "f",
+          "active": false,
+          "name": " Ward ",
+          "identifier": [
+            { "system": "http://example.org/fhir/NamingSystem/speciality-id", "value": "f" },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-department-master-id",
+              "value": "master"
+            }
+          ],
+          "partOf": { "reference": "Organization/a", "type": "Organization" },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+              "extension": [
+                { "url": "userId", "valueString": "h" },
+                { "url": "name", "valueString": "Alex" },
+                { "url": "profilePicture", "valueUrl": "urn:test" }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+              "extension": [
+                { "url": "service", "valueString": " s " },
+                { "url": "service", "valueString": "s" }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+              "valueInteger": 3
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+              "valueInteger": 4
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+              "extension": [
+                { "url": "member", "valueString": " x " },
+                { "url": "member", "valueString": "x" },
+                { "url": "member", "valueString": " " },
+                { "url": "member", "valueString": "h" }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "2023-09-22T14:05:00.324Z"
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+              "valueInstant": "2024-01-01T00:00:00.000Z"
+            }
+          ],
+          "meta": { "lastUpdated": "2024-01-01T00:00:00.000Z" }
+        }
+      },
+      {
+        "fullUrl": "path/",
+        "search": { "mode": "include" },
+        "resource": {
+          "resourceType": "Organization",
+          "active": true,
+          "name": "Desk",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            }
+          ],
+          "partOf": { "reference": "Organization/a", "type": "Organization" }
+        }
+      },
+      {
+        "fullUrl": "path/",
+        "search": { "mode": "include" },
+        "resource": {
+          "resourceType": "Organization",
+          "active": true,
+          "name": "Desk",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "Organization/a"
+            }
+          ],
+          "partOf": { "reference": "Organization/a", "type": "Organization" },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "2023-09-22T14:05:00.324Z"
+            }
+          ],
+          "meta": { "lastUpdated": "2023-09-22T14:05:00.324Z" }
+        }
+      },
+      {
+        "fullUrl": "path/",
+        "search": { "mode": "include" },
+        "resource": {
+          "resourceType": "Organization",
+          "active": true,
+          "name": "empty",
+          "partOf": { "reference": "", "type": "Organization" },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+              "extension": []
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+              "extension": []
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "path/f",
+        "search": { "mode": "include" },
+        "resource": {
+          "resourceType": "Organization",
+          "id": "f",
+          "active": false,
+          "name": " Ward ",
+          "identifier": [
+            { "system": "http://example.org/fhir/NamingSystem/speciality-id", "value": "f" },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            },
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-department-master-id",
+              "value": "master"
+            }
+          ],
+          "partOf": { "reference": "Organization/a", "type": "Organization" },
+          "extension": [
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-head",
+              "extension": [
+                { "url": "userId", "valueString": "h" },
+                { "url": "profilePicture", "valueUrl": "urn:test" }
+              ]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-services",
+              "extension": [{ "url": "service", "valueString": "z" }]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-service-count",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-active-package-count",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-service-count",
+              "valueInteger": 3
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-archived-package-count",
+              "valueInteger": 4
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-team",
+              "extension": [{ "url": "member", "valueString": "m" }]
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-created-at",
+              "valueInstant": "2023-09-22T14:05:00.324Z"
+            },
+            {
+              "url": "https://yosemitecrew.com/fhir/StructureDefinition/speciality-updated-at",
+              "valueInstant": "2024-01-01T00:00:00.000Z"
+            }
+          ],
+          "meta": { "lastUpdated": "2024-01-01T00:00:00.000Z" }
+        }
+      }
+    ]
+  },
+  {
+    "resourceType": "Bundle",
+    "type": "searchset",
+    "total": 1,
+    "entry": [
+      {
+        "fullUrl": "Organization/",
+        "search": { "mode": "match" },
+        "resource": {
+          "resourceType": "Organization",
+          "active": true,
+          "name": "Desk",
+          "identifier": [
+            {
+              "system": "http://example.org/fhir/NamingSystem/speciality-organisation-id",
+              "value": "a"
+            }
+          ],
+          "partOf": { "reference": "Organization/a", "type": "Organization" }
+        }
+      }
+    ]
+  }
+]
