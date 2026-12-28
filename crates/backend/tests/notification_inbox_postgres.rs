@@ -1,3 +1,5 @@
+#[path = "inbox/due.rs"]
+mod due;
 #[path = "support/postgres.rs"]
 mod fixture;
 #[path = "support/projection.rs"]
@@ -78,10 +80,39 @@ fn exchange(
     current: impl Fn(&Session) -> Registration + Send + 'static,
     expected: u16,
 ) -> (usize, Bytes) {
+    exchange_at(
+        client,
+        actor,
+        method,
+        Route::Inbox(path),
+        now,
+        current,
+        expected,
+    )
+}
+
+enum Route<'a> {
+    Inbox(&'a str),
+    Due(&'a str),
+}
+
+fn exchange_at(
+    client: Option<Client>,
+    actor: &'static str,
+    method: &str,
+    target: Route<'_>,
+    now: i64,
+    current: impl Fn(&Session) -> Registration + Send + 'static,
+    expected: u16,
+) -> (usize, Bytes) {
+    let path = match target {
+        Route::Inbox(suffix) => format!("/v1/notification/mobile{suffix}"),
+        Route::Due(full) => full.to_owned(),
+    };
     let route = SessionRequests::new(SignedIn(actor), None, NonZeroU16::MIN);
     let request = Request::builder()
         .method(method)
-        .uri(format!("/v1/notification/mobile{path}"))
+        .uri(&path)
         .body(Full::new(Bytes::new()))
         .unwrap();
     let (parts, raw) = tokio::runtime::Builder::new_current_thread()
@@ -89,16 +120,18 @@ fn exchange(
         .build()
         .unwrap()
         .block_on(async {
-            let reply = route
-                .serve_inbox(
-                    request,
-                    Timestamp::from_millis(now).unwrap(),
-                    current,
-                    move || client.map(Box::new).ok_or(StorageError("No connection")),
-                )
-                .await
-                .ok()
-                .unwrap();
+            let checkout = move || client.map(Box::new).ok_or(StorageError("No connection"));
+            let clock = move || Timestamp::from_millis(now).unwrap();
+            let reply = match target {
+                Route::Inbox(_) => route.serve_inbox(request, clock(), current, checkout).await,
+                Route::Due(_) => {
+                    route
+                        .serve_due_reminders(request, clock, current, checkout)
+                        .await
+                }
+            }
+            .ok()
+            .unwrap();
             let (parts, body) = reply.into_parts();
             (parts, body.collect().await.unwrap().to_bytes())
         });

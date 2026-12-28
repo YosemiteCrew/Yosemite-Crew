@@ -90,8 +90,24 @@ fn json_input(headers: &HeaderMap, bytes: &[u8]) -> Result<Value, Response> {
     }
 }
 
-fn encode(result: Response, head: bool) -> http::Response<Full<Bytes>> {
-    let bytes = Bytes::from(result.body.to_string());
+/// Routes that already have a JSON body can keep its original field order.
+pub struct JsonResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+impl From<Response> for JsonResponse {
+    fn from(result: Response) -> Self {
+        Self {
+            status: result.status,
+            body: result.body.to_string(),
+        }
+    }
+}
+
+fn encode(result: impl Into<JsonResponse>, head: bool) -> http::Response<Full<Bytes>> {
+    let result = result.into();
+    let bytes = Bytes::from(result.body);
     let length = bytes.len();
     let mut response = http::Response::new(Full::new(if head { Bytes::new() } else { bytes }));
     *response.status_mut() =

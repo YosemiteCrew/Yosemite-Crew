@@ -67,33 +67,47 @@ pub(crate) fn serve(
     })
 }
 
-impl Account<'_> {
-    fn resolve(&mut self, id: &str) -> Result<Option<(Owner, String)>, StoreError> {
-        let row = self.messages.tx.query_opt(
-            r#"SELECT "parentId", id || ':' || xmin::text AS revision FROM "AuthUser"
-                WHERE "providerUserId"=$1 AND "authProvider"::text=$2"#,
-            &[&id, &self.provider],
-        )?;
-        let Some(row) = row else { return Ok(None) };
-        let version = row.try_get("revision")?;
-        let parent: Option<String> = row.try_get("parentId")?;
-        Ok(parent.map(|parent_id| {
-            (
-                Owner {
-                    provider_user_id: id.into(),
-                    parent_id,
-                },
-                version,
-            )
-        }))
+pub(crate) fn linked_owner(
+    tx: &mut Transaction<'_>,
+    provider: &str,
+    id: &str,
+) -> Result<Option<(Owner, String)>, StoreError> {
+    if !id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"@_+-".contains(&b))
+    {
+        return Err(StoreError);
     }
+    let row = tx.query_opt(
+        r#"SELECT "parentId", id || ':' || xmin::text AS revision FROM "AuthUser"
+                WHERE "providerUserId"=$1 AND "authProvider"::text=$2"#,
+        &[&id, &provider],
+    )?;
+    let Some(row) = row else { return Ok(None) };
+    let version = row.try_get("revision")?;
+    let parent: Option<String> = row.try_get("parentId")?;
+    Ok(parent.map(|parent_id| {
+        (
+            Owner {
+                provider_user_id: id.into(),
+                parent_id,
+            },
+            version,
+        )
+    }))
+}
 
+impl Account<'_> {
     fn same_owner(&mut self) -> Result<bool, StoreError> {
         // Check a fresh snapshot after the last operation, including a relink to the same parent.
         let Some(binding) = self.binding.take() else {
             return Ok(false);
         };
-        Ok(self.resolve(&binding.0.provider_user_id)? == Some(binding))
+        Ok(linked_owner(
+            &mut self.messages.tx,
+            self.provider,
+            &binding.0.provider_user_id,
+        )? == Some(binding))
     }
 }
 
@@ -101,13 +115,7 @@ impl<'a> InboxStore for Account<'a> {
     type Inbox = Messages<'a>;
 
     fn get_by_provider_user_id(&mut self, id: &str) -> Result<Option<Owner>, StoreError> {
-        if !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"@_+-".contains(&b))
-        {
-            return Err(StoreError);
-        }
-        self.binding = self.resolve(id)?;
+        self.binding = linked_owner(&mut self.messages.tx, self.provider, id)?;
         Ok(self.binding.as_ref().map(|(owner, _)| owner.clone()))
     }
 

@@ -7,6 +7,7 @@ pub mod credit;
 pub mod dashboard_metrics;
 pub mod developer_data;
 pub mod developer_meter;
+pub mod due_reminders;
 pub mod feedback;
 pub mod history;
 mod keyset;

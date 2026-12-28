@@ -142,13 +142,11 @@ impl SessionRequests {
         .await
     }
 
-    async fn authenticated<B>(
+    async fn authenticated<B, R: Into<super::JsonResponse>>(
         &self,
         request: http::Request<B>,
         policy: yc_auth::Route,
-        dispatch: impl FnOnce(&super::Input<HeaderMap>, &http::Uri, Session) -> Response
-        + Send
-        + 'static,
+        dispatch: impl FnOnce(&super::Input<HeaderMap>, &http::Uri, Session) -> R + Send + 'static,
     ) -> Result<http::Response<Full<Bytes>>, Forward>
     where
         B: BodyExt,
@@ -178,9 +176,9 @@ impl SessionRequests {
             let decision = guard(&mut ctx, policy, Some(primary.as_ref()), grace.as_deref());
             let headers = session_headers(pending);
             let result = match decision {
-                Outcome::Next(Some(session)) => dispatch(&input, &uri, *session),
-                Outcome::Next(None) => message(401, "Authentication required"),
-                Outcome::Reply(status, body) => Response { status, body },
+                Outcome::Next(Some(session)) => dispatch(&input, &uri, *session).into(),
+                Outcome::Next(None) => message(401, "Authentication required").into(),
+                Outcome::Reply(status, body) => Response { status, body }.into(),
                 Outcome::Forward(error) => return Err(Forward { error, headers }),
             };
             let mut response = encode(result, head);
