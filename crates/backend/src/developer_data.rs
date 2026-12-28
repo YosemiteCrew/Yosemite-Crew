@@ -1,8 +1,7 @@
 //! Developer data reads inside a caller-owned transaction. The host must verify
 //! the key and live membership/permissions before supplying the acting practice.
 //! Query parameters never select the actor or practice.
-use crate::utc;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use crate::{keyset, utc};
 use jiff::civil::DateTime;
 use postgres::Transaction;
 use serde_json::{Value, json};
@@ -164,13 +163,6 @@ fn limit(v: &Value) -> usize {
         _ => 50,
     }
 }
-fn uuid(s: &str) -> bool {
-    s.len() == 36
-        && s.bytes().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
-}
 fn cursor(
     tx: &mut Transaction<'_>,
     org: &str,
@@ -179,43 +171,13 @@ fn cursor(
     let Some(raw) = string(v) else {
         return Ok(None);
     };
-    if uuid(raw) {
+    if keyset::uuid(raw) {
         let row=tx.query_opt(r#"SELECT "appointmentDate",id FROM "Appointment" WHERE id=$1 AND "organisationId"=$2"#,&[&raw,&org])?.ok_or(EXPIRED)?;
         return Ok(Some((row.try_get(0)?, row.try_get(1)?)));
     }
-    // Buffer's base64url decoder accepts both alphabets and ignores junk.
-    // A valid payload is at most 53 bytes (71 encoded characters).
-    let mut encoded: Vec<_> = raw
-        .encode_utf16()
-        .map(|u| u as u8)
-        .take_while(|&c| c != b'=')
-        .filter_map(|c| match c {
-            b'+' => Some(b'-'),
-            b'/' => Some(b'_'),
-            b'-' | b'_' => Some(c),
-            _ => c.is_ascii_alphanumeric().then_some(c),
-        })
-        .take(72)
-        .collect();
-    if encoded.len() % 4 == 1 {
-        encoded.pop();
-    }
-    let decoder = base64::engine::GeneralPurpose::new(
-        &base64::alphabet::URL_SAFE,
-        base64::engine::general_purpose::NO_PAD.with_decode_allow_trailing_bits(true),
-    );
-    let bytes = decoder.decode(encoded).map_err(|_| MALFORMED)?;
-    let (ms, id) = std::str::from_utf8(&bytes)
-        .ok()
-        .and_then(|s| s.split_once('|'))
-        .ok_or(MALFORMED)?;
-    let digits = ms.strip_prefix('-').unwrap_or(ms);
-    if !uuid(id) || digits.len() > 15 || !digits.bytes().all(|c| c.is_ascii_digit()) {
-        return Err(MALFORMED);
-    }
-    let ms = ms.parse::<i64>().map_err(|_| MALFORMED)?;
+    let (ms, id) = keyset::decode(raw).ok_or(MALFORMED)?;
     let at = utc::from_millis(ms).ok_or(INTERNAL)?;
-    Ok(Some((at, id.to_owned())))
+    Ok(Some((at, id)))
 }
 
 pub fn appointments(
@@ -268,7 +230,7 @@ pub fn appointments(
         let last = &rows[size - 1];
         let time: DateTime = last.try_get("appointmentDate")?;
         let key: &str = last.try_get("id")?;
-        Some(URL_SAFE_NO_PAD.encode(format!("{}|{key}", utc::millis(time))))
+        Some(keyset::encode(utc::millis(time), key))
     } else {
         None
     };

@@ -1,3 +1,4 @@
+pub mod activity_history;
 pub mod assignments;
 pub mod availability;
 pub mod availability_api;
@@ -7,6 +8,7 @@ pub mod developer_data;
 pub mod developer_meter;
 pub mod feedback;
 pub mod history;
+mod keyset;
 pub mod parent_read;
 pub mod patient_flags;
 pub mod platform_status;
