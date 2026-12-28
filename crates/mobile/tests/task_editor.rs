@@ -118,6 +118,9 @@ impl yc_mobile::task_record::collection::editor::upload::Transport for Phone {
     async fn selected(&self, uri: &str, limit: u64) -> Result<Vec<u8>, ()> {
         self.transfer.selected(&self.store, uri, limit)
     }
+    async fn reserve(&self, file: upload::Selection<'_>) -> Result<upload::Placement, ()> {
+        self.transfer.reserve(&self.store, file)
+    }
     async fn put(&self, url: &str, mime: &str, bytes: Vec<u8>) -> Result<u16, ()> {
         self.transfer.put(&self.store, url, mime, bytes).await
     }

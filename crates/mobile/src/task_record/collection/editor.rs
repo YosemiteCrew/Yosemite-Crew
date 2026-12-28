@@ -418,7 +418,7 @@ impl<E: Effects> Pending<'_, '_, E> {
     async fn write_request(&mut self, scope: Scope, zone: Option<&str>) -> Result<Request, Stop> {
         if !self.form.attachments.is_empty() {
             let files = std::mem::take(&mut self.form.attachments);
-            let uploaded = self.upload_files(files).await;
+            let uploaded = self.upload_files(files, scope).await;
             self.current()?;
             self.form.attachments =
                 uploaded.map_err(|message| self.alert(scope, message, false))?;

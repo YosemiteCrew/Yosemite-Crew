@@ -2,6 +2,7 @@
 //! The caller owns transport and delivers completions on the UI thread.
 
 pub mod editor;
+pub mod preview;
 
 use super::{Host, Record, map, truthy};
 use crate::task_home::{Item, Load};
@@ -152,6 +153,7 @@ impl Progress {
 
 #[derive(Default)]
 pub struct Collection {
+    tools: Vec<preview::Definition>,
     owner: Rc<()>,
     items: Vec<Record>,
     progress: BTreeMap<String, Progress>,

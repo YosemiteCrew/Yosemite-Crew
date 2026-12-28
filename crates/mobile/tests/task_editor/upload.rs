@@ -3,6 +3,16 @@ use super::{
     Waker, form, json, run,
 };
 use std::future::poll_fn;
+use yc_mobile::task_record::collection::editor::upload::retention::{PendingFile, Usage};
+pub(super) use yc_mobile::task_record::collection::editor::upload::retention::{
+    Placement, Selection,
+};
+
+struct Object {
+    entry: PendingFile,
+    bytes: Option<Vec<u8>>,
+    usage: Usage,
+}
 
 #[derive(Default)]
 pub(super) struct Storage {
@@ -12,6 +22,8 @@ pub(super) struct Storage {
     tickets: Cell<usize>,
     mode: Cell<&'static str>,
     released: Cell<bool>,
+    stored: RefCell<Vec<String>>,
+    objects: RefCell<Vec<Object>>,
 }
 
 impl Storage {
@@ -85,6 +97,47 @@ impl Storage {
         Ok(vec![if uri == "file:///report" { 5 } else { 6 }; size])
     }
 
+    pub fn reserve(
+        &self,
+        store: &RefCell<Collection>,
+        file: Selection<'_>,
+    ) -> Result<Placement, ()> {
+        let mut objects = self.objects.borrow_mut();
+        match self.mode.get() {
+            "switch reserve" => store.borrow_mut().reset(),
+            "cannot reserve" => return Err(()),
+            _ => {}
+        }
+        if file.picker_id == Some("picker-1")
+            && let Some(previous) = objects.first()
+        {
+            return previous
+                .entry
+                .retry(
+                    "owner",
+                    12,
+                    previous.usage,
+                    &file,
+                    previous.bytes.as_deref().ok_or(())?,
+                )
+                .ok_or(());
+        }
+        let entry = file.pending("owner", 10, 20).unwrap();
+        let placement = entry.transfer();
+        objects.push(Object {
+            entry,
+            bytes: None,
+            usage: Usage::Unconfirmed,
+        });
+        Ok(placement)
+    }
+
+    fn expire(&self, now: i64) {
+        self.objects
+            .borrow_mut()
+            .retain(|o| !o.entry.reclaimable("owner", now, o.usage));
+    }
+
     pub async fn put(
         &self,
         store: &RefCell<Collection>,
@@ -94,7 +147,19 @@ impl Storage {
     ) -> Result<u16, ()> {
         let n = url.strip_prefix("https://upload.example.invalid/").unwrap();
         assert_eq!(mime, "application/pdf");
-        assert!(bytes.iter().all(|&b| b == if n == "0" { 5 } else { 6 }));
+        if self.mode.get() == "retry" {
+            assert_eq!(bytes, vec![5; 100]);
+            self.stored.borrow_mut().push(
+                if n == "0" {
+                    "folder/ready.pdf"
+                } else {
+                    "folder/next.pdf"
+                }
+                .into(),
+            );
+        } else {
+            assert!(bytes.iter().all(|&b| b == if n == "0" { 5 } else { 6 }));
+        }
         self.calls
             .borrow_mut()
             .push(format!("put {n} {}", bytes.len()));
@@ -107,6 +172,11 @@ impl Storage {
                 }
             })
             .await;
+        }
+        let mut objects = self.objects.borrow_mut();
+        let object = &mut objects[n.parse::<usize>().unwrap()];
+        if self.mode.get() != "partial" || n != "1" {
+            object.bytes = Some(bytes);
         }
         match self.mode.get() {
             "offline" => Err(()),
@@ -327,4 +397,226 @@ fn the_next_upload_is_requested_before_reporting_an_existing_document() {
     let writes = phone.bodies.borrow();
     assert_eq!(writes[0]["attachments"][0]["key"], "folder/ready.pdf");
     assert_eq!(writes[0]["attachments"][1]["key"], "folder/second.pdf");
+}
+
+fn picked() -> Value {
+    let mut f = one();
+    f["id"] = json!("picker-1");
+    f
+}
+#[test]
+fn retry_after_a_rejected_save_uses_the_uploaded_selection() {
+    let files = vec![picked()];
+    let (phone, input) = setup("retry", files.clone());
+    phone.fault.set("POST");
+    assert!(matches!(
+        run(&phone, NEW, input, Scope::This),
+        Err(Stop::Alert { saved: false, .. })
+    ));
+    assert_eq!(*phone.transfer.stored.borrow(), ["folder/ready.pdf"]);
+    let mut retry = form(false);
+    retry.attachments = files;
+    phone.transfer.objects.borrow_mut()[0].usage = Usage::Unused;
+    phone.fault.set("");
+    run(&phone, NEW, retry, Scope::This).unwrap();
+    assert_eq!(*phone.transfer.stored.borrow(), ["folder/ready.pdf"]);
+    assert_eq!(phone.bodies.borrow().len(), 1);
+    assert_eq!(
+        phone.bodies.borrow()[0]["attachments"][0]["viewUrl"],
+        "asset:/folder/ready.pdf"
+    );
+    assert_eq!(
+        phone.bodies.borrow()[0]["attachments"][0]["key"],
+        "folder/ready.pdf"
+    );
+}
+
+#[test]
+fn an_interrupted_pair_keeps_uncertain_files_until_the_grace_period_and_reconciliation() {
+    let (phone, input) = setup("delayed", vec![one(), two()]);
+    let editor = phone.editor();
+    {
+        let job = editor.prepare(EDIT, input).unwrap();
+        let mut future = std::pin::pin!(job.confirm(Scope::This, None, Back::Pop));
+        assert!(
+            future
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    let storage = &phone.transfer;
+    assert!(phone.bodies.borrow().is_empty());
+    assert!(storage.objects.borrow()[0].bytes.is_none());
+    assert_eq!(
+        storage.objects.borrow()[1].bytes.as_deref(),
+        Some([6; 100].as_slice())
+    );
+    storage.expire(20);
+    assert_eq!(storage.objects.borrow().len(), 2);
+    {
+        let mut objects = storage.objects.borrow_mut();
+        objects[0].usage = Usage::Attached;
+        objects[1].usage = Usage::Unused;
+    }
+    storage.expire(21);
+    assert_eq!(storage.objects.borrow().len(), 1);
+    assert_eq!(storage.objects.borrow()[0].entry.key(), "folder/ready.pdf");
+}
+
+#[test]
+fn a_failed_batch_retires_only_the_unreferenced_objects_after_both_deadlines() {
+    let (phone, input) = setup("partial", vec![one(), two()]);
+    failed(&phone, input);
+    let storage = &phone.transfer;
+    assert_eq!(
+        storage.objects.borrow()[0].bytes.as_deref(),
+        Some([5; 100].as_slice())
+    );
+    assert!(storage.objects.borrow()[1].bytes.is_none());
+    for object in storage.objects.borrow_mut().iter_mut() {
+        object.usage = Usage::Unused;
+        assert!(!object.entry.reclaimable("different", 20, object.usage));
+    }
+    storage.expire(19);
+    assert_eq!(storage.objects.borrow().len(), 2);
+    storage.expire(20);
+    assert!(storage.objects.borrow().is_empty());
+    storage.expire(21);
+    assert!(storage.objects.borrow().is_empty());
+}
+
+#[test]
+fn the_destination_is_registered_before_transferring_any_bytes() {
+    for mode in ["cannot reserve", "switch reserve"] {
+        let (phone, input) = setup(mode, vec![picked()]);
+        assert!(run(&phone, NEW, input, Scope::This).is_err());
+        assert_eq!(
+            *phone.transfer.calls.borrow(),
+            ["request 0", "read file:///report"]
+        );
+        assert!(phone.bodies.borrow().is_empty());
+    }
+}
+
+#[test]
+fn a_lost_acknowledgement_never_justifies_replacement_or_cleanup() {
+    for usage in [Usage::Unconfirmed, Usage::Attached] {
+        let files = vec![picked()];
+        let (phone, input) = setup("retry", files.clone());
+        phone.fault.set("POST");
+        assert!(run(&phone, NEW, input, Scope::This).is_err());
+        phone.transfer.objects.borrow_mut()[0].usage = usage;
+        phone.fault.set("");
+        let mut retry = form(false);
+        retry.attachments = files;
+        failed(&phone, retry);
+        assert_eq!(phone.log(), "upload POST upload");
+        phone.transfer.expire(1000);
+        assert_eq!(phone.transfer.objects.borrow().len(), 1);
+        assert_eq!(*phone.transfer.stored.borrow(), ["folder/ready.pdf"]);
+    }
+}
+
+#[test]
+fn reuse_requires_the_same_owner_target_selection_and_exact_contents() {
+    let source = || Selection {
+        companion: "pet",
+        task: Some("item"),
+        scope: Scope::This,
+        picker_id: Some("picker"),
+        mime: "application/pdf",
+        bytes: &[1, 2],
+        key: "original",
+    };
+    for (owner, end, grace) in [
+        (" ", 10, 20),
+        ("owner", 0, 20),
+        ("owner", 10, 10),
+        ("owner", 10, 9),
+    ] {
+        assert!(source().pending(owner, end, grace).is_none());
+    }
+    let old = source().pending("owner", 10, 20).unwrap();
+    let matches = |owner, now, selection| {
+        old.retry(owner, now, Usage::Unused, &selection, &[1, 2])
+            .is_some()
+    };
+    assert!(matches(
+        "owner",
+        19,
+        Selection {
+            key: "proposed",
+
+            ..source()
+        }
+    ));
+    assert!(!matches("owner", 0, source()));
+    assert!(!matches("owner", 20, source()));
+    assert!(
+        Selection {
+            key: " ",
+            ..source()
+        }
+        .pending("owner", 10, 20)
+        .is_none()
+    );
+    let blank = Selection {
+        picker_id: Some("  "),
+        ..source()
+    };
+    assert!(
+        blank
+            .pending("owner", 10, 20)
+            .unwrap()
+            .retry("owner", 19, Usage::Unused, &blank, &[1, 2])
+            .is_none()
+    );
+    assert!(!matches("other", 19, source()));
+    for candidate in [
+        Selection {
+            companion: "other",
+            ..source()
+        },
+        Selection {
+            task: None,
+            ..source()
+        },
+        Selection {
+            task: Some("other"),
+            ..source()
+        },
+        Selection {
+            scope: Scope::All,
+            ..source()
+        },
+        Selection {
+            picker_id: None,
+            ..source()
+        },
+        Selection {
+            picker_id: Some("other"),
+            ..source()
+        },
+        Selection {
+            mime: "image/png",
+            ..source()
+        },
+        Selection {
+            bytes: &[1, 3],
+            ..source()
+        },
+    ] {
+        assert!(!matches("owner", 19, candidate));
+    }
+    let unnamed = Selection {
+        picker_id: None,
+        ..source()
+    };
+    let untracked = unnamed.pending("owner", 10, 20).unwrap();
+    assert!(
+        untracked
+            .retry("owner", 19, Usage::Unused, &unnamed, &[1, 2])
+            .is_none()
+    );
 }

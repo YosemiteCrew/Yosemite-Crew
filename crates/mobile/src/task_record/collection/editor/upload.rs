@@ -1,9 +1,11 @@
 //! Prepare the selected files before sending a task. Keep the form's file order.
 
+pub mod retention;
 use super::{
-    Effects, Pending, Value, first, json,
+    Effects, Pending, Scope, Value, first, json,
     screen::attachments::media::{LIMIT, allowed},
 };
+use retention::{Placement, Selection};
 use std::{future::poll_fn, task::Poll};
 use yc_shared::ecma_whitespace;
 
@@ -21,6 +23,10 @@ pub trait Transport {
     fn request(&self, path: &str, body: Value) -> impl Future<Output = Result<Value, ()>>;
     /// Resolve only a granted picker selection. Respect the limit while reading.
     fn selected(&self, uri: &str, limit: u64) -> impl Future<Output = Result<Vec<u8>, ()>>;
+    /// Persist the pending destination before allowing transfer. Reuse an
+    /// earlier selection only after reconciling its exact stored version.
+    /// Keep a reservation through task settlement, including after app exit.
+    fn reserve(&self, file: Selection<'_>) -> impl Future<Output = Result<Placement, ()>>;
     /// Check the destination against the configured storage service. Send these
     /// exact bytes with their actual length and type. Do not follow redirects.
     fn put(&self, url: &str, mime: &str, bytes: Vec<u8>) -> impl Future<Output = Result<u16, ()>>;
@@ -56,7 +62,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         self.current().map_err(|_| ())
     }
 
-    async fn transfer(&self, file: &mut Value) -> Result<(), ()> {
+    async fn transfer(&self, file: &mut Value, scope: Scope) -> Result<(), ()> {
         self.active_upload()?;
         if file["key"].is_null() {
             let host = self.editor.effects;
@@ -87,19 +93,35 @@ impl<E: Effects> Pending<'_, '_, E> {
             {
                 return Err(());
             }
-            let status = host.put(url, mime, bytes).await?;
+            let selection = Selection {
+                companion: &self.companion,
+                task: self.existing.as_ref().map(|t| t.task.as_str()),
+                scope,
+                picker_id: present(&file["id"]),
+                mime,
+                bytes: &bytes,
+                key,
+            };
+            let placement = host.reserve(selection).await?;
             self.active_upload()?;
-            if !(200..300).contains(&status) {
-                return Err(());
-            }
-            let location = first(data, &["fileUrl", "publicUrl"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    let root = host.attachment_base();
-                    let root = root.strip_suffix('/').unwrap_or(root);
-                    format!("{root}/{}", key.trim_matches('/'))
-                });
+            let (key, returned) = if let Some(previous) = placement.0 {
+                (previous, None)
+            } else {
+                let status = host.put(url, mime, bytes).await?;
+                self.active_upload()?;
+                if !(200..300).contains(&status) {
+                    return Err(());
+                }
+                (
+                    key.to_owned(),
+                    first(data, &["fileUrl", "publicUrl"]).and_then(Value::as_str),
+                )
+            };
+            let location = returned.map(str::to_owned).unwrap_or_else(|| {
+                let root = host.attachment_base();
+                let root = root.strip_suffix('/').unwrap_or(root);
+                format!("{root}/{}", key.trim_matches('/'))
+            });
             file["key"] = json!(key);
             for name in ["s3Url", "downloadUrl", "viewUrl"] {
                 file[name] = json!(location)
@@ -109,7 +131,11 @@ impl<E: Effects> Pending<'_, '_, E> {
         Ok(())
     }
 
-    pub(super) async fn upload_files(&self, mut files: Vec<Value>) -> Result<Vec<Value>, String> {
+    pub(super) async fn upload_files(
+        &self,
+        mut files: Vec<Value>,
+        scope: Scope,
+    ) -> Result<Vec<Value>, String> {
         let host = self.editor.effects;
         let _progress = Progress(host);
         if !files.iter().all(ready) {
@@ -122,7 +148,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         for pair in files.chunks_mut(2) {
             let mut active: Vec<_> = pair
                 .iter_mut()
-                .map(|file| Box::pin(self.transfer(file)))
+                .map(|file| Box::pin(self.transfer(file, scope)))
                 .collect();
             poll_fn(|cx| {
                 let before = done;
