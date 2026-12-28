@@ -63,6 +63,16 @@ pub struct Queue {
     directory: PathBuf,
 }
 
+pub(crate) struct QueueLock(File);
+
+impl Drop for QueueLock {
+    fn drop(&mut self) {
+        // A child starting during a batch can still hold a copy of this handle.
+        // Release the lock when the operation ends, including early returns.
+        let _ = self.0.unlock();
+    }
+}
+
 fn file_options() -> fs::OpenOptions {
     let mut options = File::options();
     options.read(true);
@@ -153,21 +163,22 @@ impl Queue {
         Ok(options)
     }
 
-    fn writer(&self) -> io::Result<File> {
+    fn writer(&self) -> io::Result<QueueLock> {
         let lock = regular_file(
             self.lock_options()?
                 .open(self.directory.join("sync-queue.lock"))?,
         )?;
         lock.lock()?;
-        Ok(lock)
+        Ok(QueueLock(lock))
     }
 
-    pub(crate) fn begin_delivery(&self) -> io::Result<(File, Vec<Mutation>)> {
+    pub(crate) fn begin_delivery(&self) -> io::Result<(QueueLock, Vec<Mutation>)> {
         let lock = regular_file(
             self.lock_options()?
                 .open(self.directory.join("sync-delivery.lock"))?,
         )?;
         lock.try_lock()?;
+        let lock = QueueLock(lock);
         let _writer = self.writer()?;
         Ok((lock, self.peek(None)?))
     }
@@ -252,5 +263,45 @@ impl Queue {
     pub fn clear(&self) -> io::Result<()> {
         let _writer = self.writer()?;
         self.save(&[])
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_inherited_handle_cannot_delay_the_next_delivery() {
+        let dir = tempfile::tempdir().unwrap();
+        let queue = Queue::new(dir.path());
+        let (batch, _) = queue.begin_delivery().unwrap();
+        let inherited = batch.0.try_clone().unwrap();
+        assert!(matches!(queue.begin_delivery(), Err(e) if e.kind() == ErrorKind::WouldBlock));
+        drop(batch);
+        let next = queue.begin_delivery().unwrap();
+        drop(inherited);
+        assert!(matches!(queue.begin_delivery(), Err(e) if e.kind() == ErrorKind::WouldBlock));
+        drop(next);
+        queue.begin_delivery().unwrap();
+    }
+
+    #[test]
+    fn an_inherited_handle_cannot_hold_the_writer_after_the_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let queue = Queue::new(dir.path());
+        let writer = queue.writer().unwrap();
+        let inherited = writer.0.try_clone().unwrap();
+        let other = queue
+            .lock_options()
+            .unwrap()
+            .open(dir.path().join("sync-queue.lock"))
+            .unwrap();
+        assert!(matches!(
+            other.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        drop(writer);
+        other.try_lock().unwrap();
+        drop(inherited);
     }
 }
