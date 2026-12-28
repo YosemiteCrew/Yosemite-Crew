@@ -14,6 +14,7 @@ use yc_mobile::{
 };
 
 pub(super) struct Fixture {
+    page: visits::businesses::Page,
     slots: Vec<Value>,
     people: Value,
     wire: RefCell<Vec<Value>>,
@@ -22,11 +23,14 @@ pub(super) struct Fixture {
     stale: Cell<bool>,
     removed: Cell<bool>,
     details: bool,
+    direct: bool,
+    post_failure: Option<u16>,
 }
 
 impl Default for Fixture {
     fn default() -> Self {
         Self {
+            page: visits::businesses::Page::default(),
             slots: vec![
                 json!({"startTimeUtc":"2026-03-10T07:15:00Z","endTimeUtc":"2026-03-10T07:45:00Z","startTimeLocal":"08:15","endTimeLocal":"08:45","vetIds":["","vet"]}),
             ],
@@ -39,6 +43,8 @@ impl Default for Fixture {
             stale: Cell::default(),
             removed: Cell::default(),
             details: true,
+            direct: false,
+            post_failure: None,
         }
     }
 }
@@ -102,7 +108,13 @@ impl BookingHost for App {
             self.tasks.borrow_mut().reset();
             self.seed(super::TOOL, "me");
         }
+        if let Some(code) = self.visits.post_failure {
+            return Err(Error::Http(code));
+        }
         let row = self.visits.reply.take().ok_or(Error::Network)?;
+        if self.visits.direct {
+            return Ok(json!({"message":"Appointment created","data":row}));
+        }
         Ok(json!({"data":{"appointment":row,"invoice":{"id":"display"}}}))
     }
     fn invoice_display(&self, invoice: &Value) -> Result<DisplayMetadata, Error> {
@@ -121,7 +133,13 @@ impl AppointmentHost for App {
             self.tasks.borrow_mut().reset()
         }
         (date == "2026-03-10").then(|| Offer {
-            service: self.visits.details.then(|| &self.services[0]),
+            service: self.visits.details.then(|| {
+                self.visits
+                    .page
+                    .services
+                    .first()
+                    .unwrap_or(&self.services[0])
+            }),
             windows: &self.visits.slots,
         })
     }
@@ -499,3 +517,6 @@ fn fallback_uses_only_the_confirmed_service_without_cached_price_details() {
     assert_eq!(wire[0]["serviceType"][0]["coding"][0]["code"], "visit");
     assert!(!wire[0].to_string().contains("unavailable"));
 }
+
+#[path = "appointment/form.rs"]
+mod form;

@@ -1,4 +1,5 @@
 //! Book a visit for a submitted observation, then attach the submission to it.
+pub mod form;
 use super::{Booking, Collection, Link, RefCell, Submit, Value, json, task_key};
 use crate::visits::collection::{
     Collection as Visits,
@@ -143,9 +144,15 @@ impl Booking<'_> {
         let specialty = service["specialityId"]
             .as_str()
             .or_else(|| p["serviceSpecialtyId"].as_str());
+        let service_name = service["name"]
+            .as_str()
+            .or_else(|| p["serviceName"].as_str())
+            .map(|name| name.trim_matches(yc_shared::ecma_whitespace))
+            .filter(|name| !name.is_empty())
+            .ok_or(Failure::Unavailable)?;
         let mut body = json!({
             "companionId":s.companion,"businessId":business,"serviceId":id,
-            "productItemId":service["productItemId"],"serviceName":p["serviceName"],
+            "productItemId":service["productItemId"],"serviceName":service_name,
             "specialityId":specialty,"specialityName":p["serviceSpecialty"],
             "date":s.date,"startTime":slot["startTimeLocal"],"endTime":slot["endTimeLocal"],
             "startTimeUtc":slot["startTimeUtc"],"endTimeUtc":slot["endTimeUtc"],
