@@ -5,6 +5,8 @@ pub mod configuration_startup;
 pub mod connectivity;
 pub mod due_reminders;
 pub mod forms;
+pub mod home_actions;
+pub mod home_startup;
 pub mod inbox;
 pub mod navigator;
 pub mod notification_navigation;
