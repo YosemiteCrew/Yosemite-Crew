@@ -19,6 +19,7 @@ struct Phone {
     events: RefCell<Vec<String>>,
     fault: Cell<&'static str>,
     changes: Cell<u32>,
+    bodies: RefCell<Vec<Value>>,
 }
 
 fn row() -> Value {
@@ -123,6 +124,7 @@ impl Effects for Phone {
             return Ok(Value::Null);
         }
         let body = r.body().unwrap();
+        self.bodies.borrow_mut().push(body.clone());
         if let Some(event) = link {
             assert_eq!(event, "new");
             assert!(matches!(r.scope(), Some(Scope::This)));
@@ -628,3 +630,6 @@ fn unconfirmed_removal_warns_after_cancelling_but_does_not_interrupt_replacement
     );
     assert_eq!(phone.log(), "DELETE remove Return(Home)");
 }
+
+#[path = "task_editor/screen.rs"]
+mod screen;

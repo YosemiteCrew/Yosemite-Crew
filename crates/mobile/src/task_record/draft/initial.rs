@@ -18,7 +18,7 @@ fn local_date(host: &impl Host, value: Option<&Value>) -> Option<Date> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidTime;
 
-fn clock_today(
+pub(in crate::task_record) fn clock_today(
     host: &impl Host,
     now: &Date,
     clock: Option<&str>,

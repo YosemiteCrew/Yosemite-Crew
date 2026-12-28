@@ -1,5 +1,7 @@
 //! Drive one mounted task editor. Each confirmation consumes its prepared form.
 
+pub mod screen;
+
 use super::super::{
     draft::{DraftError, Form, validation::Mode},
     first,
