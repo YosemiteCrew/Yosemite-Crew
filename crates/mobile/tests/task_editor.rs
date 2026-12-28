@@ -15,6 +15,7 @@ use yc_shared::companion::Date;
 
 #[derive(Default)]
 struct Phone {
+    expected_files: Option<Vec<Value>>,
     store: RefCell<Collection>,
     events: RefCell<Vec<String>>,
     fault: Cell<&'static str>,
@@ -91,7 +92,11 @@ impl Host for Phone {
 impl Effects for Phone {
     async fn upload(&self, pet: &str, files: Vec<Value>) -> Result<Vec<Value>, String> {
         assert_eq!(pet, "pet");
-        assert_eq!(files, vec![json!({"key":"pending"})]);
+        if let Some(expected) = &self.expected_files {
+            assert_eq!(&files, expected);
+        } else {
+            assert_eq!(files, vec![json!({"key":"pending"})]);
+        }
         self.record("upload");
         match self.fault.get() {
             "upload" => return Err("offline".into()),

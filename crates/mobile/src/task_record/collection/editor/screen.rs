@@ -1,6 +1,7 @@
 //! Fields and picker state for the add, reuse and edit screens.
 
 pub mod assignment;
+pub mod attachments;
 mod labels;
 pub mod medication;
 mod prefill;
@@ -78,6 +79,7 @@ pub struct Screen<'a, 'store, E> {
     dirty: bool,
     pickers: [bool; 4],
     reminders: Option<reminders::Controls>,
+    documents: attachments::Controls,
     people: assignment::People,
     reassigned: bool,
     prefilled: bool,
@@ -114,6 +116,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             dirty: false,
             pickers: [false; 4],
             reminders: None,
+            documents: attachments::Controls::default(),
             people: assignment::People::default(),
             reassigned: false,
             prefilled: false,
@@ -225,6 +228,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             return Err(Stop::Unavailable);
         }
         if let Route::Reuse { date, .. } = self.route {
+            self.documents = attachments::Controls::default();
             self.reuse(row, date)?;
             self.select(pet, effects)?;
             self.prefilled = true;
@@ -232,6 +236,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             if self.companion.as_deref().is_some_and(|old| old != pet) {
                 return Err(Stop::Unavailable);
             }
+            self.documents = attachments::Controls::default();
             self.values = row
                 .edit_fields(self.editor.effects)
                 .map_err(|_| Stop::InvalidChoice)?;
@@ -361,6 +366,12 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
         self.current()?;
         let mut effects = vec![];
         match action {
+            Action::Field("attachments", _) => return Err(Stop::InvalidChoice),
+            Action::Field("attachDocuments", value) => {
+                self.attachment(attachments::Action::Enable(
+                    value.as_bool().ok_or(Stop::InvalidChoice)?,
+                ))?;
+            }
             Action::Field(key, value) => self.change(key, value)?,
             Action::Picker(name, open) => {
                 let ix = PICKERS
@@ -384,6 +395,22 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
                     if companion(&self.profile, Some(id)).is_none() {
                         return Err(Stop::MissingCompanion);
                     }
+                    if self.selected.as_deref() != Some(id) {
+                        if self.documents.busy() {
+                            return Err(Stop::Busy);
+                        }
+                        if self.values["attachments"]
+                            .as_array()
+                            .is_some_and(|files| !files.is_empty())
+                        {
+                            return Err(Stop::Alert {
+                                title: "Attached documents",
+                                message: "Remove the documents before choosing another pet.".into(),
+                                saved: false,
+                            });
+                        }
+                        self.documents = attachments::Controls::default();
+                    }
                     self.select(id, &mut effects)?;
                 }
             }
@@ -399,6 +426,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             }
             Action::Back { can_pop } => effects.push(self.back(can_pop)),
             Action::Reset => {
+                self.documents = attachments::Controls::default();
                 self.values = blank(&self.initial);
                 self.dirty = false;
                 self.reassigned = false;
@@ -414,6 +442,9 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
     /// Hand off a validated snapshot to the single-use confirmation workflow.
     pub fn prepare(&mut self, delete: bool) -> Result<Pending<'a, 'store, E>, Stop> {
         self.current()?;
+        if !delete && self.documents.busy() {
+            return Err(Stop::Busy);
+        }
         let target = match self.route {
             Route::Edit { task, .. } => {
                 let companion = self.companion.as_deref().ok_or(Stop::MissingCompanion)?;

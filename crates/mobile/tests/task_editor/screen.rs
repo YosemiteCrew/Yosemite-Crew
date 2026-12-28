@@ -670,3 +670,6 @@ mod reminders;
 
 #[path = "screen/assignment.rs"]
 mod assignment;
+
+#[path = "screen/attachments.rs"]
+mod attachments;
