@@ -1,5 +1,8 @@
 //! Convert one task response into the record shared by the daily and category views.
 
+pub mod collection;
+pub mod draft;
+
 use crate::task_home::{Item, Nulls};
 use crate::task_list::{Details, Id, Task};
 use serde_json::{Map, Value, json};
