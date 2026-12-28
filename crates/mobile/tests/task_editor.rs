@@ -15,6 +15,7 @@ use yc_shared::companion::Date;
 
 #[derive(Default)]
 struct Phone {
+    profile: restart::Profile,
     transfer: upload::Storage,
     expected_files: Option<Vec<Value>>,
     store: RefCell<Collection>,
@@ -126,6 +127,9 @@ impl yc_mobile::task_record::collection::editor::upload::Transport for Phone {
 }
 
 impl Effects for Phone {
+    fn reminder_file(&self) -> std::io::Result<std::fs::File> {
+        self.profile.open()
+    }
     async fn send(&self, r: &Request) -> Result<Value, String> {
         let refresh = r.path() == "/v1/task/mobile/task";
         let link = r.body().and_then(|v| v.get("calendarEventId"));
@@ -751,3 +755,6 @@ mod recovery;
 
 #[path = "task_editor/upload.rs"]
 mod upload;
+
+#[path = "task_editor/restart.rs"]
+mod restart;

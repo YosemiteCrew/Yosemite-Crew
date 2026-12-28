@@ -1,6 +1,8 @@
 //! Drive one mounted task editor. Each confirmation consumes its prepared form.
 
+pub mod restart;
 pub mod screen;
+use restart::Change;
 pub mod upload;
 
 use super::super::{
@@ -67,6 +69,10 @@ pub enum Stop {
 
 /// Each effect is scoped to the mounted owner. A request completes once.
 pub trait Effects: Host + upload::Transport {
+    /// Open a fresh handle to the same private, non-truncated, read/write file
+    /// for the mounted account. Keep it separate from the task cache. Run this
+    /// workflow off the UI thread, including the durable writes.
+    fn reminder_file(&self) -> std::io::Result<std::fs::File>;
     fn send(&self, request: &Request) -> impl Future<Output = Result<Value, String>>;
     /// Confirm only when every linked event is absent, including events
     /// already removed in an earlier attempt.
@@ -110,6 +116,7 @@ pub struct Editor<'a, E> {
 }
 
 struct ReminderUpdate {
+    change: Change,
     record: Record,
     provider: Option<String>,
     sync: bool,
@@ -279,8 +286,7 @@ impl<'store, E: Effects> Editor<'store, E> {
         }
     }
 
-    fn defer_reminders(&self, saved: &Record, old: &str, form: &Form) -> Stop {
-        self.closed.set(true);
+    fn defer_reminders(&self, saved: &Record, old: &str, form: &Form, change: Change) -> Stop {
         let link = saved.0.get("calendarEventId").and_then(Value::as_str);
         if self.unchanged(saved).is_ok() && link.is_none_or(|id| id.is_empty() || id == old) {
             let mut record = Record(saved.0.clone());
@@ -290,6 +296,7 @@ impl<'store, E: Effects> Editor<'store, E> {
                 Some(old),
             );
             self.interrupted.replace(Some(ReminderUpdate {
+                change,
                 record,
                 provider: form.calendar_provider.clone(),
                 sync: form.sync_with_calendar,
@@ -316,7 +323,7 @@ impl<'store, E: Effects> Editor<'store, E> {
         let task = saved.0["id"].as_str().expect("verified task ID");
         if !update.sync {
             self.remember(task, None);
-            return Ok(());
+            return update.change.finish();
         }
         let result = self.effects.create(saved, update.provider.as_deref()).await;
         self.unchanged(saved)?;
@@ -334,7 +341,7 @@ impl<'store, E: Effects> Editor<'store, E> {
         let companion = saved.0["companionId"].as_str().expect("verified companion");
         if let Outcome::Saved(Some(row)) = self.deliver(req, companion).await? {
             if row.0["calendarEventId"] == event {
-                return Ok(());
+                return update.change.finish();
             }
             if row.0.get("calendarEventId").is_none_or(Value::is_null)
                 && self.unchanged(&row).is_ok()
@@ -408,7 +415,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         }
     }
 
-    async fn write(&mut self, scope: Scope, zone: Option<&str>) -> Result<Record, Stop> {
+    async fn write_request(&mut self, scope: Scope, zone: Option<&str>) -> Result<Request, Stop> {
         if !self.form.attachments.is_empty() {
             let files = std::mem::take(&mut self.form.attachments);
             let uploaded = self.upload_files(files).await;
@@ -430,15 +437,15 @@ impl<E: Effects> Pending<'_, '_, E> {
             },
             None => Action::Add { draft },
         };
-        let request = self.editor.start(action)?;
-        let Outcome::Saved(Some(record)) = self.editor.deliver(request, &self.companion).await?
-        else {
-            return Err(self.alert(scope, "Please try again.".into(), false));
-        };
-        Ok(record)
+        self.editor.start(action)
     }
 
-    async fn calendar(&self, record: &Record, scope: Scope) -> Result<Option<Request>, Stop> {
+    async fn calendar(
+        &self,
+        record: &Record,
+        scope: Scope,
+        change: Change,
+    ) -> Result<Option<(Request, String, Change)>, Stop> {
         let id = record.0["id"].as_str().expect("verified task ID");
         if let Some(old) = self
             .existing
@@ -448,13 +455,14 @@ impl<E: Effects> Pending<'_, '_, E> {
             let removed = self.editor.effects.remove(old).await;
             self.editor.current()?;
             if !matches!(removed, Ok(true)) {
-                return Err(self.editor.defer_reminders(record, old, &self.form));
+                return Err(self.editor.defer_reminders(record, old, &self.form, change));
             }
         }
         if !self.form.sync_with_calendar {
             if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
                 self.editor.remember(id, None);
             }
+            change.finish()?;
             return Ok(None);
         }
         let result = self
@@ -469,7 +477,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         else {
             return Ok(None);
         };
-        self.editor.link(id, &event).map(Some)
+        Ok(Some((self.editor.link(id, &event)?, event, change)))
     }
 
     /// The caller retains the future through the final calendar update, even
@@ -486,6 +494,9 @@ impl<E: Effects> Pending<'_, '_, E> {
         {
             return Err(Stop::InvalidChoice);
         }
+        let linked = self.existing.as_ref().is_some_and(|t| t.event.is_some());
+        let reminders = linked || self.form.sync_with_calendar;
+        let change = Change::begin(self.editor.effects, reminders)?;
         if let Some(task) = self.existing.as_ref().filter(|t| t.delete) {
             let action = Action::Cancel {
                 task: task.task.clone(),
@@ -497,13 +508,14 @@ impl<E: Effects> Pending<'_, '_, E> {
                 self.editor.deliver(req, &self.companion).await?,
                 Outcome::Saved(None)
             ) {
+                change.finish()?;
                 return Err(self.alert(scope, "Please try again.".into(), false));
             }
             let cleanup = self.discard_event().await;
             self.editor.current()?;
             self.editor.effects.navigate(Destination::Return(back));
             if matches!(cleanup, Ok(true)) {
-                return Ok(());
+                return change.finish();
             }
             return Err(Stop::Alert {
                 title: "Task cancelled",
@@ -511,13 +523,28 @@ impl<E: Effects> Pending<'_, '_, E> {
                 saved: true,
             });
         }
-        let saved = self.write(scope, zone).await?;
-        let event = self.calendar(&saved, scope).await?;
+        let request = match self.write_request(scope, zone).await {
+            Ok(request) => request,
+            Err(e) => {
+                change.finish()?;
+                return Err(e);
+            }
+        };
+        let Outcome::Saved(Some(saved)) = self.editor.deliver(request, &self.companion).await?
+        else {
+            change.finish()?;
+            return Err(self.alert(scope, "Please try again.".into(), false));
+        };
+        self.editor.closed.set(reminders);
+        let event = self.calendar(&saved, scope, change).await?;
         if self.existing.is_some() {
             self.editor.effects.navigate(Destination::Return(back));
         }
-        if let Some(req) = event {
-            self.editor.deliver(req, &self.companion).await?;
+        if let Some((req, link, change)) = event
+            && let Outcome::Saved(Some(row)) = self.editor.deliver(req, &self.companion).await?
+            && row.0["calendarEventId"] == link
+        {
+            change.finish()?;
         }
         if self.existing.is_none() {
             let day = saved

@@ -75,8 +75,7 @@ impl Device for Diary {
     }
 }
 
-#[test]
-fn partial_medication_cleanup_reconciles_every_dose_once_without_rewriting_the_task() {
+fn medication() -> (Phone, super::Form) {
     let phone = Phone {
         device: Some(Diary {
             existing: RefCell::new(BTreeSet::from(["morning".into(), "evening".into()])),
@@ -85,12 +84,10 @@ fn partial_medication_cleanup_reconciles_every_dose_once_without_rewriting_the_t
         }),
         ..Phone::default()
     };
-    let device = phone.device.as_ref().unwrap();
     let mut previous = row();
     previous["calendarEventId"] = json!("morning,evening");
     previous["category"] = json!("MEDICATION");
     phone.fetch(json!([previous]));
-    let editor = phone.editor();
     let mut input = form(true);
     input.category = Some("health".into());
     input.health_task_type = Some("give-medication".into());
@@ -104,6 +101,14 @@ fn partial_medication_cleanup_reconciles_every_dose_once_without_rewriting_the_t
             time: time.into(),
         })
         .into();
+    (phone, input)
+}
+
+#[test]
+fn partial_medication_cleanup_reconciles_every_dose_once_without_rewriting_the_task() {
+    let (phone, input) = medication();
+    let device = phone.device.as_ref().unwrap();
+    let editor = phone.editor();
     let pending = editor.prepare(EDIT, input).unwrap();
     let warning = ready(pending.confirm(Scope::This, None, Back::Pop)).unwrap_err();
     assert!(matches!(
@@ -243,4 +248,37 @@ fn a_second_tap_cannot_replay_an_in_flight_cleanup() {
     assert_eq!(first.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
     assert_eq!(phone.log(), "PATCH remove remove create link");
     assert_eq!(phone.event(), "new");
+}
+
+#[test]
+fn restarting_after_one_dose_was_removed_requires_manual_review_without_replay() {
+    let (phone, input) = medication();
+    let device = phone.device.as_ref().unwrap();
+    let editor = phone.editor();
+    let edit = editor.prepare(EDIT, input).unwrap();
+    assert!(matches!(
+        ready(edit.confirm(Scope::This, None, Back::Pop)),
+        Err(Stop::Alert { saved: true, .. })
+    ));
+    assert_eq!(
+        *device.existing.borrow(),
+        BTreeSet::from(["evening".into()])
+    );
+    assert!(matches!(phone.editor().reminder_review(), Err(Stop::Busy)));
+    drop(editor);
+    device.busy.set(false);
+    let next = phone.profile.relaunch();
+    let mounted = next.editor();
+    let warning = mounted.reminder_review().unwrap().unwrap();
+    assert!(warning.message().contains("Check your calendar"));
+    assert_eq!(ready(mounted.retry_reminders()), Err(Stop::Unavailable));
+    warning.acknowledge().unwrap();
+    assert!(mounted.reminder_review().unwrap().is_none());
+    assert_eq!(phone.log(), "PATCH remove");
+    assert!(next.log().is_empty());
+    assert!(device.created.borrow().is_empty());
+    assert_eq!(
+        *device.existing.borrow(),
+        BTreeSet::from(["evening".into()])
+    );
 }
