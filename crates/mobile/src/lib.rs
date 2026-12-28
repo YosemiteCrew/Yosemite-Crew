@@ -7,6 +7,8 @@ pub mod due_reminders;
 pub mod forms;
 pub mod inbox;
 pub mod navigator;
+pub mod notification_navigation;
+pub mod notification_payload;
 pub mod onboarding;
 pub mod persisted;
 pub mod preferences;
