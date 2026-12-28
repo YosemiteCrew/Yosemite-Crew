@@ -108,7 +108,7 @@ pub async fn remove(device: &impl Device, ids: Option<&str>) -> bool {
         }
     }))
     .await;
-    device.active() && results.iter().all(Result::is_ok)
+    device.active() && !results.is_empty() && results.iter().all(Result::is_ok)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

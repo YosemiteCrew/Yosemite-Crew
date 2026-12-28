@@ -1,5 +1,6 @@
 //! Fields and picker state for the add, reuse and edit screens.
 
+pub mod assignment;
 mod labels;
 pub mod medication;
 mod prefill;
@@ -77,6 +78,8 @@ pub struct Screen<'a, 'store, E> {
     dirty: bool,
     pickers: [bool; 4],
     reminders: Option<reminders::Controls>,
+    people: assignment::People,
+    reassigned: bool,
     prefilled: bool,
     missing: bool,
 }
@@ -111,6 +114,8 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             dirty: false,
             pickers: [false; 4],
             reminders: None,
+            people: assignment::People::default(),
+            reassigned: false,
             prefilled: false,
             missing: false,
         };
@@ -150,6 +155,14 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             name: pet.map(|p| p.name.to_owned()),
             image: pet.and_then(|p| p.image).map(String::from),
         });
+        if self.companion.is_some()
+            && self.values["assignedTo"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty())
+        {
+            self.reassigned = true;
+        }
+        self.people = assignment::People::default();
         self.companion = Some(id);
         Ok(())
     }
@@ -181,7 +194,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
     /// Call when the selected task is replaced, including after a delayed fetch.
     pub fn refresh(&mut self) -> Result<Vec<Effect>, Stop> {
         self.editor.current()?;
-        if self.editor.cancelled.get() {
+        if self.editor.closed.get() {
             return Err(Stop::Unavailable);
         }
         let mut effects = Vec::new();
@@ -224,6 +237,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
                 .map_err(|_| Stop::InvalidChoice)?;
             self.errors.clear();
             self.missing = false;
+            self.reassigned = false;
             if self.companion.is_none() {
                 self.load(pet.to_owned(), effects)?;
             }
@@ -300,7 +314,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
 
     fn current(&self) -> Result<(), Stop> {
         self.editor.current()?;
-        if self.editor.cancelled.get() || self.missing {
+        if self.editor.closed.get() || self.missing {
             return Err(Stop::Unavailable);
         }
         if self.editor.busy.get() {
@@ -323,10 +337,20 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
         if self.values.get(key).is_none() && !matches!(key, "dietaryTaskType" | "hygieneTaskType") {
             return Err(Stop::InvalidChoice);
         }
+        if (key == "additionalNote" && !v.is_string())
+            || (key == "assignedTo"
+                && !v.is_null()
+                && !v.as_str().is_some_and(|id| self.selectable(id)))
+        {
+            return Err(Stop::InvalidChoice);
+        }
         let old = std::mem::replace(&mut self.values[key], v);
         if self.form().is_err() {
             self.values[key] = old;
             return Err(Stop::InvalidChoice);
+        }
+        if key == "assignedTo" {
+            self.reassigned = !self.values[key].is_null();
         }
         self.errors.remove(key);
         self.dirty = true;
@@ -377,6 +401,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
             Action::Reset => {
                 self.values = blank(&self.initial);
                 self.dirty = false;
+                self.reassigned = false;
                 self.errors.clear();
                 self.pickers.fill(false);
             }
@@ -409,6 +434,15 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
         } else {
             self.form()?
         };
+        if !delete
+            && self.reassigned
+            && form
+                .assigned_to
+                .as_deref()
+                .is_some_and(|id| !self.selectable(id))
+        {
+            return Err(Stop::InvalidChoice);
+        }
         let pending = self.editor.prepare(target, form);
         self.errors.clear();
         if let Err(Stop::Fields(Value::Object(errors))) = &pending {
@@ -419,7 +453,7 @@ impl<'a, 'store, E: Effects> Screen<'a, 'store, E> {
 
     pub fn view(&self) -> Result<Value, Stop> {
         self.editor.current()?;
-        if self.editor.cancelled.get() {
+        if self.editor.closed.get() {
             return Err(Stop::Unavailable);
         }
         let kind = companion(&self.profile, self.companion.as_deref())

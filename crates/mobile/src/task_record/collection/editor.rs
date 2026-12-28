@@ -72,7 +72,8 @@ pub trait Effects: Host {
         files: Vec<Value>,
     ) -> impl Future<Output = Result<Vec<Value>, String>>;
     fn send(&self, request: &Request) -> impl Future<Output = Result<Value, String>>;
-    /// Return the device's removal confirmation, or an error if the request itself failed.
+    /// Confirm only when every linked event is absent, including events
+    /// already removed in an earlier attempt.
     fn remove(&self, event: &str) -> impl Future<Output = Result<bool, String>>;
     fn create(
         &self,
@@ -108,7 +109,22 @@ pub struct Editor<'a, E> {
     effects: &'a E,
     owner: Rc<()>,
     busy: Cell<bool>,
-    cancelled: Cell<bool>,
+    closed: Cell<bool>,
+    interrupted: RefCell<Option<ReminderUpdate>>,
+}
+
+struct ReminderUpdate {
+    record: Record,
+    provider: Option<String>,
+    sync: bool,
+}
+
+fn check_calendar() -> Stop {
+    Stop::Alert {
+        title: "Task saved",
+        message: "Some previous reminders may still appear. No new reminders were added. Check your calendar.".into(),
+        saved: true,
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -163,7 +179,8 @@ impl<'store, E: Effects> Editor<'store, E> {
             effects,
             owner,
             busy: Cell::new(false),
-            cancelled: Cell::new(false),
+            closed: Cell::new(false),
+            interrupted: RefCell::new(None),
         }
     }
     fn current(&self) -> Result<(), Stop> {
@@ -175,7 +192,7 @@ impl<'store, E: Effects> Editor<'store, E> {
     }
     pub fn prepare(&self, target: Target<'_>, form: Form) -> Result<Pending<'_, 'store, E>, Stop> {
         self.current()?;
-        if self.cancelled.get() {
+        if self.closed.get() {
             return Err(Stop::Unavailable);
         }
         if self.busy.get() {
@@ -239,7 +256,7 @@ impl<'store, E: Effects> Editor<'store, E> {
                 .map_err(String::as_str)
                 .and_then(|data| checked_reply(&req, companion, data));
             if reply.is_ok() && matches!(req.operation, Operation::Cancel(_)) {
-                self.cancelled.set(true);
+                self.closed.set(true);
             }
             let outcome = self
                 .tasks
@@ -250,6 +267,96 @@ impl<'store, E: Effects> Editor<'store, E> {
                 _ => return Ok(outcome),
             }
         }
+    }
+
+    fn unchanged(&self, saved: &Record) -> Result<(), Stop> {
+        self.current()?;
+        let store = self.tasks.borrow();
+        let mut matches = store
+            .items
+            .iter()
+            .filter(|row| row.0["id"] == saved.0["id"]);
+        if matches.next().is_some_and(|row| row.0 == saved.0) && matches.next().is_none() {
+            Ok(())
+        } else {
+            Err(Stop::Unavailable)
+        }
+    }
+
+    fn defer_reminders(&self, saved: &Record, old: &str, form: &Form) -> Stop {
+        self.closed.set(true);
+        let link = saved.0.get("calendarEventId").and_then(Value::as_str);
+        if self.unchanged(saved).is_ok() && link.is_none_or(|id| id.is_empty() || id == old) {
+            let mut record = Record(saved.0.clone());
+            record.0.insert("calendarEventId".into(), json!(old));
+            self.remember(
+                record.0["id"].as_str().expect("verified task ID"),
+                Some(old),
+            );
+            self.interrupted.replace(Some(ReminderUpdate {
+                record,
+                provider: form.calendar_provider.clone(),
+                sync: form.sync_with_calendar,
+            }));
+        }
+        check_calendar()
+    }
+
+    /// The user may retry just the interrupted calendar change. Consume the
+    /// attempt before awaiting the device so two taps cannot create two groups.
+    pub async fn retry_reminders(&self) -> Result<(), Stop> {
+        let update = self.interrupted.take().ok_or(Stop::Unavailable)?;
+        let saved = &update.record;
+        self.unchanged(saved)?;
+        let old = saved.0["calendarEventId"]
+            .as_str()
+            .expect("retained reminder");
+        let removed = self.effects.remove(old).await;
+        self.unchanged(saved)?;
+        if !matches!(removed, Ok(true)) {
+            self.interrupted.replace(Some(update));
+            return Err(check_calendar());
+        }
+        let task = saved.0["id"].as_str().expect("verified task ID");
+        if !update.sync {
+            self.remember(task, None);
+            return Ok(());
+        }
+        let result = self.effects.create(saved, update.provider.as_deref()).await;
+        self.unchanged(saved)?;
+        let warning = || Stop::Alert {
+            title: "Task saved",
+            message: "The reminder update could not be confirmed. Check your calendar.".into(),
+            saved: true,
+        };
+        let event = result
+            .ok()
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(warning)?;
+        let req = self.link(task, &event)?;
+        let companion = saved.0["companionId"].as_str().expect("verified companion");
+        if let Outcome::Saved(Some(row)) = self.deliver(req, companion).await? {
+            if row.0["calendarEventId"] == event {
+                return Ok(());
+            }
+            if row.0.get("calendarEventId").is_none_or(Value::is_null)
+                && self.unchanged(&row).is_ok()
+            {
+                self.remember(task, Some(&event));
+            }
+        }
+        Err(warning())
+    }
+
+    fn link(&self, task: &str, event: &str) -> Result<Request, Stop> {
+        self.remember(task, Some(event));
+        self.start(Action::Edit {
+            task: task.into(),
+            updates: json!({"calendarEventId":event}),
+            scope: Scope::This,
+            companion: None,
+        })
     }
 
     fn remember(&self, task: &str, event: Option<&str>) {
@@ -337,9 +444,17 @@ impl<E: Effects> Pending<'_, '_, E> {
 
     async fn calendar(&self, record: &Record, scope: Scope) -> Result<Option<Request>, Stop> {
         let id = record.0["id"].as_str().expect("verified task ID");
-        let cleanup = self.discard_event().await;
-        self.editor.current()?;
-        cleanup.map_err(|message| self.alert(scope, message, true))?;
+        if let Some(old) = self
+            .existing
+            .as_ref()
+            .and_then(|task| task.event.as_deref())
+        {
+            let removed = self.editor.effects.remove(old).await;
+            self.editor.current()?;
+            if !matches!(removed, Ok(true)) {
+                return Err(self.editor.defer_reminders(record, old, &self.form));
+            }
+        }
         if !self.form.sync_with_calendar {
             if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
                 self.editor.remember(id, None);
@@ -358,14 +473,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         else {
             return Ok(None);
         };
-        self.editor.remember(id, Some(&event));
-        let action = Action::Edit {
-            task: id.into(),
-            updates: json!({"calendarEventId":event}),
-            scope: Scope::This,
-            companion: None,
-        };
-        self.editor.start(action).map(Some)
+        self.editor.link(id, &event).map(Some)
     }
 
     /// The caller retains the future through the final calendar update, even

@@ -19,6 +19,7 @@ struct Phone {
     events: RefCell<Vec<String>>,
     fault: Cell<&'static str>,
     changes: Cell<u32>,
+    device: Option<recovery::Diary>,
     bodies: RefCell<Vec<Value>>,
 }
 
@@ -126,9 +127,13 @@ impl Effects for Phone {
         let body = r.body().unwrap();
         self.bodies.borrow_mut().push(body.clone());
         if let Some(event) = link {
-            assert_eq!(event, "new");
+            if self.device.is_some() {
+                assert_eq!(event, "next-1,next-2");
+            } else {
+                assert_eq!(event, "new");
+            }
             assert!(matches!(r.scope(), Some(Scope::This)));
-            assert_eq!(self.event(), "new");
+            assert_eq!(self.event(), *event);
         } else {
             assert_eq!(body["patientId"], "pet");
             if !body["attachments"].as_array().unwrap().is_empty() {
@@ -142,19 +147,41 @@ impl Effects for Phone {
         if let Some(id) = link {
             saved["calendarEventId"] = id.clone()
         }
+        if body["category"] == "MEDICATION" {
+            saved["category"] = body["category"].clone();
+            saved["medication"] = body["medication"].clone();
+        }
         match fail {
             "wrong item" => saved["id"] = json!("moved"),
             "wrong companion" => saved["patientId"] = json!("other"),
             "missing id" => saved["id"] = Value::Null,
+            "other link" => saved["calendarEventId"] = json!("different"),
+            "missing link" => saved["calendarEventId"] = Value::Null,
             _ => {}
         }
         Ok(saved)
     }
     async fn remove(&self, old: &str) -> Result<bool, String> {
-        assert_eq!(old, "old");
         self.record("remove");
+        if let Some(device) = &self.device {
+            return Ok(yc_mobile::task_record::calendar::remove(device, Some(old)).await);
+        }
+        assert_eq!(old, "old");
         match self.fault.get() {
             "remove" => Err("calendar".into()),
+            "other link" => Ok(false),
+            "slow" => {
+                let mut first = true;
+                std::future::poll_fn(|cx| {
+                    if std::mem::take(&mut first) {
+                        cx.waker().wake_by_ref();
+                        Poll::Pending
+                    } else {
+                        Poll::Ready(Ok(true))
+                    }
+                })
+                .await
+            }
             "reset on remove" => {
                 self.store.borrow_mut().reset();
                 Ok(true)
@@ -170,6 +197,15 @@ impl Effects for Phone {
         assert_eq!(saved.fields()["id"], "item");
         assert_eq!(provider, Some("local"));
         self.record("create");
+        if let Some(device) = &self.device {
+            let event = yc_mobile::task_record::calendar::Event {
+                task: saved.fields(),
+                provider,
+                companion: None,
+                assigned_to: None,
+            };
+            return Ok(event.create(device).await);
+        }
         match self.fault.get() {
             "create" => Err("calendar".into()),
             "empty" => Ok(None),
@@ -336,7 +372,18 @@ fn calendar_failure_after_a_write_reports_that_the_task_is_already_saved() {
         phone.fault.set(fault);
         let result = run(&phone, EDIT, form(true), Scope::This);
         match fault {
-            "remove" | "create" => assert_eq!(
+            "remove" => {
+                assert!(matches!(
+                    result,
+                    Err(Stop::Alert {
+                        title: "Task saved",
+                        saved: true,
+                        ..
+                    })
+                ));
+                assert_eq!(phone.log(), "PATCH remove");
+            }
+            "create" => assert_eq!(
                 result,
                 Err(Stop::Alert {
                     title: "Unable to update task",
@@ -611,9 +658,8 @@ fn a_session_change_while_waiting_for_cancellation_keeps_calendar_and_navigation
 }
 
 #[test]
-fn unconfirmed_removal_warns_after_cancelling_but_does_not_interrupt_replacement() {
+fn confirmed_removal_allows_replacement_and_unconfirmed_cancellation_warns() {
     let phone = Phone::seeded(false, true);
-    phone.fault.set("unconfirmed");
     run(&phone, EDIT, form(true), Scope::This).unwrap();
     assert_eq!(phone.log(), "PATCH remove create Return(Home) link");
     assert_eq!(phone.event(), "new");
@@ -633,3 +679,46 @@ fn unconfirmed_removal_warns_after_cancelling_but_does_not_interrupt_replacement
 
 #[path = "task_editor/screen.rs"]
 mod screen;
+
+#[test]
+fn an_unconfirmed_edit_keeps_the_old_link_and_creates_no_replacement() {
+    for sync in [true, false] {
+        let phone = Phone::seeded(false, true);
+        let editor = phone.editor();
+        phone.fault.set("unconfirmed");
+        let pending = editor.prepare(EDIT, form(sync)).unwrap();
+        assert_eq!(
+            ready(pending.confirm(Scope::This, None, Back::Home)),
+            Err(Stop::Alert {
+                title: "Task saved",
+                message: "Some previous reminders may still appear. No new reminders were added. Check your calendar.".into(),
+                saved: true,
+            })
+        );
+        assert_eq!(phone.log(), "PATCH remove");
+        assert_eq!(phone.event(), "old");
+        assert!(matches!(
+            editor.prepare(EDIT, form(sync)),
+            Err(Stop::Unavailable)
+        ));
+    }
+}
+
+#[test]
+fn a_calendar_error_after_an_edit_does_not_repeat_the_task_write() {
+    let phone = Phone::seeded(true, true);
+    let editor = phone.editor();
+    phone.fault.set("remove");
+    let pending = editor.prepare(EDIT, form(true)).unwrap();
+    let result = ready(pending.confirm(Scope::All, None, Back::Tasks));
+    assert!(matches!(result, Err(Stop::Alert { saved: true, .. })));
+    assert_eq!(phone.log(), "PATCH refresh remove");
+    assert_eq!(phone.event(), "old");
+    assert!(matches!(
+        editor.prepare(EDIT, form(true)),
+        Err(Stop::Unavailable)
+    ));
+}
+
+#[path = "task_editor/recovery.rs"]
+mod recovery;

@@ -432,3 +432,10 @@ fn one_failed_removal_is_reported_after_trying_every_link_once() {
     assert!(!run(calendar::remove(&phone, Some("one,two,three"))));
     assert_eq!(phone.log(), "check remove-one remove-two remove-three");
 }
+
+#[test]
+fn a_nonempty_group_without_an_event_id_cannot_confirm_cleanup() {
+    let phone = Calendar::new("");
+    assert!(!run(calendar::remove(&phone, Some(" ,\u{feff},  "))));
+    assert_eq!(phone.log(), "check");
+}

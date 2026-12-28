@@ -667,3 +667,6 @@ fn short_dates_and_extended_years_roll_using_the_existing_clock_rules() {
 mod medication;
 #[path = "screen/reminders.rs"]
 mod reminders;
+
+#[path = "screen/assignment.rs"]
+mod assignment;
