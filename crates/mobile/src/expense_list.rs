@@ -10,7 +10,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    fn source(self) -> &'static str {
+    pub(crate) fn source(self) -> &'static str {
         match self {
             Self::InApp => "inApp",
             Self::External => "external",
@@ -821,5 +821,22 @@ impl Screen {
             show_vertical_indicator: false,
             refresh,
         }
+    }
+}
+
+impl<'a> List<'a> {
+    /// Share one committed list's scope across the dashboard's two sections.
+    pub(crate) fn bind_recent(
+        &self,
+        item: &'a Expense<'a>,
+        cx: Context,
+        host: &impl Formatter,
+    ) -> Option<Row<'a>> {
+        (self.header.selected == Some(item.companion) && item.source == Some(cx.mode.source()))
+            .then(|| row(item, cx, &self.scope, host))
+    }
+
+    pub(crate) fn is_current(&self, owner: &Screen) -> bool {
+        owner.current(&self.scope)
     }
 }
