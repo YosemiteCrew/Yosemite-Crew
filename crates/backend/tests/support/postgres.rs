@@ -23,6 +23,10 @@ pub(super) struct Cluster {
 }
 impl Cluster {
     pub(super) fn start() -> Self {
+        Self::with_commit_delay(Duration::ZERO)
+    }
+
+    pub(super) fn with_commit_delay(delay: Duration) -> Self {
         let config = std::env::split_paths(&std::env::var_os("PATH").unwrap())
             .filter(|p| p.is_absolute())
             .map(|p| p.join("pg_config"))
@@ -61,7 +65,14 @@ impl Cluster {
             String::from_utf8_lossy(&init.stderr)
         );
         let log = fs::File::create(dir.path().join("server.log")).unwrap();
-        let child = Command::new(bin.join("postgres"))
+        let mut server = Command::new(bin.join("postgres"));
+        if !delay.is_zero() {
+            server
+                .arg("-c")
+                .arg(format!("commit_delay={}", delay.as_micros()))
+                .args(["-c", "commit_siblings=0"]);
+        }
+        let child = server
             .env_clear()
             .current_dir(dir.path())
             .args(["-D", "data", "-k"])

@@ -27,7 +27,11 @@ struct Cluster(Arc<test_db::Cluster>);
 
 impl Cluster {
     fn start() -> (Self, Client) {
-        let cluster = Self(Arc::new(test_db::Cluster::start()));
+        Self::using(test_db::Cluster::start())
+    }
+
+    fn using(server: test_db::Cluster) -> (Self, Client) {
+        let cluster = Self(Arc::new(server));
         let mut client = Self::configure(cluster.0.connect());
         for start in [
             "CREATE TYPE \"DayOfWeek\"",

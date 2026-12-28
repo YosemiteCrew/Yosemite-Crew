@@ -75,7 +75,11 @@ fn transaction_with(
     call: impl Fn(&Store<'_>) -> Response,
     failure: impl Fn() -> Response,
 ) -> Response {
-    for _ in 0..3 {
+    // Let a competing booking finish committing before we read the slot again.
+    for delay_ms in [0, 20, 100] {
+        if delay_ms != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
         let (response, arrival) = {
             let Ok(tx) = client
                 .build_transaction()

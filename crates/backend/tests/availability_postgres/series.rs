@@ -10,7 +10,10 @@ const CANCEL: &str = "/fhir/v1/appointment/pms/a/one/cancel";
 const PREVIEW: &str = "/fhir/v1/appointment/pms/a/one/series/reschedule-preview";
 
 fn setup() -> (Cluster, Client) {
-    let (cluster, mut db) = Cluster::start();
+    setup_in(Cluster::start())
+}
+
+fn setup_in((cluster, mut db): (Cluster, Client)) -> (Cluster, Client) {
     for start in [
         "CREATE TYPE \"AppointmentStatus\"",
         "CREATE TABLE \"Appointment\"",
@@ -519,7 +522,16 @@ fn calendar_day_offsets_gaps_and_repeated_hours_keep_the_original_offset_choice(
 
 #[test]
 fn competing_series_cannot_both_claim_the_same_slot() {
-    let (cluster, mut db) = setup();
+    assert_competing_moves(setup());
+}
+
+#[test]
+fn a_slow_commit_still_reports_the_other_series_as_a_conflict() {
+    let server = super::test_db::Cluster::with_commit_delay(std::time::Duration::from_millis(60));
+    assert_competing_moves(setup_in(Cluster::using(server)));
+}
+
+fn assert_competing_moves((cluster, mut db): (Cluster, Client)) {
     db.batch_execute(
         r#"UPDATE "Appointment" SET "recurrenceSeriesId"='other',
         "startTime"='2026-03-22 12:00', "endTime"='2026-03-22 12:30' WHERE id='two'"#,
@@ -532,14 +544,19 @@ fn competing_series_cannot_both_claim_the_same_slot() {
     let barrier = Barrier::new(2);
     let run = |id: &str| {
         barrier.wait();
-        cluster
-            .response(
-                "staff",
-                "PATCH",
-                &format!("{ROOT}/{id}?scope=following"),
-                with_vet("vet3"),
-            )
-            .0
+        let (status, body) = cluster.response(
+            "staff",
+            "PATCH",
+            &format!("{ROOT}/{id}?scope=following"),
+            with_vet("vet3"),
+        );
+        if status == 409 {
+            assert_eq!(
+                body["message"],
+                "Selected vet is not available for this slot."
+            );
+        }
+        status
     };
     let mut results = thread::scope(|s| {
         let first = s.spawn(|| run("one"));
@@ -556,6 +573,15 @@ fn competing_series_cannot_both_claim_the_same_slot() {
         .unwrap()
         .get(0);
     assert_eq!(count, 1);
+    let retained: i64 = db
+        .query_one(
+            r#"SELECT count(*) FROM "Occupancy"
+               WHERE (id='one' AND "userId"='vet1') OR (id='two' AND "userId"='vet2')"#,
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(retained, 1);
 }
 
 #[test]
