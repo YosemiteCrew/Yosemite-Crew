@@ -1,6 +1,7 @@
 pub mod appointment;
 pub mod catalog;
 pub mod companion;
+pub mod form_response;
 pub mod parent;
 pub mod questionnaire;
 pub mod rooms;

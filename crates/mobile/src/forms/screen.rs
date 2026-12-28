@@ -11,7 +11,7 @@ pub trait DisplayHost: Host {
     fn display_date(&self, value: &str) -> String;
     fn message(&self, key: &str) -> String;
 }
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Details {
     pub organisation: String,
     pub date: String,
@@ -51,6 +51,15 @@ pub struct Intent {
     pub epoch: u64,
 }
 impl Preview {
+    pub(super) fn consume(mut self, state: &State) -> Option<(Intent, Details)> {
+        let (key, intent) = self.0.take()?;
+        let e = state.screen.as_ref()?;
+        if !Arc::ptr_eq(&key, &e.revision) || e.lookup(state) != e.entry || e.readonly() {
+            return None;
+        }
+        Some((intent, e.details.clone()?))
+    }
+
     pub fn take(&mut self, forms: &mut Forms, h: &impl DisplayHost) -> Option<Intent> {
         let (key, intent) = self.0.take()?;
         forms.validate(h).ok()?;
@@ -314,7 +323,13 @@ fn placeholder(f: &V) -> String {
     clean(text(&f["placeholder"]), "companion")
 }
 fn display(h: &impl DisplayHost, f: &V, v: &V) -> String {
-    let raw = |x: &V| x.as_str().map_or_else(|| x.to_string(), String::from);
+    let raw = |x: &V| {
+        if let Some(n) = x.as_f64() {
+            yc_shared::form_response::number(n)
+        } else {
+            x.as_str().map_or_else(|| x.to_string(), String::from)
+        }
+    };
     let s = match text(&f["type"]) {
         _ if v.is_null() => String::new(),
         "date" => h.display_date(text(v)),

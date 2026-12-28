@@ -238,3 +238,9 @@ fn overflow_is_distinct_from_absent_version() {
 
 #[path = "forms/screen.rs"]
 mod screen;
+
+#[path = "forms/submission.rs"]
+mod submission;
+
+#[path = "forms/handoff.rs"]
+mod handoff;

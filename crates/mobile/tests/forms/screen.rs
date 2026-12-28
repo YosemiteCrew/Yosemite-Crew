@@ -227,6 +227,29 @@ fn refresh() {
     assert_eq!(f.screen(&h, &k, Back).unwrap()["action"], "back");
 }
 #[test]
+fn saved_numbers_keep_their_display_values() {
+    for (values, expected) in [
+        (vec![1.0], "1"),
+        (vec![1e-6], "0.000001"),
+        (vec![1e21, -0.0, 1e-7], "1e+21, 0, 1e-7"),
+        (vec![1e15 + 0.25], "1000000000000000.2"),
+    ] {
+        let answers: Vec<_> = values.iter().map(|n| json!({"valueDecimal":n})).collect();
+        let mut row = item();
+        row["questionnaire"]["item"][0]["item"][7]["type"] = json!("decimal");
+        row["questionnaireResponse"] = json!({
+            "resourceType":"QuestionnaireResponse","id":"s","authored":"1970-01-01",
+            "item":[{"linkId":"n","answer":answers}]
+        });
+        let (host, mut forms, selection) = start(row);
+        let view = forms.screen(&host, &selection, Render).unwrap();
+        let field = &view["controls"][8];
+        assert_eq!(field["id"], "n");
+        assert_eq!(field["disabled"], true);
+        assert_eq!(field["value"], expected);
+    }
+}
+#[test]
 fn markup() {
     for (input, expected) in [
         ("<<x>y>ok".into(), "ok".into()),
