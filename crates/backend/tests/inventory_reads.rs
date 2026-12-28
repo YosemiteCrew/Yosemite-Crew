@@ -1,17 +1,14 @@
 #[path = "support/postgres.rs"]
 mod fixture;
+#[path = "support/practice.rs"]
+mod practice;
 #[path = "support/projection.rs"]
 mod projection;
 
 use bytes::Bytes;
 use fixture::Cluster;
-use http::Request;
-use http_body_util::{BodyExt, Full};
 use postgres::Client;
 use serde_json::{Value, json};
-use std::num::NonZeroU16;
-use yc_auth::{Context, Primary, Profile, Provider, Session};
-use yc_backend::availability_api::{Timestamp, transport::session::StaffRequests};
 
 fn setup(extra: &str) -> (Cluster, Client) {
     projection::start(&[
@@ -27,35 +24,6 @@ fn setup(extra: &str) -> (Cluster, Client) {
     ])
 }
 
-struct SignedIn(&'static str);
-
-impl Primary for SignedIn {
-    fn get(&self, _: &mut Context<'_>) -> yc_auth::Result<Option<Session>> {
-        if self.0 == "anonymous" {
-            return Ok(None);
-        }
-        Ok(Some(Session {
-            provider: Provider::Cognito,
-            provider_user_id: "old".into(),
-            app_user_id: self.0.into(),
-            auth_profile: Some(if self.0 == "parent" {
-                Profile::Mobile
-            } else {
-                Profile::Web
-            }),
-            login_method: "unknown".into(),
-            email: None,
-            email_verified: None,
-            first_name: None,
-            last_name: None,
-            roles: vec![],
-            permissions: vec![],
-            claims: Default::default(),
-            mfa: None,
-        }))
-    }
-}
-
 fn exchange(
     cluster: &Cluster,
     actor: &'static str,
@@ -63,45 +31,7 @@ fn exchange(
     uri: &str,
     expected: u16,
 ) -> (usize, Bytes) {
-    let route = StaffRequests::new(SignedIn(actor), None, NonZeroU16::MIN);
-    let request = Request::builder()
-        .method(method)
-        .uri(uri)
-        .body(Full::new(Bytes::new()))
-        .unwrap();
-    let client =
-        (!matches!(actor, "anonymous" | "parent")).then(|| Box::new(cluster.session(false)));
-    let (parts, raw) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async {
-            let reply = route
-                .serve(request, Timestamp::from_millis(0).unwrap(), move || {
-                    Ok(client.expect("no checkout before web sign-in"))
-                })
-                .await
-                .ok()
-                .unwrap();
-            let (parts, body) = reply.into_parts();
-            (parts, body.collect().await.unwrap().to_bytes())
-        });
-    assert_eq!(parts.status, expected, "{method} {uri}: {raw:?}");
-    assert_eq!(
-        parts.headers["content-type"],
-        "application/json; charset=utf-8"
-    );
-    let len = parts.headers["content-length"]
-        .to_str()
-        .unwrap()
-        .parse::<usize>()
-        .unwrap();
-    if method == "HEAD" {
-        assert!(raw.is_empty())
-    } else {
-        assert_eq!(len, raw.len())
-    }
-    (len, raw)
+    practice::exchange(cluster, actor, method, uri, None, expected)
 }
 
 fn get(cluster: &Cluster, actor: &'static str, suffix: &str, status: u16) -> Value {

@@ -394,41 +394,50 @@ pub fn handle(
     query: &Value,
     body: &Value,
 ) -> Response {
-    dispatch(store, method, path, query, body).unwrap_or_else(|e| e)
+    try_handle(store, method, path, query, body).unwrap_or_else(|| error(404, "Not Found"))
 }
-fn dispatch(
+
+pub(crate) fn try_handle(
     store: &mut impl Store,
     method: &str,
     path: &str,
     q: &Value,
     body: &Value,
-) -> Result<Response, Response> {
-    let parts: Vec<_> = path.strip_suffix('/').unwrap_or(path).split('/').collect();
-    let no_route = || error(404, "Not Found");
-    let [
-        "",
-        "v1",
-        "pms",
-        "organisation",
-        org,
-        "patient-flags",
-        rest @ ..,
-    ] = parts.as_slice()
-    else {
-        return Err(no_route());
-    };
-    if org.is_empty() || rest.contains(&"") {
-        return Err(no_route());
+) -> Option<Response> {
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let mut parts = path.strip_prefix('/')?.split('/');
+    for expected in ["v1", "pms", "organisation"] {
+        if !parts.next()?.eq_ignore_ascii_case(expected) {
+            return None;
+        }
     }
-    let route = match (method, rest) {
-        ("GET", []) => Route::List,
-        ("POST", []) => Route::Create,
-        ("GET", [id]) => Route::Get(id),
-        ("PATCH", [id]) => Route::Edit(id),
-        ("POST", [id, "resolve"]) => Route::Resolve(id),
-        _ => return Err(no_route()),
+    let org = parts.next()?;
+    if org.is_empty() || !parts.next()?.eq_ignore_ascii_case("patient-flags") {
+        return None;
+    }
+    let route = match (method, parts.next(), parts.next(), parts.next()) {
+        ("GET", None, None, None) => Route::List,
+        ("POST", None, None, None) => Route::Create,
+        ("GET", Some(id), None, None) if !id.is_empty() => Route::Get(id),
+        ("PATCH", Some(id), None, None) if !id.is_empty() => Route::Edit(id),
+        ("POST", Some(id), Some(action), None)
+            if !id.is_empty() && action.eq_ignore_ascii_case("resolve") =>
+        {
+            Route::Resolve(id)
+        }
+        _ => return None,
     };
-    if org.trim_matches(ecma_whitespace) != *org {
+    Some(dispatch(store, org, route, q, body).unwrap_or_else(|e| e))
+}
+
+fn dispatch(
+    store: &mut impl Store,
+    org: &str,
+    route: Route<'_>,
+    q: &Value,
+    body: &Value,
+) -> Result<Response, Response> {
+    if org.trim_matches(ecma_whitespace) != org {
         return Err(denied(400, "Missing userId or organisationId"));
     }
     let (actor, permissions) = match store
@@ -440,7 +449,7 @@ fn dispatch(
             organisation_id,
             user_id,
             permissions,
-        } if organisation_id == *org && !user_id.trim_matches(ecma_whitespace).is_empty() => {
+        } if organisation_id == org && !user_id.trim_matches(ecma_whitespace).is_empty() => {
             (user_id, permissions)
         }
         _ => return Err(denied(403, "You are not associated with this organisation")),
@@ -478,7 +487,7 @@ fn dispatch(
     }
     let snapshot = store
         .find(org, id)?
-        .filter(|s| s.flag.organisation_id == *org && s.flag.id == id)
+        .filter(|s| s.flag.organisation_id == org && s.flag.id == id)
         .ok_or_else(missing)?;
     let old = &snapshot.flag;
     if matches!(route, Route::Get(_)) {
@@ -511,7 +520,7 @@ fn dispatch(
         Write::Stale => return Err(error(409, "Patient flag changed.")),
         Write::Applied(f) => f,
     };
-    if flag.organisation_id != *org || flag.id != id || flag.patient_id != old.patient_id {
+    if flag.organisation_id != org || flag.id != id || flag.patient_id != old.patient_id {
         return Err(internal());
     }
     if let Change::Resolve { resolved_by, .. } = change {

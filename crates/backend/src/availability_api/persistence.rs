@@ -5,6 +5,7 @@ pub mod identity;
 mod inventory;
 mod locations;
 mod membership;
+mod patient_flags;
 mod series;
 use super::{
     Base, Db, Occupancy, OccupancyRow, OccupancyWindow, Range, Request, Response, Schedule, Scope,
@@ -54,6 +55,9 @@ pub(super) fn web(
             Err(error) => return error.into(),
         };
         let auth = membership::Practitioner { user: &user, store };
+        if let Some(response) = patient_flags::handle(&auth, &request) {
+            return response;
+        }
         if let Some(response) = inventory::handle(&auth, &request) {
             return response;
         }
