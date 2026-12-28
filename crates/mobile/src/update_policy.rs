@@ -53,6 +53,10 @@ pub struct Prompt {
 }
 
 impl Prompt {
+    pub(crate) fn has_store_url(&self) -> bool {
+        has_destination(&self.store_url)
+    }
+
     /// The update action has a destination only for a trusted store URL.
     pub fn update_target(&self) -> Option<&str> {
         self.store_url.as_str().filter(|s| is_trusted_store_url(s))
@@ -82,7 +86,7 @@ fn trim(s: &str) -> &str {
     s.trim_matches(yc_shared::ecma_whitespace)
 }
 
-fn enabled(v: &Value) -> bool {
+pub(crate) fn enabled(v: &Value) -> bool {
     v.as_bool().unwrap_or_else(|| {
         v.as_str()
             .is_some_and(|s| trim(s).eq_ignore_ascii_case("true"))
