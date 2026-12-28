@@ -43,7 +43,22 @@ pub(super) fn exchange(
     payload: Option<&serde_json::Value>,
     expected: u16,
 ) -> (usize, Bytes) {
-    let route = StaffRequests::new(SignedIn(actor), None, NonZeroU16::MIN);
+    exchange_ordered(cluster, actor, method, uri, payload, expected, None)
+}
+
+pub(super) fn exchange_ordered(
+    cluster: &Cluster,
+    actor: &'static str,
+    method: &str,
+    uri: &str,
+    payload: Option<&serde_json::Value>,
+    expected: u16,
+    order: Option<fn(&str, &str) -> std::cmp::Ordering>,
+) -> (usize, Bytes) {
+    let mut route = StaffRequests::new(SignedIn(actor), None, NonZeroU16::MIN);
+    if let Some(compare) = order {
+        route = route.with_name_order(compare);
+    }
     let mut request = Request::builder().method(method).uri(uri);
     let body = payload.map_or_else(Bytes::new, |v| Bytes::from(v.to_string()));
     if payload.is_some() {

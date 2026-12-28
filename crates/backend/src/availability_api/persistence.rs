@@ -7,6 +7,7 @@ mod inventory;
 mod locations;
 mod membership;
 mod patient_flags;
+mod search;
 mod series;
 use super::{
     Base, Db, Occupancy, OccupancyRow, OccupancyWindow, Range, Request, Response, Schedule, Scope,
@@ -60,6 +61,9 @@ pub(super) fn web(
             return activity::handle(&auth, &request, organisations).unwrap_or_else(|error| error);
         }
         if let Some(response) = patient_flags::handle(&auth, &request) {
+            return response;
+        }
+        if let Some(response) = search::handle(&auth, &request, order) {
             return response;
         }
         if let Some(response) = inventory::handle(&auth, &request) {

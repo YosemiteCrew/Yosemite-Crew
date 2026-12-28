@@ -117,6 +117,12 @@ impl SessionRequests {
         let name_order = self.name_order.clone();
         self.authenticated(request, REQUIRE_WEB_AUTH, move |input, uri, session| {
             let request = input.request(now);
+            if session.app_user_id.is_empty()
+                && request.method == "GET"
+                && crate::practice_search::Route::parse(request.path).is_some()
+            {
+                return message(400, "Missing userId or organisationId");
+            }
             match portal::Report::route(request.method, uri.path()) {
                 Some(report) => report.read(checkout(), &session, request),
                 None => match checkout() {

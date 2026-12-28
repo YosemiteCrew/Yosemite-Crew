@@ -12,6 +12,7 @@ mod keyset;
 pub mod parent_read;
 pub mod patient_flags;
 pub mod platform_status;
+pub mod practice_search;
 pub mod pricing;
 pub mod public_site;
 pub mod refund;

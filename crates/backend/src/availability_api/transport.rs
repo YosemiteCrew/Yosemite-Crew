@@ -27,13 +27,25 @@ fn decode_path(raw: &str) -> Option<Cow<'_, str>> {
     Some(decoded)
 }
 
-fn filters(raw: &str) -> Value {
+fn filters(raw: &str, repeated_values: bool) -> Value {
     let mut params = Map::new();
     for (key, value) in form_urlencoded::parse(raw.as_bytes()) {
-        params
-            .entry(key.into_owned())
-            .and_modify(|v| *v = Value::Null)
-            .or_insert_with(|| Value::String(value.into_owned()));
+        let next = Value::String(value.into_owned());
+        match params.entry(key.into_owned()) {
+            serde_json::map::Entry::Vacant(slot) => {
+                slot.insert(next);
+            }
+            serde_json::map::Entry::Occupied(mut slot) => {
+                let current = slot.get_mut();
+                if !repeated_values {
+                    *current = Value::Null;
+                } else if let Value::Array(values) = current {
+                    values.push(next);
+                } else {
+                    *current = Value::Array(vec![current.take(), next]);
+                }
+            }
+        }
     }
     Value::Object(params)
 }
@@ -138,8 +150,11 @@ where
     let path = decode_path(parts.uri.path()).ok_or_else(|| message(400, "Invalid path"))?;
     Ok(Input {
         method: parts.method,
+        query: filters(
+            parts.uri.query().unwrap_or_default(),
+            crate::practice_search::Route::parse(&path).is_some(),
+        ),
         path: path.into_owned(),
-        query: filters(parts.uri.query().unwrap_or_default()),
         body,
         organisations: parts
             .headers

@@ -272,7 +272,10 @@ fn read_view(tx: &mut Transaction<'_>, org: &str, id: &str, package_detail: bool
     let row = tx
         .query_opt(PRODUCT_VIEW, &[&org, &id])?
         .ok_or_else(Error::missing)?;
-    let mut view: V = row.get(0);
+    finish_view(row.get(0), package_detail)
+}
+
+pub(crate) fn finish_view(mut view: V, package_detail: bool) -> Result<V> {
     if package_detail && view["kind"] != "PACKAGE" {
         return Err(Error::missing());
     }
@@ -534,7 +537,9 @@ const CODE_EXISTS: &str = r#"
 SELECT 1 FROM "ProductItem" WHERE "organisationId"=$1 AND code=$2 AND id IS DISTINCT FROM $3 LIMIT 1
 "#;
 
-const PRODUCT_VIEW: &str = r#"
+macro_rules! product_view {
+    ($selection:literal) => {
+        concat!(r#"
 SELECT jsonb_build_object(
     'id', p.id, 'version', p.version, 'organisationId', p."organisationId", 'name', p.name,
     'kind', p.kind, 'description', p.description, 'code', p.code, 'specialityId', p."specialityId",
@@ -564,10 +569,21 @@ LEFT JOIN "ProductItem" c ON c.id=i."childProductItemId" AND c."organisationId"=
 LEFT JOIN "InventoryItem" v ON v.id=i."inventoryItemId" AND v."organisationId"=p."organisationId"
 LEFT JOIN LATERAL (SELECT * FROM "ProductPrice" WHERE "productItemId"=c.id ORDER BY "isDefault" DESC,
         id LIMIT 1) r ON true
-WHERE i."packageId"=k.id), '[]'))
+WHERE i."packageId"=k.id), '[]')) AS product
 FROM "ProductItem" p LEFT JOIN "ProductPackage" k ON k."productItemId"=p.id AND p.kind='PACKAGE'
-WHERE p."organisationId"=$1 AND p.id=$2
-"#;
+WHERE p."organisationId"=$1 AND "#, $selection)
+    };
+}
+const PRODUCT_VIEW: &str = product_view!("p.id=$2");
+
+pub(crate) const SEARCH_PRODUCTS: &str = product_view!(
+    r#"
+    p."isActive" AND CASE WHEN $2 THEN p.kind='PACKAGE'
+        ELSE p.kind IN ('CONSULTATION','PROCEDURE','LAB_TEST','DIAGNOSTIC') END
+    AND (p.name ILIKE $3 OR p.code ILIKE $3 OR p.description ILIKE $3)
+    ORDER BY p.name ASC LIMIT $4
+"#
+);
 
 const WRITE_PRICE: &str = r#"
 WITH chosen AS (SELECT id FROM "ProductPrice" WHERE "productItemId"=$1 AND "isDefault" ORDER BY id
