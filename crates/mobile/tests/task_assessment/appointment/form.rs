@@ -206,6 +206,35 @@ fn booking_waits_for_loading_and_preserves_the_visit_on_completion() {
 }
 
 #[test]
+fn the_optional_acknowledgement_does_not_make_an_observation_visit_an_emergency() {
+    for confirmed in [false, true] {
+        let app = example();
+        let mut form = agreed(&app);
+        form.emergency_confirmed = confirmed;
+        let view = form.view(&app, false).unwrap();
+        assert_eq!(view.appointment_type, "Observations");
+        assert_eq!(view.agreements[0], ("emergency-optional", confirmed));
+        assert_eq!(form.validation(&view), None);
+
+        let mut visits = app.visits();
+        ready(form.book(&mut visits, "pet", &[])).unwrap();
+        let sent = app.visits.wire.borrow();
+        assert_eq!(sent.len(), 1);
+        let flags: Vec<_> = sent[0]["extension"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| {
+                item["url"]
+                    == "https://yosemitecrew.com/fhir/StructureDefinition/appointment-is-emergency"
+            })
+            .map(|item| item["valueBoolean"].as_bool())
+            .collect();
+        assert_eq!(flags, [Some(false)]);
+    }
+}
+
+#[test]
 fn requested_visit_without_invoice_opens_the_confirmed_booking() {
     let mut app = example();
     app.visits.direct = true;
