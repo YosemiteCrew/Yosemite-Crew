@@ -41,11 +41,23 @@ pub struct PendingFile {
     picker_id: Option<String>,
     mime: String,
     key: String,
-    version: Option<String>,
+    upload: Upload,
     retain_until: i64,
 }
 
-pub struct Placement(pub(super) Option<String>);
+enum Upload {
+    Pending,
+    Unversioned,
+    Recorded(String),
+}
+
+pub struct Placement {
+    pub(super) issued: String,
+    pub(super) reuse: Option<String>,
+}
+
+/// The destination accepted this particular file.
+pub struct Uploaded(pub(super) String);
 
 impl Selection<'_> {
     /// Use the provider's clock and retention policy. The retry window
@@ -74,7 +86,7 @@ impl Selection<'_> {
                 .map(str::to_owned),
             mime: self.mime.to_owned(),
             key: self.key.to_owned(),
-            version: None,
+            upload: Upload::Pending,
             retain_until,
         })
     }
@@ -85,8 +97,39 @@ impl PendingFile {
         &self.key
     }
     /// Return only after persisting the reservation for the new destination.
-    pub fn transfer(&self) -> Placement {
-        Placement(None)
+    pub fn transfer(&self) -> Option<Placement> {
+        matches!(self.upload, Upload::Pending).then(|| Placement {
+            issued: self.key.clone(),
+            reuse: None,
+        })
+    }
+
+    /// A successful unversioned write can be attached, but is never evidence
+    /// that a particular version may be reused or deleted.
+    pub fn confirm_upload(
+        &mut self,
+        owner: &str,
+        key: &str,
+        status: u16,
+        version: Option<&str>,
+    ) -> Option<Uploaded> {
+        if !(200..300).contains(&status) {
+            return None;
+        }
+        let accepted = match version {
+            None | Some("null") => {
+                if self.owner != owner
+                    || self.key != key
+                    || matches!(self.upload, Upload::Recorded(_))
+                {
+                    return None;
+                }
+                self.upload = Upload::Unversioned;
+                true
+            }
+            Some(id) => self.record_upload(owner, key, id),
+        };
+        accepted.then(|| Uploaded(key.to_owned()))
     }
 
     /// Record the provider's immutable upload receipt with the reservation.
@@ -100,12 +143,19 @@ impl PendingFile {
         {
             return false;
         }
-        self.version.get_or_insert_with(|| version.to_owned()) == version
+        match &self.upload {
+            Upload::Pending => {
+                self.upload = Upload::Recorded(version.to_owned());
+                true
+            }
+            Upload::Recorded(previous) => previous == version,
+            Upload::Unversioned => false,
+        }
     }
 
     fn matches(&self, usage: Usage<'_>) -> bool {
-        matches!(usage, Usage::Unused { key, version }
-            if self.key == key && self.version.as_deref() == Some(version))
+        matches!((&self.upload, usage), (Upload::Recorded(previous), Usage::Unused { key, version })
+            if self.key == key && previous == version)
     }
 
     /// Check the bytes of the exact stored version while holding its reservation.
@@ -128,7 +178,10 @@ impl PendingFile {
             && self.picker_id.as_deref() == file.picker_id
             && self.mime == file.mime
             && file.bytes == stored)
-            .then(|| Placement(Some(self.key.clone())))
+            .then(|| Placement {
+                issued: file.key.to_owned(),
+                reuse: Some(self.key.clone()),
+            })
     }
 
     /// Recheck inside the storage transaction. Retire only the observed version,
@@ -137,7 +190,7 @@ impl PendingFile {
         self.owner == owner
             && now >= self.retain_until
             && (self.matches(usage)
-                || (self.version.is_none()
+                || (matches!(self.upload, Upload::Pending)
                     && matches!(usage, Usage::Absent { key } if self.key == key)))
     }
 }

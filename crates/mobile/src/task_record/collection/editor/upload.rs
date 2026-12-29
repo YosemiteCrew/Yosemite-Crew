@@ -5,7 +5,7 @@ use super::{
     Effects, Pending, Scope, Value, first, json,
     screen::attachments::media::{LIMIT, allowed},
 };
-use retention::{Placement, Selection};
+use retention::{Placement, Selection, Uploaded};
 use std::{future::poll_fn, task::Poll};
 use yc_shared::ecma_whitespace;
 
@@ -29,7 +29,15 @@ pub trait Transport {
     fn reserve(&self, file: Selection<'_>) -> impl Future<Output = Result<Placement, ()>>;
     /// Check the destination against the configured storage service. Send these
     /// exact bytes with their actual length and type. Do not follow redirects.
-    fn put(&self, url: &str, mime: &str, bytes: Vec<u8>) -> impl Future<Output = Result<u16, ()>>;
+    /// Persist the provider's confirmation on the original reservation before
+    /// returning it, even if the editor is no longer active.
+    fn put(
+        &self,
+        key: &str,
+        url: &str,
+        mime: &str,
+        bytes: Vec<u8>,
+    ) -> impl Future<Output = Result<Uploaded, ()>>;
     fn progress(&self, percent: u8);
 }
 
@@ -104,12 +112,15 @@ impl<E: Effects> Pending<'_, '_, E> {
             };
             let placement = host.reserve(selection).await?;
             self.active_upload()?;
-            let (key, returned) = if let Some(previous) = placement.0 {
+            if placement.issued != key {
+                return Err(());
+            }
+            let (key, returned) = if let Some(previous) = placement.reuse {
                 (previous, None)
             } else {
-                let status = host.put(url, mime, bytes).await?;
+                let uploaded = host.put(key, url, mime, bytes).await?;
                 self.active_upload()?;
-                if !(200..300).contains(&status) {
+                if uploaded.0 != key {
                     return Err(());
                 }
                 (

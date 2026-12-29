@@ -5,7 +5,7 @@ use super::{
 use std::future::poll_fn;
 use yc_mobile::task_record::collection::editor::upload::retention::{PendingFile, Usage};
 pub(super) use yc_mobile::task_record::collection::editor::upload::retention::{
-    Placement, Selection,
+    Placement, Selection, Uploaded,
 };
 
 struct Object {
@@ -122,8 +122,16 @@ impl Storage {
                 )
                 .ok_or(());
         }
-        let entry = file.pending("owner", 10, 20).unwrap();
-        let placement = entry.transfer();
+        let mut entry = file.pending("owner", 10, 20).unwrap();
+        if self.mode.get() == "other reservation" && !objects.is_empty() {
+            entry = Selection {
+                key: "folder/unrelated.pdf",
+                ..file
+            }
+            .pending("owner", 10, 20)
+            .unwrap();
+        }
+        let placement = entry.transfer().ok_or(())?;
         objects.push(Object {
             entry,
             bytes: None,
@@ -141,10 +149,11 @@ impl Storage {
     pub async fn put(
         &self,
         store: &RefCell<Collection>,
+        key: &str,
         url: &str,
         mime: &str,
         bytes: Vec<u8>,
-    ) -> Result<u16, ()> {
+    ) -> Result<Uploaded, ()> {
         let n = url.strip_prefix("https://upload.example.invalid/").unwrap();
         assert_eq!(mime, "application/pdf");
         if self.mode.get() == "retry" {
@@ -163,7 +172,7 @@ impl Storage {
         self.calls
             .borrow_mut()
             .push(format!("put {n} {}", bytes.len()));
-        if self.mode.get() == "delayed" && n == "0" {
+        if matches!(self.mode.get(), "delayed" | "other receipt") && n == "0" {
             poll_fn(|_| {
                 if self.released.get() {
                     Poll::Ready(())
@@ -175,22 +184,33 @@ impl Storage {
         }
         let mut objects = self.objects.borrow_mut();
         let object = &mut objects[n.parse::<usize>().unwrap()];
+        assert_eq!(key, object.entry.key());
         if self.mode.get() != "partial" || n != "1" {
-            let key = object.entry.key().to_owned();
-            assert!(object.entry.record_upload("owner", &key, n));
             object.bytes = Some(bytes);
         }
-        match self.mode.get() {
-            "offline" => Err(()),
-            "redirect" => Ok(307),
-            "rejected" => Ok(400),
-            "partial" if n == "1" => Ok(503),
+        let status = match self.mode.get() {
+            "offline" => return Err(()),
+            "redirect" => 307,
+            "rejected" => 400,
+            "partial" if n == "1" => 503,
             "switch put" => {
                 store.borrow_mut().reset();
-                Ok(200)
+                200
             }
-            _ => Ok(204),
+            _ => 204,
+        };
+        let version = (self.mode.get() != "unversioned").then_some(n);
+        let confirmation = object
+            .entry
+            .confirm_upload("owner", key, status, version)
+            .ok_or(())?;
+        if self.mode.get() == "other receipt" && n == "0" {
+            return objects[1]
+                .entry
+                .confirm_upload("owner", "folder/next.pdf", 204, Some("1"))
+                .ok_or(());
         }
+        Ok(confirmation)
     }
 }
 
@@ -720,4 +740,125 @@ fn the_receipt_belongs_to_one_upload_even_after_a_second_confirmation() {
             .is_some()
     );
     assert!(pending.reclaimable("owner", 20, receipt));
+}
+
+#[test]
+fn a_reservation_for_a_different_file_cannot_start_the_second_transfer() {
+    let (phone, input) = setup("other reservation", vec![one(), two()]);
+    failed(&phone, input);
+    let storage = &phone.transfer;
+    assert_eq!(storage.tickets.get(), 2);
+    assert_eq!(
+        storage
+            .calls
+            .borrow()
+            .iter()
+            .filter(|v| v.starts_with("put "))
+            .count(),
+        1
+    );
+    let objects = storage.objects.borrow();
+    assert_eq!(objects[0].bytes.as_deref(), Some([5; 100].as_slice()));
+    assert!(objects[1].bytes.is_none());
+}
+
+#[test]
+fn a_late_reply_for_the_other_upload_does_not_save_either_attachment() {
+    let (phone, input) = setup("other receipt", vec![one(), two()]);
+    let editor = phone.editor();
+    let job = editor.prepare(NEW, input).unwrap();
+    let mut future = std::pin::pin!(job.confirm(Scope::This, None, Back::Pop));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(future.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(*phone.transfer.progress.borrow(), [50]);
+    phone.transfer.released.set(true);
+    assert!(matches!(
+        future.as_mut().poll(&mut cx),
+        Poll::Ready(Err(Stop::Alert { saved: false, .. }))
+    ));
+    assert!(phone.bodies.borrow().is_empty());
+    assert_eq!(*phone.transfer.progress.borrow(), [50, 0]);
+    phone.transfer.expire(21);
+    let objects = phone.transfer.objects.borrow();
+    assert_eq!(objects.len(), 2);
+    assert_eq!(objects[0].bytes.as_deref(), Some([5; 100].as_slice()));
+    assert_eq!(objects[1].bytes.as_deref(), Some([6; 100].as_slice()));
+}
+
+#[test]
+fn an_unversioned_success_can_be_attached_but_not_overwritten_reused_or_removed() {
+    let (phone, input) = setup("unversioned", vec![picked()]);
+    run(&phone, NEW, input, Scope::This).unwrap();
+    let key = "folder/ready.pdf";
+    assert_eq!(phone.bodies.borrow()[0]["attachments"][0]["key"], key);
+    let mut objects = phone.transfer.objects.borrow_mut();
+    let entry = &mut objects[0].entry;
+    assert!(
+        entry
+            .confirm_upload("owner", key, 200, Some("null"))
+            .is_some()
+    );
+    assert!(entry.confirm_upload("other", key, 200, None).is_none());
+    assert!(entry.confirm_upload("owner", "other", 200, None).is_none());
+    assert!(
+        entry
+            .confirm_upload("owner", key, 200, Some("v2"))
+            .is_none()
+    );
+    assert!(entry.transfer().is_none());
+    let file = Selection {
+        companion: "pet",
+        task: None,
+        scope: Scope::This,
+        picker_id: Some("picker-1"),
+        mime: "application/pdf",
+        bytes: &[5; 100],
+        key,
+    };
+    let other = Usage::Unused { key, version: "v2" };
+    assert!(entry.retry("owner", 12, other, &file, file.bytes).is_none());
+    assert!(!entry.reclaimable("owner", 21, other));
+    assert!(!entry.reclaimable("owner", 21, Usage::Absent { key }));
+}
+
+#[test]
+fn a_failed_response_cannot_consume_a_reservation_or_replace_a_recorded_version() {
+    let file = Selection {
+        companion: "pet",
+        task: None,
+        scope: Scope::This,
+        picker_id: None,
+        mime: "application/pdf",
+        bytes: &[1],
+        key: "image",
+    };
+    let mut entry = file.pending("owner", 10, 20).unwrap();
+    for status in [199, 300, 307, 400, 503] {
+        assert!(
+            entry
+                .confirm_upload("owner", "image", status, Some("v1"))
+                .is_none()
+        );
+        assert!(entry.transfer().is_some());
+    }
+    assert!(
+        entry
+            .confirm_upload("owner", "image", 299, Some("v2"))
+            .is_some()
+    );
+    assert!(entry.transfer().is_none());
+    assert!(entry.confirm_upload("owner", "image", 204, None).is_none());
+    assert!(
+        entry
+            .confirm_upload("owner", "image", 200, Some("v1"))
+            .is_none()
+    );
+    assert!(entry.reclaimable(
+        "owner",
+        20,
+        Usage::Unused {
+            key: "image",
+            version: "v2"
+        }
+    ));
 }
