@@ -417,3 +417,86 @@ fn a_retry_requires_the_same_profile_before_touching_the_calendar() {
     assert_eq!(fs::read(a.marker()).unwrap(), [0]);
     assert_eq!(fs::read(b.marker()).unwrap(), [0]);
 }
+
+#[test]
+fn relaunch_checks_the_restored_profile() {
+    use super::{Back, Context, Waker};
+    use crate::account::{mounted as launch, profile, seed};
+    use std::process::{Command, exit};
+
+    const CHILD: &str = "YC_REMINDER_CHILD_PROFILE";
+    const INTERRUPTED: i32 = 73;
+    if let Some(name) = std::env::var_os(CHILD) {
+        let path = std::env::temp_dir().join(&name);
+        assert_eq!(path.file_name(), Some(name.as_os_str()));
+        assert!(name.as_encoded_bytes().starts_with(b"reminders-"));
+        let (_app, mount, _worker, owner) = launch();
+        let mut phone = Phone {
+            task_mount: Some(mount),
+            ..Phone::default()
+        };
+        phone.profile.mounted = Some(mounted(&path));
+        phone.fault.set("slow");
+        seed(&owner, &phone);
+        let editor = owner.editor(&phone).unwrap();
+        let pending = editor.prepare(EDIT, form(true)).unwrap();
+        let mut save = std::pin::pin!(pending.confirm(Scope::This, None, Back::Pop));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(save.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(phone.log(), "PATCH remove");
+        // End the process before the calendar replies, without dropping the pending edit.
+        exit(INTERRUPTED);
+    }
+
+    let original = ProfileDir::new();
+    let other = ProfileDir::new();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "restart::directory::relaunch_checks_the_restored_profile",
+            "--test-threads=1",
+        ])
+        .env(CHILD, original.0.file_name().unwrap())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(INTERRUPTED));
+    assert_eq!(fs::read(original.marker()).unwrap(), [0]);
+
+    let (mut app, mount, mut worker, first) = launch();
+    let mut second_phone = other.mount(Phone::default());
+    second_phone.task_mount = Some(mount);
+    let unrelated = first.editor(&second_phone).unwrap();
+    assert!(unrelated.reminder_review().unwrap().is_none());
+
+    let restored = app.update(profile(2)).unwrap();
+    let owner = worker
+        .bind(app.task_binding(&restored.mount).unwrap())
+        .unwrap();
+    let mut phone = original.mount(Phone::default());
+    phone.task_mount = Some(restored.mount);
+    let editor = owner.editor(&phone).unwrap();
+    let warning = editor.reminder_review().unwrap().unwrap();
+    assert_eq!(warning.message(), MESSAGE);
+    drop(warning);
+    let stale = editor.reminder_review().unwrap().unwrap();
+    let signed_out = app.update(Default::default()).unwrap();
+    assert!(app.task_binding(&signed_out.mount).is_none());
+    assert_eq!(stale.acknowledge(), Err(Stop::Unavailable));
+    assert_eq!(fs::read(original.marker()).unwrap(), [0]);
+
+    let returned = app.update(profile(2)).unwrap();
+    let next = worker
+        .bind(app.task_binding(&returned.mount).unwrap())
+        .unwrap();
+    let mut reopened = original.mount(Phone::default());
+    reopened.task_mount = Some(returned.mount);
+    let recovered = next.editor(&reopened).unwrap();
+    let review = recovered.reminder_review().unwrap().unwrap();
+    review.acknowledge().unwrap();
+    assert!(recovered.reminder_review().unwrap().is_none());
+    assert!(fs::read(original.marker()).unwrap().is_empty());
+    assert!(fs::read(other.marker()).unwrap().is_empty());
+    assert!(phone.log().is_empty());
+    assert!(second_phone.log().is_empty());
+    assert!(reopened.log().is_empty());
+}

@@ -22,7 +22,7 @@ fn device(mount: &Mount) -> Phone {
     }
 }
 
-struct Shell;
+pub(super) struct Shell;
 impl Storage for Shell {
     type Error = ();
 
@@ -50,7 +50,7 @@ impl Accessibility for Shell {
     }
 }
 
-fn profile(n: u32) -> Auth {
+pub(super) fn profile(n: u32) -> Auth {
     Auth {
         loading: false,
         signed_in: true,
@@ -62,9 +62,9 @@ fn profile(n: u32) -> Auth {
     }
 }
 
-type App = Application<Shell, Shell>;
+pub(super) type App = Application<Shell, Shell>;
 
-fn mounted() -> (App, Mount, TaskWorker, Rc<Tasks>) {
+pub(super) fn mounted() -> (App, Mount, TaskWorker, Rc<Tasks>) {
     let mut app = App::mount(Store::new(Shell), profile(1), Shell, |_| {});
     let view = app.render().unwrap();
     let mut worker = TaskWorker::default();
@@ -72,7 +72,7 @@ fn mounted() -> (App, Mount, TaskWorker, Rc<Tasks>) {
     (app, view.mount, worker, tasks)
 }
 
-fn seed(tasks: &Tasks, phone: &Phone) {
+pub(super) fn seed(tasks: &Tasks, phone: &Phone) {
     tasks
         .update(|store| {
             let request = store
