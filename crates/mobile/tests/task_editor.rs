@@ -131,7 +131,11 @@ impl yc_mobile::task_record::collection::editor::upload::Transport for Phone {
 
 impl Effects for Phone {
     fn reminder_file(&self) -> std::io::Result<std::fs::File> {
-        self.profile.open()
+        let file = self.profile.open()?;
+        if self.fault.get() == "reset on open" {
+            self.store.borrow_mut().reset();
+        }
+        Ok(file)
     }
     async fn send(&self, r: &Request) -> Result<Value, String> {
         let refresh = r.path() == "/v1/task/mobile/task";

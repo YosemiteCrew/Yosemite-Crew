@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Default)]
 pub(super) struct Profile {
+    #[cfg(unix)]
+    mounted: Option<io::Result<yc_mobile::task_record::collection::editor::restart::ReminderFile>>,
     file: OnceCell<Rc<Slot>>,
     blocked: Cell<bool>,
     read_only: Cell<bool>,
@@ -34,6 +36,13 @@ impl Profile {
         })
     }
     pub(super) fn open(&self) -> io::Result<File> {
+        #[cfg(unix)]
+        if let Some(directory) = &self.mounted {
+            return directory
+                .as_ref()
+                .map_err(|e| io::Error::from(e.kind()))?
+                .open();
+        }
         if self.blocked.get() {
             return Err(io::Error::other("offline"));
         }
@@ -289,3 +298,7 @@ fn a_saved_form_cannot_be_submitted_again_after_calendar_failure_or_navigation()
         assert_eq!(phone.log().matches("POST").count(), 1);
     }
 }
+
+#[cfg(unix)]
+#[path = "restart/directory.rs"]
+mod directory;

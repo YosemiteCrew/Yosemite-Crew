@@ -311,11 +311,13 @@ impl<'store, E: Effects> Editor<'store, E> {
         let update = self.interrupted.take().ok_or(Stop::Unavailable)?;
         let saved = &update.record;
         self.unchanged(saved)?;
+        update.change.verify(self)?;
         let old = saved.0["calendarEventId"]
             .as_str()
             .expect("retained reminder");
         let removed = self.effects.remove(old).await;
         self.unchanged(saved)?;
+        update.change.verify(self)?;
         if !matches!(removed, Ok(true)) {
             self.interrupted.replace(Some(update));
             return Err(check_calendar());
@@ -323,10 +325,11 @@ impl<'store, E: Effects> Editor<'store, E> {
         let task = saved.0["id"].as_str().expect("verified task ID");
         if !update.sync {
             self.remember(task, None);
-            return update.change.finish();
+            return update.change.finish(self);
         }
         let result = self.effects.create(saved, update.provider.as_deref()).await;
         self.unchanged(saved)?;
+        update.change.verify(self)?;
         let warning = || Stop::Alert {
             title: "Task saved",
             message: "The reminder update could not be confirmed. Check your calendar.".into(),
@@ -341,7 +344,7 @@ impl<'store, E: Effects> Editor<'store, E> {
         let companion = saved.0["companionId"].as_str().expect("verified companion");
         if let Outcome::Saved(Some(row)) = self.deliver(req, companion).await? {
             if row.0["calendarEventId"] == event {
-                return update.change.finish();
+                return update.change.finish(self);
             }
             if row.0.get("calendarEventId").is_none_or(Value::is_null)
                 && self.unchanged(&row).is_ok()
@@ -446,6 +449,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         scope: Scope,
         change: Change,
     ) -> Result<Option<(Request, String, Change)>, Stop> {
+        change.verify(self.editor)?;
         let id = record.0["id"].as_str().expect("verified task ID");
         if let Some(old) = self
             .existing
@@ -453,7 +457,7 @@ impl<E: Effects> Pending<'_, '_, E> {
             .and_then(|task| task.event.as_deref())
         {
             let removed = self.editor.effects.remove(old).await;
-            self.editor.current()?;
+            change.verify(self.editor)?;
             if !matches!(removed, Ok(true)) {
                 return Err(self.editor.defer_reminders(record, old, &self.form, change));
             }
@@ -462,7 +466,7 @@ impl<E: Effects> Pending<'_, '_, E> {
             if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
                 self.editor.remember(id, None);
             }
-            change.finish()?;
+            change.finish(self.editor)?;
             return Ok(None);
         }
         let result = self
@@ -470,7 +474,7 @@ impl<E: Effects> Pending<'_, '_, E> {
             .effects
             .create(record, self.form.calendar_provider.as_deref())
             .await;
-        self.editor.current()?;
+        change.verify(self.editor)?;
         let Some(event) = result
             .map_err(|message| self.alert(scope, message, true))?
             .filter(|e| !e.is_empty())
@@ -496,7 +500,7 @@ impl<E: Effects> Pending<'_, '_, E> {
         }
         let linked = self.existing.as_ref().is_some_and(|t| t.event.is_some());
         let reminders = linked || self.form.sync_with_calendar;
-        let change = Change::begin(self.editor.effects, reminders)?;
+        let change = Change::begin(self.editor, reminders)?;
         if let Some(task) = self.existing.as_ref().filter(|t| t.delete) {
             let action = Action::Cancel {
                 task: task.task.clone(),
@@ -508,14 +512,15 @@ impl<E: Effects> Pending<'_, '_, E> {
                 self.editor.deliver(req, &self.companion).await?,
                 Outcome::Saved(None)
             ) {
-                change.finish()?;
+                change.finish(self.editor)?;
                 return Err(self.alert(scope, "Please try again.".into(), false));
             }
+            change.verify(self.editor)?;
             let cleanup = self.discard_event().await;
-            self.editor.current()?;
+            change.verify(self.editor)?;
             self.editor.effects.navigate(Destination::Return(back));
             if matches!(cleanup, Ok(true)) {
-                return change.finish();
+                return change.finish(self.editor);
             }
             return Err(Stop::Alert {
                 title: "Task cancelled",
@@ -526,13 +531,13 @@ impl<E: Effects> Pending<'_, '_, E> {
         let request = match self.write_request(scope, zone).await {
             Ok(request) => request,
             Err(e) => {
-                change.finish()?;
+                change.cancel_unsent(self.editor.effects)?;
                 return Err(e);
             }
         };
         let Outcome::Saved(Some(saved)) = self.editor.deliver(request, &self.companion).await?
         else {
-            change.finish()?;
+            change.finish(self.editor)?;
             return Err(self.alert(scope, "Please try again.".into(), false));
         };
         self.editor.closed.set(reminders);
@@ -544,7 +549,7 @@ impl<E: Effects> Pending<'_, '_, E> {
             && let Outcome::Saved(Some(row)) = self.editor.deliver(req, &self.companion).await?
             && row.0["calendarEventId"] == link
         {
-            change.finish()?;
+            change.finish(self.editor)?;
         }
         if self.existing.is_none() {
             let day = saved

@@ -17,8 +17,16 @@ pub struct Selection<'a> {
 /// Only an authoritative check of all references and outstanding writes can
 /// establish that a previous submission left this object unused.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Usage {
-    Unused,
+pub enum Usage<'a> {
+    /// No upload exists. Only the reservation can be retired.
+    Absent {
+        key: &'a str,
+    },
+    /// The provider confirmed this version is stable and has no references or pending writes.
+    Unused {
+        key: &'a str,
+        version: &'a str,
+    },
     Attached,
     Unconfirmed,
 }
@@ -33,6 +41,7 @@ pub struct PendingFile {
     picker_id: Option<String>,
     mime: String,
     key: String,
+    version: Option<String>,
     retain_until: i64,
 }
 
@@ -65,6 +74,7 @@ impl Selection<'_> {
                 .map(str::to_owned),
             mime: self.mime.to_owned(),
             key: self.key.to_owned(),
+            version: None,
             retain_until,
         })
     }
@@ -79,16 +89,35 @@ impl PendingFile {
         Placement(None)
     }
 
+    /// Record the provider's immutable upload receipt with the reservation.
+    /// A later observation may confirm it, but cannot replace it.
+    pub fn record_upload(&mut self, owner: &str, key: &str, version: &str) -> bool {
+        if owner != self.owner
+            || key != self.key
+            || version.trim().is_empty()
+            || version.trim() != version
+            || version == "null"
+        {
+            return false;
+        }
+        self.version.get_or_insert_with(|| version.to_owned()) == version
+    }
+
+    fn matches(&self, usage: Usage<'_>) -> bool {
+        matches!(usage, Usage::Unused { key, version }
+            if self.key == key && self.version.as_deref() == Some(version))
+    }
+
     /// Check the bytes of the exact stored version while holding its reservation.
     pub fn retry(
         &self,
         owner: &str,
         now: i64,
-        usage: Usage,
+        usage: Usage<'_>,
         file: &Selection<'_>,
         stored: &[u8],
     ) -> Option<Placement> {
-        (usage == Usage::Unused
+        (self.matches(usage)
             && now > 0
             && now < self.retain_until
             && self.owner == owner
@@ -102,8 +131,13 @@ impl PendingFile {
             .then(|| Placement(Some(self.key.clone())))
     }
 
-    /// Recheck in the storage transaction that retires the exact pending version.
-    pub fn reclaimable(&self, owner: &str, now: i64, usage: Usage) -> bool {
-        self.owner == owner && now >= self.retain_until && usage == Usage::Unused
+    /// Recheck inside the storage transaction. Retire only the observed version,
+    /// or just the empty reservation if the provider confirmed absence.
+    pub fn reclaimable(&self, owner: &str, now: i64, usage: Usage<'_>) -> bool {
+        self.owner == owner
+            && now >= self.retain_until
+            && (self.matches(usage)
+                || (self.version.is_none()
+                    && matches!(usage, Usage::Absent { key } if self.key == key)))
     }
 }

@@ -11,7 +11,7 @@ pub(super) use yc_mobile::task_record::collection::editor::upload::retention::{
 struct Object {
     entry: PendingFile,
     bytes: Option<Vec<u8>>,
-    usage: Usage,
+    usage: Usage<'static>,
 }
 
 #[derive(Default)]
@@ -176,6 +176,8 @@ impl Storage {
         let mut objects = self.objects.borrow_mut();
         let object = &mut objects[n.parse::<usize>().unwrap()];
         if self.mode.get() != "partial" || n != "1" {
+            let key = object.entry.key().to_owned();
+            assert!(object.entry.record_upload("owner", &key, n));
             object.bytes = Some(bytes);
         }
         match self.mode.get() {
@@ -416,7 +418,10 @@ fn retry_after_a_rejected_save_uses_the_uploaded_selection() {
     assert_eq!(*phone.transfer.stored.borrow(), ["folder/ready.pdf"]);
     let mut retry = form(false);
     retry.attachments = files;
-    phone.transfer.objects.borrow_mut()[0].usage = Usage::Unused;
+    phone.transfer.objects.borrow_mut()[0].usage = Usage::Unused {
+        key: "folder/ready.pdf",
+        version: "0",
+    };
     phone.fault.set("");
     run(&phone, NEW, retry, Scope::This).unwrap();
     assert_eq!(*phone.transfer.stored.borrow(), ["folder/ready.pdf"]);
@@ -457,7 +462,10 @@ fn an_interrupted_pair_keeps_uncertain_files_until_the_grace_period_and_reconcil
     {
         let mut objects = storage.objects.borrow_mut();
         objects[0].usage = Usage::Attached;
-        objects[1].usage = Usage::Unused;
+        objects[1].usage = Usage::Unused {
+            key: "folder/next.pdf",
+            version: "1",
+        };
     }
     storage.expire(21);
     assert_eq!(storage.objects.borrow().len(), 1);
@@ -475,7 +483,16 @@ fn a_failed_batch_retires_only_the_unreferenced_objects_after_both_deadlines() {
     );
     assert!(storage.objects.borrow()[1].bytes.is_none());
     for object in storage.objects.borrow_mut().iter_mut() {
-        object.usage = Usage::Unused;
+        object.usage = match object.entry.key() {
+            "folder/ready.pdf" => Usage::Unused {
+                key: "folder/ready.pdf",
+                version: "0",
+            },
+            "folder/next.pdf" => Usage::Absent {
+                key: "folder/next.pdf",
+            },
+            key => panic!("unexpected key {key}"),
+        };
         assert!(!object.entry.reclaimable("different", 20, object.usage));
     }
     storage.expire(19);
@@ -537,11 +554,14 @@ fn reuse_requires_the_same_owner_target_selection_and_exact_contents() {
     ] {
         assert!(source().pending(owner, end, grace).is_none());
     }
-    let old = source().pending("owner", 10, 20).unwrap();
-    let matches = |owner, now, selection| {
-        old.retry(owner, now, Usage::Unused, &selection, &[1, 2])
-            .is_some()
+    let mut old = source().pending("owner", 10, 20).unwrap();
+    let unused = Usage::Unused {
+        key: "original",
+        version: "one",
     };
+    assert!(old.record_upload("owner", "original", "one"));
+    let matches =
+        |owner, now, selection| old.retry(owner, now, unused, &selection, &[1, 2]).is_some();
     assert!(matches(
         "owner",
         19,
@@ -565,13 +585,9 @@ fn reuse_requires_the_same_owner_target_selection_and_exact_contents() {
         picker_id: Some("  "),
         ..source()
     };
-    assert!(
-        blank
-            .pending("owner", 10, 20)
-            .unwrap()
-            .retry("owner", 19, Usage::Unused, &blank, &[1, 2])
-            .is_none()
-    );
+    let mut empty = blank.pending("owner", 10, 20).unwrap();
+    assert!(empty.record_upload("owner", "original", "one"));
+    assert!(empty.retry("owner", 19, unused, &blank, &[1, 2]).is_none());
     assert!(!matches("other", 19, source()));
     for candidate in [
         Selection {
@@ -613,10 +629,95 @@ fn reuse_requires_the_same_owner_target_selection_and_exact_contents() {
         picker_id: None,
         ..source()
     };
-    let untracked = unnamed.pending("owner", 10, 20).unwrap();
+    let mut untracked = unnamed.pending("owner", 10, 20).unwrap();
+    assert!(untracked.record_upload("owner", "original", "one"));
     assert!(
         untracked
-            .retry("owner", 19, Usage::Unused, &unnamed, &[1, 2])
+            .retry("owner", 19, unused, &unnamed, &[1, 2])
             .is_none()
     );
+}
+
+#[test]
+fn a_new_version_with_identical_bytes_cannot_be_reused_or_removed() {
+    let (phone, input) = setup("retry", vec![picked()]);
+    phone.fault.set("POST");
+    assert!(matches!(
+        run(&phone, NEW, input, Scope::This),
+        Err(Stop::Alert { saved: false, .. })
+    ));
+    let storage = &phone.transfer;
+    let key = "folder/ready.pdf";
+    storage.objects.borrow_mut()[0].usage = Usage::Unused {
+        key,
+        version: "replacement",
+    };
+    phone.fault.set("");
+    let mut retry = form(false);
+    retry.attachments = vec![picked()];
+    failed(&phone, retry);
+    assert_eq!(phone.log(), "upload POST upload");
+    storage.expire(21);
+    let objects = storage.objects.borrow();
+    assert_eq!(objects.len(), 1);
+    assert_eq!(objects[0].bytes.as_deref(), Some([5; 100].as_slice()));
+    assert_eq!(*storage.stored.borrow(), [key]);
+    assert!(phone.bodies.borrow().is_empty());
+}
+
+#[test]
+fn the_receipt_belongs_to_one_upload_even_after_a_second_confirmation() {
+    let file = Selection {
+        companion: "pet",
+        task: Some("item"),
+        scope: Scope::This,
+        picker_id: Some("one"),
+        mime: "application/pdf",
+        bytes: &[1],
+        key: "object",
+    };
+    let mut pending = file.pending("owner", 10, 20).unwrap();
+    let receipt = Usage::Unused {
+        key: "object",
+        version: "v1",
+    };
+    let absent = Usage::Absent { key: "object" };
+    assert!(!pending.reclaimable("owner", 20, Usage::Absent { key: "other" }));
+    assert!(pending.reclaimable("owner", 20, absent));
+    assert!(!pending.reclaimable("owner", 20, receipt));
+    assert!(
+        pending
+            .retry("owner", 12, receipt, &file, file.bytes)
+            .is_none()
+    );
+    assert!(!pending.record_upload("other", "object", "v1"));
+    assert!(!pending.record_upload("owner", "other", "v1"));
+    for id in ["", " ", "null", " v1", "v1 "] {
+        assert!(!pending.record_upload("owner", "object", id));
+    }
+    assert!(pending.record_upload("owner", "object", "v1"));
+    assert!(pending.record_upload("owner", "object", "v1"));
+    assert!(!pending.record_upload("owner", "object", "v2"));
+    for state in [
+        absent,
+        Usage::Unused {
+            key: "other",
+            version: "v1",
+        },
+        Usage::Attached,
+        Usage::Unconfirmed,
+    ] {
+        assert!(
+            pending
+                .retry("owner", 12, state, &file, file.bytes)
+                .is_none()
+        );
+        assert!(!pending.reclaimable("owner", 20, state));
+    }
+    assert!(
+        pending
+            .retry("owner", 12, receipt, &file, file.bytes)
+            .is_some()
+    );
+    assert!(pending.reclaimable("owner", 20, receipt));
 }
