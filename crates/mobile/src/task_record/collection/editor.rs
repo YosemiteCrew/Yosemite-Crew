@@ -13,6 +13,7 @@ use super::{
     Action, Collection, Host, Operation, Outcome, Record, Request, Scope, Value, companion_key,
     json, task_key,
 };
+use crate::application::Mount;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -110,6 +111,7 @@ pub struct Editor<'a, E> {
     tasks: &'a RefCell<Collection>,
     effects: &'a E,
     owner: Rc<()>,
+    mount: Option<Mount>,
     busy: Cell<bool>,
     closed: Cell<bool>,
     interrupted: RefCell<Option<ReminderUpdate>>,
@@ -181,13 +183,24 @@ impl<'store, E: Effects> Editor<'store, E> {
             tasks,
             effects,
             owner,
+            mount: None,
             busy: Cell::new(false),
             closed: Cell::new(false),
             interrupted: RefCell::new(None),
         }
     }
+    pub(crate) fn on_mount(mut self, mount: Mount) -> Self {
+        self.mount = Some(mount);
+        self
+    }
+
     fn current(&self) -> Result<(), Stop> {
-        if Rc::ptr_eq(&self.owner, &self.tasks.borrow().owner) {
+        if self.mount.as_ref().is_none_or(Mount::is_live)
+            && self
+                .tasks
+                .try_borrow()
+                .is_ok_and(|store| Rc::ptr_eq(&self.owner, &store.owner))
+        {
             Ok(())
         } else {
             Err(Stop::Unavailable)

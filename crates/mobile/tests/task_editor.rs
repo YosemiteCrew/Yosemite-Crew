@@ -15,6 +15,7 @@ use yc_shared::companion::Date;
 
 #[derive(Default)]
 struct Phone {
+    task_mount: Option<yc_mobile::application::Mount>,
     profile: restart::Profile,
     transfer: upload::Storage,
     expected_files: Option<Vec<Value>>,
@@ -768,6 +769,9 @@ mod recovery;
 
 #[path = "task_editor/upload.rs"]
 mod upload;
+
+#[path = "task_editor/account.rs"]
+mod account;
 
 #[path = "task_editor/restart.rs"]
 mod restart;

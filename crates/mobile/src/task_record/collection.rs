@@ -198,6 +198,15 @@ impl Collection {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
+    /// A loading gap keeps the same account's list but retires outstanding replies.
+    pub(crate) fn remount(&mut self) {
+        self.owner = Rc::new(());
+        self.loading = false;
+        for value in self.progress.values_mut() {
+            value.active = None;
+        }
+    }
+
     pub fn rehydrate(&mut self) {
         self.loading = false;
         self.error = None;

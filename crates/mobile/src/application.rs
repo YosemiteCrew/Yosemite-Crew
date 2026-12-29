@@ -6,7 +6,15 @@
 use crate::navigator::{Alias, Auth, AuthKey, Destination, Effect, Event, Navigator, Root};
 use crate::onboarding::{Accessibility, Action, Page, Screen, Scroll, Slide, Storage, Store};
 use crate::tabs::{Frame, Host, Layout, Props, Tab, Tabs};
-use std::rc::{Rc, Weak};
+use crate::task_record::collection::{
+    Collection,
+    editor::{Editor, Effects},
+};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, Weak},
+};
 
 /// A callback binding cannot keep the child alive, even across a remount
 /// of the same route. Its identity is also unique across applications.
@@ -32,6 +40,77 @@ pub struct View {
     pub mount: Mount,
 }
 
+/// Send this opaque binding to the task worker when the main screen appears.
+/// It cannot prolong the session or keep a retired screen alive.
+pub struct TaskBinding {
+    mount: Mount,
+    profile: Weak<()>,
+}
+
+/// Create one on the editor thread. Keep it through a temporary loading screen,
+/// and drop it on sign-out. Forward results to the UI with their original Mount.
+#[derive(Default)]
+pub struct TaskWorker {
+    active: Option<Rc<Tasks>>,
+}
+
+impl TaskWorker {
+    pub fn bind(&mut self, binding: TaskBinding) -> Option<Rc<Tasks>> {
+        if !binding.mount.is_live() {
+            return None;
+        }
+        let data = match &self.active {
+            Some(current) if current.binding.mount.is_live() => {
+                return (current.binding.mount == binding.mount).then(|| Rc::clone(current));
+            }
+            Some(current) if current.binding.profile.ptr_eq(&binding.profile) => {
+                current.data.try_borrow_mut().ok()?.remount();
+                Rc::clone(&current.data)
+            }
+            _ => Rc::default(),
+        };
+        let tasks = Rc::new(Tasks { binding, data });
+        self.active = Some(Rc::clone(&tasks));
+        Some(tasks)
+    }
+}
+
+/// Keep the screen identity supplied when opening this account's services.
+/// Restore the account separately before opening its saved reminders.
+pub trait MountedEffects: Effects {
+    fn task_mount(&self) -> Option<&Mount>;
+}
+
+/// Task state for one mounted account. Pending operations can outlive
+/// their screen, but cannot move to the next account.
+pub struct Tasks {
+    binding: TaskBinding,
+    data: Rc<RefCell<Collection>>,
+}
+
+impl Tasks {
+    /// Apply a store change only while this account is still on screen.
+    pub fn update<R>(&self, change: impl FnOnce(&mut Collection) -> R) -> Option<R> {
+        if !self.binding.mount.is_live() {
+            return None;
+        }
+        let mut data = self.data.try_borrow_mut().ok()?;
+        let result = change(&mut data);
+        self.binding.mount.is_live().then_some(result)
+    }
+
+    pub fn editor<'a, E: MountedEffects>(&'a self, effects: &'a E) -> Option<Editor<'a, E>> {
+        if effects.task_mount()? != &self.binding.mount {
+            return None;
+        }
+        let _available = self.data.try_borrow().ok()?;
+        self.binding
+            .mount
+            .is_live()
+            .then(|| Editor::new(&self.data, effects).on_mount(self.binding.mount.clone()))
+    }
+}
+
 enum Child<S> {
     Onboarding(Screen<S>),
     Auth(AuthKey),
@@ -43,7 +122,7 @@ impl<S> Child<S> {
         match (self, destination) {
             (Self::Onboarding(_), Destination::Onboarding) => true,
             (Self::Auth(old), Destination::Auth { key, .. }) => old == key,
-            (Self::Main(owner, _), Destination::Main) => *owner == subject,
+            (Self::Main(owner, ..), Destination::Main) => *owner == subject,
             _ => false,
         }
     }
@@ -51,13 +130,13 @@ impl<S> Child<S> {
 
 struct Mounted<S> {
     // Drop the identity before the screen runs its accessibility cleanup.
-    identity: Rc<()>,
+    identity: Arc<()>,
     child: Child<S>,
 }
 
 impl<S> Mounted<S> {
     fn binding(&self) -> Mount {
-        Mount(Rc::downgrade(&self.identity))
+        Mount(Arc::downgrade(&self.identity))
     }
 }
 
@@ -67,6 +146,7 @@ pub struct Application<S: Storage + 'static, A: Accessibility> {
     store: Rc<Store<S>>,
     accessibility: A,
     subject: Option<Alias>,
+    profile: Arc<()>,
 }
 
 impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
@@ -81,6 +161,7 @@ impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
         Self {
             mounted: None,
             subject: auth.user.as_ref().map(|u| u.key),
+            profile: Arc::default(),
             navigator: Navigator::mount(store.clone(), auth, send),
             store,
             accessibility,
@@ -88,7 +169,14 @@ impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
     }
 
     pub fn update(&mut self, auth: Auth) -> Option<View> {
-        self.subject = auth.user.as_ref().map(|u| u.key);
+        let subject = auth.user.as_ref().map(|u| u.key);
+        if self.subject != subject
+            || !auth.signed_in
+            || !auth.user.as_ref().is_some_and(|user| user.linked)
+        {
+            self.profile = Arc::default();
+        }
+        self.subject = subject;
         self.navigator.update(auth);
         self.render()
     }
@@ -115,15 +203,13 @@ impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
         }
 
         self.mounted = None;
+        let identity = Arc::new(());
         let child = match &root.screen {
             Destination::Onboarding => Child::Onboarding(self.store.mount(&self.accessibility)?),
             Destination::Auth { key, .. } => Child::Auth(*key),
             Destination::Main => Child::Main(self.subject, Tabs::default()),
         };
-        let mounted = Mounted {
-            identity: Rc::new(()),
-            child,
-        };
+        let mounted = Mounted { identity, child };
         let mount = mounted.binding();
         self.mounted = Some(mounted);
         Some(View { root, mount })
@@ -165,6 +251,16 @@ impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
         action: Action,
     ) -> Option<Scroll> {
         self.screen(mount)?.press(item, action)
+    }
+
+    pub fn task_binding(&mut self, mount: &Mount) -> Option<TaskBinding> {
+        match self.current(mount)? {
+            Child::Main(..) => Some(TaskBinding {
+                mount: mount.clone(),
+                profile: Arc::downgrade(&self.profile),
+            }),
+            _ => None,
+        }
     }
 
     fn tabs(&mut self, mount: &Mount) -> Option<&mut Tabs> {
@@ -211,6 +307,7 @@ impl<S: Storage + 'static, A: Accessibility> Application<S, A> {
 
     pub fn dispose(&mut self) {
         self.mounted = None;
+        self.profile = Arc::default();
         self.navigator.dispose();
     }
 }
