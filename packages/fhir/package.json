@@ -37,7 +37,7 @@
   "devDependencies": {
     "@types/node": "^26.6.3",
     "@types/adm-zip": "^0.5.8",
-    "adm-zip": "^0.6.1",
+    "adm-zip": "^0.6.2",
     "tar": "^8.1.10",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
