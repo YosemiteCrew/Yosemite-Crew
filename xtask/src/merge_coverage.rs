@@ -5,7 +5,7 @@ use super::Object;
 use super::diff_coverage::{Floor, Unique};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufWriter, Write};
@@ -22,7 +22,7 @@ const MAX_COUNT: u64 = (1 << 53) - 1;
 #[serde(deny_unknown_fields)]
 struct Position {
     line: NonZeroU32,
-    column: u32,
+    column: i64,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd)]
@@ -33,8 +33,12 @@ struct Span {
 }
 
 impl Span {
-    fn valid(self) -> bool {
-        self.start <= self.end
+    fn valid(self, v8: bool) -> bool {
+        // A V8 range at the preceding newline starts one column before the next line.
+        let newline = v8 && self.start.line.get() > 1 && self.start.column == -1;
+        (newline || u32::try_from(self.start.column).is_ok())
+            && u32::try_from(self.end.column).is_ok()
+            && self.start <= self.end
     }
 }
 
@@ -63,6 +67,15 @@ struct Branch {
     extra: Extra,
 }
 
+impl Branch {
+    fn v8_range(&self) -> bool {
+        self.extra.get("type").is_some_and(|kind| kind == "branch")
+            && self.extra.get("line").and_then(serde_json::Value::as_u64)
+                == Some(self.loc.start.line.get().into())
+            && matches!(&self.locations[..], [Arm::Measured(arm)] if *arm == self.loc)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Input {
@@ -85,23 +98,26 @@ struct Site<T, H> {
     hits: H,
 }
 
-fn sites<T, H>(
+fn sites<T: PartialEq, H>(
     map: Unique<Object<T>>,
     hits: Unique<H>,
+    repeatable: impl Fn(&T) -> bool,
     spans: impl Fn(&T, &H) -> Option<(Span, Span)>,
 ) -> Result<Vec<Site<T, H>>> {
     if !map.0.keys().eq(hits.0.keys()) {
         return Err("metadata and count keys differ".into());
     }
-    let mut keys = BTreeSet::new();
-    let mut result = Vec::with_capacity(map.0.len());
+    let mut keys = BTreeMap::new();
+    let mut result: Vec<Site<T, H>> = Vec::with_capacity(map.0.len());
     for ((id, Object(meta)), hits) in map.0.into_iter().zip(hits.0.into_values()) {
         let index = id.parse::<u32>().map_err(|_| "invalid index")?;
         if index.to_string() != id || index == u32::MAX {
             return Err("noncanonical index".into());
         }
         let (key, range) = spans(&meta, &hits).ok_or("invalid metadata or count")?;
-        if !key.valid() || !range.valid() || !keys.insert(key) {
+        if let Some(i) = keys.insert(key, result.len())
+            && (!repeatable(&meta) || result[i].meta != meta)
+        {
             return Err("invalid or ambiguous source range".into());
         }
         result.push(Site {
@@ -131,7 +147,14 @@ fn nearest<T, H>(range: Span, other: &[Site<T, H>]) -> Option<&H> {
         if site.range.start <= range.start
             && site.range.end >= range.end
             && best.is_none_or(|old| {
-                site.range.start > old.range.start || site.range.end < old.range.end
+                // Columns break ties only on the corresponding line of the inner range.
+                let next = site.range;
+                let prior = old.range;
+                next.start.line > prior.start.line
+                    || next.end.line < prior.end.line
+                    || (next.start.line == range.start.line
+                        && next.start.column > prior.start.column)
+                    || (next.end.line == range.end.line && next.end.column < prior.end.column)
             })
         {
             best = Some(site);
@@ -140,44 +163,53 @@ fn nearest<T, H>(range: Span, other: &[Site<T, H>]) -> Option<&H> {
     best.map(|s| &s.hits)
 }
 
-fn combine<T, H>(
+fn combine<T, H: Clone>(
     left: &mut Vec<Site<T, H>>,
     right: Vec<Site<T, H>>,
     sum: impl Fn(&H, &H) -> Result<H>,
     compatible: impl Fn(&T, &T) -> bool,
 ) -> Result<()> {
-    let by_key: BTreeMap<_, _> = right.iter().map(|s| (s.key, s)).collect();
-    let mut updates = Vec::new();
-    for (i, s) in left.iter().enumerate() {
-        let hits = if let Some(pair) = by_key.get(&s.key) {
-            if !compatible(&s.meta, &pair.meta) {
+    // Repeated mapped branches keep their first slot and last count on each side.
+    // Containment still uses every original range in numeric ID order.
+    let lhs: BTreeMap<_, _> = left.iter().map(|s| (s.key, s)).collect();
+    let rhs: BTreeMap<_, _> = right.iter().map(|s| (s.key, s)).collect();
+    let mut counts = BTreeMap::new();
+    for (&key, site) in &lhs {
+        let other = if let Some(pair) = rhs.get(&key) {
+            if !compatible(&site.meta, &pair.meta) {
                 return Err("incompatible ranges for matching counters".into());
             }
             Some(&pair.hits)
         } else {
-            nearest(s.range, &right)
+            nearest(site.range, &right)
         };
-        if let Some(hits) = hits {
-            updates.push((i, sum(&s.hits, hits)?));
-        }
+        let hits = match other {
+            Some(h) => sum(&site.hits, h)?,
+            None => site.hits.clone(),
+        };
+        counts.insert(key, hits);
     }
-    let existing: BTreeSet<_> = left.iter().map(|s| s.key).collect();
-    let original = left.len();
-    for mut s in right {
-        if existing.contains(&s.key) {
+    for (&key, site) in &rhs {
+        if lhs.contains_key(&key) {
             continue;
         }
-        if let Some(hits) = nearest(s.range, &left[..original]) {
-            s.hits = sum(&s.hits, hits)?;
-        }
-        left.push(s);
+        let hits = match nearest(site.range, left) {
+            Some(h) => sum(&site.hits, h)?,
+            None => site.hits.clone(),
+        };
+        counts.insert(key, hits);
     }
-    for (i, count) in updates {
-        left[i].hits = count;
-    }
-    for (id, s) in left.iter_mut().enumerate() {
-        s.id = id as u32;
-    }
+    left.extend(right);
+    let mut id = 0;
+    left.retain_mut(|site| {
+        let Some(hits) = counts.remove(&site.key) else {
+            return false;
+        };
+        site.hits = hits;
+        site.id = id;
+        id += 1;
+        true
+    });
     Ok(())
 }
 
@@ -195,22 +227,38 @@ impl File {
         {
             return Err("unsupported coverage flags".into());
         }
-        let statements = sites(input.statement_map, input.s, |s, h| {
-            (*h <= MAX_COUNT).then_some((*s, *s))
-        })?;
-        let functions = sites(input.fn_map, input.f, |f, h| {
-            (*h <= MAX_COUNT
-                && !f.name.contains(char::is_control)
-                && f.decl.is_none_or(Span::valid))
-            .then_some((f.loc, f.loc))
-        })?;
-        let branches = sites(input.branch_map, input.b, |b, h| {
+        let statements = sites(
+            input.statement_map,
+            input.s,
+            |_| false,
+            |s, h| (*h <= MAX_COUNT && s.valid(false)).then_some((*s, *s)),
+        )?;
+        let functions = sites(
+            input.fn_map,
+            input.f,
+            |_| false,
+            |f, h| {
+                let v8 = f.decl == Some(f.loc)
+                    && f.extra.get("line").and_then(serde_json::Value::as_u64)
+                        == Some(f.loc.start.line.get().into());
+                (*h <= MAX_COUNT
+                    && f.loc.valid(v8)
+                    && !f.name.contains(char::is_control)
+                    && f.decl.is_none_or(|decl| decl.valid(v8)))
+                .then_some((f.loc, f.loc))
+            },
+        )?;
+        let branches = sites(input.branch_map, input.b, Branch::v8_range, |b, h| {
             let Arm::Measured(first) = b.locations.first()? else {
                 return None;
             };
+            let v8 = b.v8_range();
+            if !first.valid(v8) || !b.loc.valid(v8) {
+                return None;
+            }
             // An if without an explicit else still has a counter for its unlocated second arm.
             let valid = b.locations.iter().skip(1).all(|arm| match arm {
-                Arm::Measured(span) => span.valid(),
+                Arm::Measured(span) => span.valid(false),
                 Arm::Unmapped(value) => {
                     b.locations.len() == 2
                         && b.extra.get("type").is_some_and(|kind| kind == "if")

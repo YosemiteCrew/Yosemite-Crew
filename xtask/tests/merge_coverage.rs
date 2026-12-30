@@ -487,3 +487,151 @@ fn implicit_else_counts_survive_without_inventing_a_source_location() {
     }
     assert!(!f.0.join("invalid").exists());
 }
+
+fn mapped_branch(loc: &Value) -> Value {
+    json!({"type":"branch","line":loc["start"]["line"],"loc":loc,"locations":[loc]})
+}
+
+fn newline_span() -> Value {
+    json!({"start":{"line":2,"column":-1},"end":{"line":2,"column":3}})
+}
+
+#[test]
+fn distinguishes_the_newline_from_column_zero() {
+    let f = Fixture::new();
+    let newline = newline_span();
+    let before = mapped_branch(&newline);
+    let at = mapped_branch(&range(2, 0, 3));
+    let mut a = single(SOURCE, 1);
+    a["fnMap"]["0"] = json!({"name":"boundary","line":2,"decl":newline,"loc":newline});
+    a["f"]["0"] = json!(3);
+    a["branchMap"] = json!({"0":before,"1":at});
+    a["b"] = json!({"0":[3],"1":[2]});
+    f.shard("one", &a);
+    a["branchMap"] = json!({"0":at,"1":before});
+    a["b"] = json!({"0":[5],"1":[1]});
+    f.shard("two", &a);
+    f.run(
+        &[
+            "--shards",
+            "in",
+            "--out",
+            "out",
+            "--floor",
+            "branches=100,functions=100,lines=100",
+        ],
+        true,
+    );
+    let map = f.json();
+    let file = &map[SOURCE];
+    assert_eq!(file["branchMap"], json!({"0":before,"1":at}));
+    assert_eq!(file["fnMap"], a["fnMap"]);
+    assert_eq!(file["b"], json!({"0":[4],"1":[7]}));
+    assert_eq!(file["f"]["0"], 6);
+    assert_eq!(
+        f.read("out/lcov.info"),
+        concat!(
+            "TN:\nSF:src/é demo.ts\nFN:2,boundary\nFNF:1\nFNH:1\nFNDA:6,boundary\n",
+            "DA:1,2\nLF:1\nLH:1\nBRDA:2,0,0,4\nBRDA:2,1,0,7\nBRF:2\nBRH:2\nend_of_record\n"
+        )
+    );
+}
+
+#[test]
+fn rejects_columns_outside_the_mapped_boundary_contract() {
+    let f = Fixture::new();
+    let loc = newline_span();
+    let mut a = single(SOURCE, 1);
+    a["b"]["0"] = json!([1]);
+    for (field, value) in [
+        ("type", json!("if")),
+        ("line", json!(1)),
+        ("locations", json!([range(2, 0, 3)])),
+    ] {
+        let mut branch = mapped_branch(&loc);
+        branch[field] = value;
+        a["branchMap"]["0"] = branch;
+        f.shard("one", &a);
+        assert!(f.merge(false).1.contains("invalid metadata"), "{field}");
+    }
+    for (line, start, end) in [(1, -1, 3), (2, -2, 3), (2, -1, -1), (2, 0, 4294967296_i64)] {
+        let bad = json!({"start":{"line":line,"column":start},"end":{"line":line,"column":end}});
+        a["branchMap"]["0"] = mapped_branch(&bad);
+        f.shard("one", &a);
+        assert!(f.merge(false).1.contains("invalid metadata"), "{bad}");
+    }
+    let mut file = single(SOURCE, 1);
+    file["statementMap"]["12"] = loc.clone();
+    f.shard("one", &file);
+    assert!(f.merge(false).1.contains("invalid metadata"));
+    for decl in [Value::Null, range(2, 0, 3)] {
+        let mut file = single(SOURCE, 1);
+        file["fnMap"]["0"] = json!({"name":"f","line":2,"decl":decl,"loc":loc});
+        file["f"]["0"] = json!(1);
+        f.shard("one", &file);
+        assert!(f.merge(false).1.contains("invalid metadata"));
+    }
+    assert!(!f.0.join("out").exists());
+}
+
+#[test]
+fn repeated_mapped_branches_keep_raw_counts_until_combined() {
+    let f = Fixture::new();
+    let outer = mapped_branch(&range(2, 0, 9));
+    let beside = mapped_branch(&range(3, 0, 4));
+    let inner = mapped_branch(&range(2, 1, 5));
+    let mut a = single(SOURCE, 1);
+    a["branchMap"] = json!({"2":outer,"5":beside,"10":outer});
+    a["b"] = json!({"2":[1],"5":[2],"10":[5]});
+    f.shard("a", &a);
+    f.merge(true);
+    assert_eq!(f.json()[SOURCE], a);
+    let mut b = single(SOURCE, 1);
+    b["branchMap"] = json!({"0":outer,"1":inner,"2":outer,"3":inner});
+    b["b"] = json!({"0":[2],"1":[4],"2":[7],"3":[8]});
+    f.shard("b", &b);
+    f.run(&["--shards", "in", "--out", "both"], true);
+    let map: Value = serde_json::from_str(&f.read("both/coverage-final.json")).unwrap();
+    assert_eq!(
+        map[SOURCE]["branchMap"],
+        json!({"0":outer,"1":beside,"2":inner})
+    );
+    // Equal ranges take the last hit per side. The inner range inherits from the first tie.
+    assert_eq!(map[SOURCE]["b"], json!({"0":[12],"1":[2],"2":[9]}));
+    a["branchMap"]["10"]["line"] = json!(3);
+    f.shard("a", &a);
+    assert!(f.merge(false).1.contains("ambiguous"));
+    for id in ["2", "10"] {
+        a["branchMap"][id] = json!({"type":"if","loc":range(2,0,9),"locations":[range(2,0,9)]});
+    }
+    f.shard("a", &a);
+    assert!(f.merge(false).1.contains("ambiguous"));
+}
+
+#[test]
+fn column_ties_only_refine_a_container_on_the_inner_boundary_line() {
+    let f = Fixture::new();
+    let outer = json!({"start":{"line":17,"column":2},"end":{"line":23,"column":30}});
+    let mut later = outer.clone();
+    later["start"]["column"] = json!(34);
+    let mut earlier = outer.clone();
+    earlier["end"]["column"] = json!(4);
+    let mut a = single(SOURCE, 1);
+    a["branchMap"] =
+        json!({"0":mapped_branch(&outer),"1":mapped_branch(&later),"2":mapped_branch(&earlier)});
+    a["b"] = json!({"0":[2],"1":[7],"2":[9]});
+    let mut b = single(SOURCE, 1);
+    b["branchMap"] = json!({
+        "0":mapped_branch(&range(20,2,3)),
+        "1":mapped_branch(&range(17,35,38)),
+        "2":mapped_branch(&range(23,1,3))
+    });
+    b["b"] = json!({"0":[1],"1":[1],"2":[1]});
+    f.shard("one", &a);
+    f.shard("two", &b);
+    f.merge(true);
+    assert_eq!(
+        f.json()[SOURCE]["b"],
+        json!({"0":[2],"1":[7],"2":[9],"3":[3],"4":[8],"5":[10]})
+    );
+}

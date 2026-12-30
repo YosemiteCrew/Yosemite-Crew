@@ -7,8 +7,15 @@ use std::io::{Error, Result};
 use std::path::Path;
 use std::process::ExitCode;
 
-fn indexed<T, H>(sites: &[Site<T, H>]) -> BTreeMap<Span, (&T, &H)> {
-    sites.iter().map(|s| (s.key, (&s.meta, &s.hits))).collect()
+fn indexed<T, H>(sites: &[Site<T, H>]) -> BTreeMap<Span, Vec<(&T, &H)>> {
+    let mut groups = BTreeMap::new();
+    for site in sites {
+        groups
+            .entry(site.key)
+            .or_insert_with(Vec::new)
+            .push((&site.meta, &site.hits));
+    }
+    groups
 }
 
 fn equivalent(left: &File, right: &File) -> bool {

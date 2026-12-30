@@ -231,3 +231,17 @@ fn requires_distinct_complete_readable_reports() {
         pair.write("second", &json!({(SOURCE):report(SOURCE)}), &record(SOURCE));
     }
 }
+
+#[test]
+fn checks_every_occurrence_of_a_repeated_branch() {
+    let pair = Pair::new();
+    let mut file = report(SOURCE);
+    let loc = span(2, 1);
+    let branch = json!({"type":"branch","line":2,"loc":loc,"locations":[loc]});
+    file["branchMap"] = json!({"3":branch,"4":branch});
+    file["b"] = json!({"3":[8],"4":[0]});
+    let lcov = record(SOURCE).replace("BRDA:2,3,1,0", "BRDA:2,4,0,0");
+    pair.write("first", &json!({(SOURCE):file}), &lcov);
+    file["b"]["3"] = json!([9]);
+    pair.rejects(file, &lcov.replace(",0,8\n", ",0,9\n"), "coverage counters");
+}
