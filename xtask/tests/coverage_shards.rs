@@ -60,6 +60,13 @@ impl Fixture {
             .join(format!("shards/coverage-frontend-shard-{id}"))
     }
 
+    fn flatten(&self) -> PathBuf {
+        let root = self.root.join("shards");
+        fs::rename(&root, self.root.join("artifacts")).unwrap();
+        fs::rename(self.root.join("artifacts/coverage-frontend-shard-1"), &root).unwrap();
+        root
+    }
+
     #[track_caller]
     fn run(&self, args: &[&str], input: &[u8], error: Option<&str>) -> String {
         let mut child = Command::new(env!("CARGO_BIN_EXE_yc-xtask"))
@@ -360,4 +367,99 @@ fn invalid_argument_bytes_are_not_replaced_by_a_different_app_name() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stderr, b"check-shards: invalid argument encoding\n");
     assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn accepts_a_flat_singleton_selected_from_a_multi_app_plan() {
+    let mut f = Fixture::new(1);
+    let mut other = leg(1, 1);
+    other["app_key"] = json!("desktop");
+    other["workspace"] = json!("desktop");
+    other["dir"] = json!("apps/desktop");
+    f.plan["include"].as_array_mut().unwrap().insert(0, other);
+    let expected = "Verified 1 planned coverage shards for frontend\n";
+    assert_eq!(f.check(None), expected);
+    let root = f.flatten();
+    assert_eq!(f.check(None), expected);
+    assert_eq!(
+        fs::read_to_string(root.join("coverage-final.json")).unwrap(),
+        report(SOURCE).to_string()
+    );
+}
+
+#[test]
+fn flat_files_cannot_replace_multiple_planned_shards() {
+    let f = Fixture::new(4);
+    let root = f.flatten();
+    f.check(Some("single planned shard"));
+    fs::write(root.join("shard.json"), leg(1, 1).to_string()).unwrap();
+    f.check(Some("single planned shard"));
+}
+
+#[test]
+fn flat_reports_require_the_planned_identity_and_app_counters() {
+    let f = Fixture::new(1);
+    let root = f.flatten();
+    let marker = root.join("shard.json");
+    for (field, value) in [
+        ("app_key", json!("backend")),
+        ("dir", json!("apps/desktop")),
+        ("shard", json!(2)),
+        ("shards", json!(2)),
+        ("workspace", json!("other")),
+        ("coverage", json!(false)),
+        ("uses_jest", json!(false)),
+    ] {
+        let mut other = leg(1, 1);
+        other[field] = value;
+        fs::write(&marker, other.to_string()).unwrap();
+        f.check(Some("identity differs"));
+    }
+    fs::write(&marker, leg(1, 1).to_string()).unwrap();
+    let path = root.join("coverage-final.json");
+    fs::write(&path, report("apps/backend/src/item.ts").to_string()).unwrap();
+    f.check(Some("inconsistent coverage report"));
+    fs::write(&path, "{}").unwrap();
+    f.check(Some("no measured app statements"));
+    fs::write(&path, "").unwrap();
+    f.check(Some("check-shards:"));
+}
+
+#[test]
+fn flat_download_is_exact_and_cannot_mix_layouts() {
+    let f = Fixture::new(1);
+    let root = f.flatten();
+    let marker = root.join("shard.json");
+    let report = root.join("coverage-final.json");
+    fs::remove_file(&marker).unwrap();
+    f.check(Some("one shard identity"));
+    fs::write(&marker, leg(1, 1).to_string()).unwrap();
+    let extra = root.join("extra.json");
+    fs::copy(&report, &extra).unwrap();
+    f.check(Some("one report"));
+    fs::remove_file(extra).unwrap();
+    fs::create_dir(f.shard(1)).unwrap();
+    for file in ["shard.json", "coverage-final.json"] {
+        fs::copy(root.join(file), f.shard(1).join(file)).unwrap();
+    }
+    f.check(Some("regular report files"));
+    fs::rename(f.shard(1), f.root.join("held")).unwrap();
+    fs::remove_file(report).unwrap();
+    f.check(Some("unexpected artifact"));
+}
+
+#[cfg(unix)]
+#[test]
+fn flat_download_rejects_linked_payloads() {
+    let f = Fixture::new(1);
+    let root = f.flatten();
+    for name in ["shard.json", "coverage-final.json"] {
+        let file = root.join(name);
+        let saved = f.root.join(name);
+        fs::rename(&file, &saved).unwrap();
+        std::os::unix::fs::symlink(&saved, &file).unwrap();
+        f.check(Some("regular report files"));
+        fs::remove_file(&file).unwrap();
+        fs::rename(saved, file).unwrap();
+    }
 }

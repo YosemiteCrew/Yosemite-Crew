@@ -137,28 +137,22 @@ fn verify_artifact(path: &Path, leg: &Leg) -> io::Result<()> {
     )
 }
 
-fn check(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
-    let (Some(app), Some(dir), None) = (args.next(), args.next(), args.next()) else {
-        return Err(Error::other("usage: check-shards <app> <app-dir>"));
-    };
-    let (Some(app), Some(dir)) = (app.to_str(), dir.to_str()) else {
-        return Err(Error::other("invalid argument encoding"));
-    };
-    if app.is_empty()
-        || !app.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        || !dir.starts_with("apps/")
-        || dir.split('/').any(|p| matches!(p, "" | "." | ".."))
+fn verify_download(root: &Path, mut missing: BTreeMap<OsString, Leg>) -> io::Result<()> {
+    let artifacts = entries(root)?;
+    // A single matching artifact may be unpacked directly into the download root.
+    if artifacts
+        .iter()
+        .any(|(name, _)| name == "coverage-final.json")
     {
-        return Err(Error::other("invalid app or directory"));
+        let mut planned = missing.values();
+        let (Some(leg), None) = (planned.next(), planned.next()) else {
+            return Err(Error::other(
+                "flat download requires a single planned shard",
+            ));
+        };
+        return verify_artifact(root, leg);
     }
-    let Object(plan) = serde_json::from_str(&io::read_to_string(io::stdin().lock())?)?;
-    let mut missing = expected(plan, app, dir)?;
-    let total = missing.len();
-    let root = Path::new("shards");
-    if !root.symlink_metadata()?.is_dir() {
-        return Err(Error::other("expected a direct shard directory"));
-    }
-    for (name, kind) in entries(root)? {
+    for (name, kind) in artifacts {
         let Some(leg) = missing.remove(&name) else {
             return Err(Error::other(format!("unexpected artifact {name:?}")));
         };
@@ -174,6 +168,31 @@ fn check(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
             missing.keys()
         )));
     }
+    Ok(())
+}
+
+fn check(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let (Some(app), Some(dir), None) = (args.next(), args.next(), args.next()) else {
+        return Err(Error::other("usage: check-shards <app> <app-dir>"));
+    };
+    let (Some(app), Some(dir)) = (app.to_str(), dir.to_str()) else {
+        return Err(Error::other("invalid argument encoding"));
+    };
+    if app.is_empty()
+        || !app.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        || !dir.starts_with("apps/")
+        || dir.split('/').any(|p| matches!(p, "" | "." | ".."))
+    {
+        return Err(Error::other("invalid app or directory"));
+    }
+    let Object(plan) = serde_json::from_str(&io::read_to_string(io::stdin().lock())?)?;
+    let planned = expected(plan, app, dir)?;
+    let total = planned.len();
+    let root = Path::new("shards");
+    if !root.symlink_metadata()?.is_dir() {
+        return Err(Error::other("expected a direct shard directory"));
+    }
+    verify_download(root, planned)?;
     println!("Verified {total} planned coverage shards for {app}");
     Ok(())
 }
