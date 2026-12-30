@@ -174,12 +174,24 @@ jobs:
         if: ${{ !matrix.uses_jest }}
         run: pnpm --filter "${{ matrix.workspace }}" run test
 
+      - name: Record coverage shard identity
+        if: matrix.coverage
+        env:
+          APP_DIR: ${{ matrix.dir }}
+          LEG: ${{ toJSON(matrix) }}
+        run: |
+          set -euo pipefail
+          test -s "$APP_DIR/coverage/coverage-final.json"
+          printf '%s\n' "$LEG" > "$APP_DIR/coverage/shard.json"
+
       - name: Upload shard coverage
         if: matrix.coverage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: coverage-${{ matrix.app_key }}-shard-${{ matrix.shard }}
-          path: ${{ matrix.dir }}/coverage/coverage-final.json
+          path: |
+            ${{ matrix.dir }}/coverage/coverage-final.json
+            ${{ matrix.dir }}/coverage/shard.json
           if-no-files-found: error
           retention-days: 1
 
@@ -221,6 +233,16 @@ jobs:
         with:
           pattern: coverage-${{ matrix.app_key }}-shard-*
           path: shards
+          merge-multiple: false
+
+      - name: Check planned coverage shards
+        env:
+          APP: ${{ matrix.app_key }}
+          APP_DIR: ${{ matrix.dir }}
+          TEST_MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TEST_MATRIX" | cargo xtask check-shards "$APP" "$APP_DIR"
 
       - name: Merge shard reports and enforce the floor
         env:
