@@ -146,6 +146,7 @@ fn accept(
         room: text(&retained("room")["id"]).map(str::to_owned),
         upcoming: false,
     };
+    super::hold_practitioners(store, org, &[lead])?;
     release(store, org, std::slice::from_ref(&visit.id))?;
     Window {
         org,

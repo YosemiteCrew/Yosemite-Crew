@@ -331,12 +331,90 @@ fn a_dropped_appointment_update_cannot_leave_a_case_or_a_reservation() {
     assert_eq!(snapshot(&mut db), before);
 }
 
-#[test]
-fn competing_requests_cannot_both_book_the_same_practitioner() {
+fn requested_visits() -> (Cluster, Client) {
     let (cluster, mut db) = setup();
     db.batch_execute(r#"UPDATE "Appointment" SET status='REQUESTED' WHERE id='two';
         DELETE FROM "Occupancy" WHERE "referenceId"='two';
         UPDATE "UserOrganization" SET "effectivePermissions"=ARRAY['appointments:edit:any'] WHERE id='u1'"#).unwrap();
+    (cluster, db)
+}
+
+fn assert_pending_reservation(second_path: &str, body: Value) {
+    use std::time::{Duration, Instant};
+
+    let (cluster, mut db) = requested_visits();
+    db.batch_execute(
+        r#"UPDATE "Appointment" SET "recurrenceSeriesId"='separate' WHERE id='one';
+        CREATE SEQUENCE reservation_attempts;
+        CREATE FUNCTION hold_reservation() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM nextval('reservation_attempts');
+            PERFORM pg_advisory_xact_lock(42, 1);
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER hold BEFORE INSERT ON "Occupancy"
+        FOR EACH ROW WHEN (NEW."userId"='vet3') EXECUTE FUNCTION hold_reservation()"#,
+    )
+    .unwrap();
+    let mut replies = thread::scope(|s| {
+        let mut gate = db.transaction().unwrap();
+        gate.query_one("SELECT pg_advisory_xact_lock(42, 1)", &[])
+            .unwrap();
+        let first = s.spawn(|| cluster.response("staff", "PATCH", ACCEPT, booking()));
+        let second = s.spawn(|| cluster.response("staff", "PATCH", second_path, body));
+        // Both requests must be waiting, but only one may have reached the insert.
+        let started = Instant::now();
+        while gate
+            .query_one(
+                "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND NOT granted",
+                &[],
+            )
+            .unwrap()
+            .get::<_, i64>(0)
+            != 2
+        {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            assert!(!first.is_finished() && !second.is_finished());
+            thread::sleep(Duration::from_millis(10));
+        }
+        let attempts: i64 = gate
+            .query_one("SELECT last_value FROM reservation_attempts", &[])
+            .unwrap()
+            .get(0);
+        gate.commit().unwrap();
+        assert_eq!(attempts, 1);
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    replies.sort_by_key(|r| r.0);
+    assert_eq!([replies[0].0, replies[1].0], [200, 409]);
+    assert_eq!(
+        replies[1].1["message"],
+        "Selected vet is not available for this slot."
+    );
+    assert_eq!(
+        count(
+            &mut db,
+            r#"SELECT count(*) FROM "Occupancy" o JOIN "Appointment" a ON a.id=o."referenceId"
+               WHERE o."userId"='vet3' AND a.status='UPCOMING' AND a.lead->>'id'=o."userId"
+                 AND a."startTime"=o."startTime" AND a."endTime"=o."endTime""#
+        ),
+        1
+    );
+}
+
+#[test]
+fn pending_acceptance_keeps_the_other_request_out_of_the_slot() {
+    assert_pending_reservation(&format!("{ROOT}/two/accept"), booking());
+}
+
+#[test]
+fn moving_a_series_and_accepting_a_request_share_the_same_slot() {
+    assert_pending_reservation(super::MOVE, with_vet("vet3"));
+}
+
+#[test]
+fn competing_requests_cannot_both_book_the_same_practitioner() {
+    let (cluster, mut db) = requested_visits();
     let barrier = Barrier::new(2);
     let run = |id: &str| {
         barrier.wait();

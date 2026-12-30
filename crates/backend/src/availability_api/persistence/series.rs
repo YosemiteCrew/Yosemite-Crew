@@ -195,6 +195,12 @@ fn perform(
     }
     let preview = change == Change::Preview;
     if !preview {
+        let leads: Vec<_> = visits
+            .iter()
+            .filter(|v| v.upcoming)
+            .filter_map(|v| new_lead.or(v.lead.as_deref()))
+            .collect();
+        hold_practitioners(store, &org, &leads)?;
         release(store, &org, &ids)?;
     }
     let mut list = Vec::new();
@@ -226,6 +232,19 @@ fn perform(
         });
     }
     reply::finish(store, &org, &ids, &clock, "Appointment updated")
+}
+
+// Take every affected practitioner's turn in the same order across series.
+// A waiter with an older snapshot can retry once the earlier visit has committed.
+fn hold_practitioners(store: &Store<'_>, org: &str, leads: &[&str]) -> Outcome<()> {
+    store.query(
+        r#"SELECT pg_advisory_xact_lock(slot) FROM (
+               SELECT DISTINCT hashtextextended(ARRAY[$1::text, lead]::text, 39143) AS slot
+               FROM unnest($2::text[]) AS leads(lead) ORDER BY slot
+           ) AS slots"#,
+        &[&org, &leads],
+    )?;
+    Ok(())
 }
 
 fn release(store: &Store<'_>, org: &str, ids: &[String]) -> Outcome<()> {
