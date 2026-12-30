@@ -272,12 +272,12 @@ jobs:
           git diff --unified=0 "${BASE_SHA}...${HEAD_SHA}" -- "$APP_DIR" > changed.diff
           reports="$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXXXX")"
           trap 'rm -f -- "$reports/node" "$reports/rust" && rmdir -- "$reports"' EXIT
-          node scripts/ci/diff-coverage.mjs \
+          node scripts/ci/diff-coverage.mjs --json \
             --coverage merged/coverage-final.json \
             --diff changed.diff \
             --floor "$FLOOR" \
-            --app-dir "$APP_DIR" | tee "$reports/node"
-          cargo xtask diff-coverage \
+            --app-dir "$APP_DIR" > "$reports/node"
+          cargo xtask diff-coverage --json \
             --coverage merged/coverage-final.json \
             --diff changed.diff \
             --floor "$FLOOR" \

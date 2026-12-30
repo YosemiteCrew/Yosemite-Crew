@@ -391,3 +391,120 @@ fn cli_diagnoses_argument_and_file_errors() {
         );
     }
 }
+
+#[test]
+fn json_preserves_exact_git_names_and_line_outcomes_without_locale_order() {
+    let f = Fixture::new();
+    let map = json!({
+        "app/é.ts":entry(&[(1,0),(2,1)]),
+        "app/e\u{301}.ts":entry(&[(1,1)]),
+        "app/z.ts":entry(&[(1,0)]),
+        "app/a\"b\\c ":entry(&[(4,1)]),
+        "outside":entry(&[(1,0)])
+    });
+    fs::write(f.0.join("map"), map.to_string()).unwrap();
+    let args = [
+        "--json",
+        "--coverage",
+        "map",
+        "--diff",
+        "-",
+        "--app-dir",
+        "app",
+        "--floor",
+        "50",
+    ];
+    let quoted = "+++ \"b/app/\\303\\251.ts\"\tstamp\r\n@@ -0,0 +1,2 @@\r\n+++ source\r\n+yes\r\n";
+    let tail = [
+        "+++ b/app/z.ts\n@@ -0,0 +1 @@\n+x\n",
+        "+++ b/app/e\u{301}.ts\n@@ -0,0 +1 @@\n+x\n",
+        "+++ \"b/app/a\\\"b\\\\c \"\n@@ -0,0 +1 @@\n+x\n",
+        "+++ b/app/未.ts\n@@ -0,0 +1 @@\n+x\n",
+        "+++ b/outside\n@@ -0,0 +1 @@\n+x\n",
+    ];
+    let expected = json!([
+        "50",
+        2,
+        4,
+        [
+            ["app/a\"b\\c ", []],
+            ["app/e\u{301}.ts", [[1, true]]],
+            ["app/z.ts", [[1, false]]],
+            ["app/é.ts", [[1, false], [2, true]]],
+            ["app/未.ts", null]
+        ]
+    ]);
+    let first = f.invoke(&args, &format!("{quoted}{}", tail.concat()), 0).0;
+    assert_eq!(first, format!("{expected}\n"));
+    let plain = quoted.replace("\"b/app/\\303\\251.ts\"", "b/app/é.ts");
+    assert_eq!(
+        first,
+        f.invoke(
+            &args,
+            &format!("{}{plain}", tail.into_iter().rev().collect::<String>()),
+            0
+        )
+        .0
+    );
+    let mut higher = args;
+    higher[8] = "50.01";
+    let (below, error) = f.invoke(&higher, &format!("{quoted}{}", tail.concat()), 1);
+    assert!(below.contains(r#"["50.01",2,4,"#) && error.contains("below the 50.01% floor"));
+    assert_eq!(f.invoke(&args, "", 0).0, "[\"50\",0,0,[]]\n");
+}
+
+#[test]
+fn json_rejects_malformed_and_ambiguous_names() {
+    let f = Fixture::new();
+    let map = json!({"/one/app/é.ts":entry(&[(1,1)]),"/two/app/é.ts":entry(&[(1,0)])});
+    fs::write(f.0.join("map"), map.to_string()).unwrap();
+    let args = ["--json", "--coverage", "map", "--diff", "-", "--floor", "0"];
+    for name in [
+        "\"b/a\"b\"",
+        "\"b/\\303\"",
+        "\"b/\\400\"",
+        "b/../app/a",
+        "b/app/./a",
+        "b/app//a",
+        "b//a",
+        "\"b/\\000\"",
+    ] {
+        let (body, err) = f.invoke(&args, &format!("+++ {name}\n@@ -0,0 +1 @@\n+x\n"), 1);
+        assert!(
+            body.is_empty() && err.contains("invalid post-image path"),
+            "{name}"
+        );
+    }
+    let (body, err) = f.invoke(&args, "+++ \"b/app/\\303\\251.ts\"\n@@ -0,0 +1 @@\n+x\n", 1);
+    assert!(body.is_empty() && err.contains("ambiguous coverage path"));
+}
+
+#[test]
+fn closed_report_pipe_is_a_failed_check() {
+    let f = Fixture::new();
+    fs::write(f.0.join("map"), json!({"a":entry(&[(1,1)])}).to_string()).unwrap();
+    fs::write(f.0.join("diff"), ONE).unwrap();
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_yc-xtask"))
+        .args([
+            "diff-coverage",
+            "--json",
+            "--coverage",
+            "map",
+            "--diff",
+            "diff",
+            "--floor",
+            "100",
+        ])
+        .current_dir(&f.0)
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        output
+            .stderr
+            .starts_with(b"diff-coverage: cannot write report: ")
+    );
+}

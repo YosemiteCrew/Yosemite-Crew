@@ -2,7 +2,7 @@
 // Gate the coverage of the lines a pull request actually adds or changes.
 //
 // Usage:
-//   node scripts/ci/diff-coverage.mjs --coverage <coverage-final.json> \
+//   node scripts/ci/diff-coverage.mjs [--json] --coverage <coverage-final.json> \
 //                                     --diff <unified diff> --floor <pct> [--app-dir <dir>]
 //
 //   --coverage  merged istanbul coverage map (merge-coverage.mjs --out writes one)
@@ -55,6 +55,45 @@ function parseArgs(argv) {
   return { ...args, floor };
 }
 
+// Quoted Git paths encode UTF-8 bytes. Preserve distinct spellings on disk.
+function decodeQuoted(name) {
+  if (!name.endsWith('"') || name.length < 2) throw new Error('invalid post-image path');
+  const input = Buffer.from(name.slice(1, -1));
+  const bytes = [];
+  for (let i = 0; i < input.length; i++) {
+    const byte = input[i];
+    if (byte === 0x22) throw new Error('invalid post-image path');
+    if (byte !== 0x5c) {
+      bytes.push(byte);
+      continue;
+    }
+    const escape = input[++i];
+    if (escape === 0x22 || escape === 0x5c) {
+      bytes.push(escape);
+      continue;
+    }
+    const octal = input.toString('latin1', i, i + 3);
+    if (!/^[0-3][0-7]{2}$/.test(octal)) throw new Error('invalid post-image path');
+    bytes.push(Number.parseInt(octal, 8));
+    i += 2;
+  }
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes));
+}
+
+function postImage(header) {
+  const [name] = header.split('\t', 1);
+  if (name === '/dev/null') return null;
+  const decoded = name.startsWith('"') ? decodeQuoted(name) : name;
+  const file = decoded.replace(/^b\//, '');
+  if (
+    /\p{Cc}/u.test(file) ||
+    file.split('/').some((part) => !part || part === '.' || part === '..')
+  ) {
+    throw new Error('invalid post-image path');
+  }
+  return file;
+}
+
 // Added lines per file, from a diff generated with --unified=0.
 //
 // The `+++ b/<path>` header names the post-image path, which is the one the
@@ -65,36 +104,30 @@ export function parseDiff(text) {
   const added = new Map();
   let file = null;
   let line = 0;
+  let remaining = 0;
 
-  for (const raw of text.split('\n')) {
-    if (raw.startsWith('+++ ')) {
-      const target = raw.slice(4).trim().replace(/\t.*$/, '');
-      // A deletion has no post-image; skip until the next file's header.
-      file = target === '/dev/null' ? null : target.replace(/^b\//, '');
-      continue;
-    }
-    if (raw.startsWith('--- ')) continue;
-
-    if (raw.startsWith('@@')) {
-      // @@ -12,3 +14,5 @@ optional section heading
-      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(raw);
-      if (!match) fail(`cannot parse hunk header: ${raw}`);
-      line = Number(match[1]);
-      continue;
-    }
-
-    if (file === null) continue;
-
-    if (raw.startsWith('+')) {
-      if (!added.has(file)) added.set(file, new Set());
-      added.get(file).add(line);
+  for (const raw of text.split(/\r?\n/)) {
+    // Inside a hunk, even a line beginning with "+++ " is source text.
+    if (remaining > 0 && (raw.startsWith('+') || raw.startsWith(' '))) {
+      if (raw.startsWith('+')) {
+        if (file === null) throw new Error('addition without post-image');
+        if (!added.has(file)) added.set(file, new Set());
+        added.get(file).add(line);
+      }
+      remaining -= 1;
       line += 1;
+    } else if (raw.startsWith('+++ ')) {
+      file = postImage(raw.slice(4));
+    } else if (raw.startsWith('@@')) {
+      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(raw);
+      if (!match || remaining) throw new Error('invalid or incomplete diff hunk');
+      line = Number(match[1]);
+      remaining = Number(match[2] ?? 1);
+    } else if (raw.startsWith('+')) {
+      throw new Error('addition outside diff hunk');
     }
-    // With --unified=0 there are no context lines, and '-' lines do not advance
-    // the post-image counter. Anything else is diff furniture ("\ No newline at
-    // end of file", "diff --git", index lines) and is ignored.
   }
-
+  if (remaining) throw new Error('incomplete diff hunk');
   return added;
 }
 
@@ -123,21 +156,26 @@ export function indexCoverage(coverage, cwd) {
   const prefix = `${cwd.replace(/\/$/, '')}/`;
   for (const [key, entry] of Object.entries(coverage)) {
     const normalised = key.startsWith(prefix) ? key.slice(prefix.length) : key;
+    if (!normalised || byPath.has(normalised))
+      throw new Error('invalid or duplicate coverage path');
     byPath.set(normalised, entry);
   }
   return {
     get(file) {
       const direct = byPath.get(file);
       if (direct) return direct;
+      let candidate;
       for (const [key, entry] of byPath) {
-        if (key.endsWith(`/${file}`)) return entry;
+        if (!key.endsWith(`/${file}`)) continue;
+        if (candidate !== undefined) throw new Error('ambiguous coverage path');
+        candidate = entry;
       }
-      return undefined;
+      return candidate;
     },
   };
 }
 
-export function evaluate({ added, coverage, appDir, cwd = process.cwd() }) {
+export function evaluate({ added, coverage, appDir, cwd = process.cwd(), rows }) {
   const index = indexCoverage(coverage, cwd);
   const scope = appDir ? `${appDir.replace(/\/$/, '')}/` : '';
 
@@ -155,11 +193,13 @@ export function evaluate({ added, coverage, appDir, cwd = process.cwd() }) {
     // nothing to measure, so it is reported but never gated.
     if (!entry) {
       unmeasured.push(file);
+      rows?.push([file, null]);
       continue;
     }
 
     const hits = lineHits(entry);
     const executable = [...lines].filter((line) => hits.has(line)).sort((a, b) => a - b);
+    rows?.push([file, executable.map((n) => [n, hits.get(n) > 0])]);
     if (executable.length === 0) continue;
 
     const uncovered = executable.filter((line) => (hits.get(line) ?? 0) === 0);
@@ -184,7 +224,9 @@ function formatLines(lines) {
 }
 
 function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const json = process.argv[2] === '--json';
+  const args = parseArgs(process.argv.slice(json ? 3 : 2));
+  const log = json ? console.error : console.log;
 
   let diffText;
   try {
@@ -202,31 +244,36 @@ function main() {
   if (!coverage || typeof coverage !== 'object' || Object.keys(coverage).length === 0)
     fail(`coverage map '${args.coverage}' contains no files`);
 
-  const result = evaluate({
-    added: parseDiff(diffText),
-    coverage,
-    appDir: args['app-dir'],
-    cwd: process.cwd(),
-  });
+  const rows = json ? [] : undefined;
+  let result;
+  try {
+    result = evaluate({ added: parseDiff(diffText), coverage, appDir: args['app-dir'], rows });
+  } catch (error) {
+    fail(error.message);
+  }
+  if (rows) {
+    rows.sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    console.log(JSON.stringify([String(args.floor), result.covered, result.total, rows]));
+  }
 
   for (const { file, executable, uncovered } of result.measured) {
     const status = uncovered.length === 0 ? 'ok  ' : 'MISS';
     const detail = uncovered.length === 0 ? '' : `  uncovered: ${formatLines(uncovered)}`;
-    console.log(`  ${status} ${file}  (${executable - uncovered.length}/${executable})${detail}`);
+    log(`  ${status} ${file}  (${executable - uncovered.length}/${executable})${detail}`);
   }
   if (result.unmeasured.length > 0)
-    console.log(`  not instrumented (excluded from coverage): ${result.unmeasured.length} file(s)`);
+    log(`  not instrumented (excluded from coverage): ${result.unmeasured.length} file(s)`);
 
   // A diff that adds no executable lines - documentation, configuration, a pure
   // rename - has nothing to prove. Passing here is not a hole: the aggregate
   // floor in merge-coverage.mjs still applies to the app as a whole.
   if (result.total === 0) {
-    console.log('diff-coverage: no added executable lines to measure, nothing to gate');
+    log('diff-coverage: no added executable lines to measure, nothing to gate');
     return;
   }
 
   const pct = Math.round((result.covered / result.total) * 10000) / 100;
-  console.log(
+  log(
     `diff-coverage: ${result.covered}/${result.total} added executable lines covered (${pct}%), floor ${args.floor}%`
   );
 

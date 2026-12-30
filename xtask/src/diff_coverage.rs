@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
 use std::num::NonZeroU64;
 use std::process::ExitCode;
 
@@ -92,6 +92,8 @@ fn read(kind: &str, path: &str) -> Result<String, String> {
 }
 
 fn gate(args: impl Iterator<Item = OsString>) -> Result<(), String> {
+    let mut args = args.peekable();
+    let json = args.next_if(|arg| arg == "--json").is_some();
     let mut args = args.map(|arg| arg.into_string().map_err(|_| "invalid UTF-8 argument"));
     let [mut coverage, mut diff, mut floor, mut app] = std::array::from_fn(|_| String::new());
     while let Some(flag) = args.next() {
@@ -121,7 +123,7 @@ fn gate(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let added = parse_diff(&text)?;
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let index = index(map, &cwd.to_string_lossy())?;
-    report(added, &index, &app, floor)
+    report(added, &index, &app, floor, json)
 }
 
 type Added = BTreeMap<String, BTreeSet<u64>>;
@@ -170,6 +172,8 @@ fn path(target: &str) -> Option<String> {
                     }
                     _ => return None,
                 }
+            } else if b == b'"' {
+                return None;
             } else {
                 b
             });
@@ -178,8 +182,13 @@ fn path(target: &str) -> Option<String> {
     } else {
         name.to_owned()
     };
+    if name == "/dev/null" {
+        return Some(decoded);
+    }
     let file = decoded.strip_prefix("b/").unwrap_or(&decoded);
-    (!file.is_empty() && !file.contains(char::is_control)).then(|| file.to_owned())
+    (!file.contains(char::is_control)
+        && !file.split('/').any(|part| matches!(part, "" | "." | "..")))
+    .then(|| file.to_owned())
 }
 
 fn parse_diff(text: &str) -> Result<Added, String> {
@@ -346,9 +355,19 @@ fn sort_key(file: &str) -> (Vec<usize>, Vec<bool>) {
         .unzip()
 }
 
-fn report(added: Added, index: &Index, app: &str, floor: Floor) -> Result<(), String> {
+fn write_report(value: &impl serde::Serialize) -> io::Result<()> {
+    let mut output = io::BufWriter::new(io::stdout().lock());
+    serde_json::to_writer(&mut output, value)?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
+fn report(added: Added, index: &Index, app: &str, floor: Floor, json: bool) -> Result<(), String> {
     let prefix = format!("{}/", app.strip_suffix('/').unwrap_or(app));
     let mut measured = Vec::new();
+    // Both tools use byte-ordered paths and numeric line order. A missing
+    // instrumented file is distinct from one with no executable additions.
+    let mut rows = Vec::new();
     let (mut total, mut covered, mut unmeasured) = (0, 0, 0);
     for (file, lines) in added {
         if !app.is_empty() && !file.starts_with(&prefix) {
@@ -356,6 +375,9 @@ fn report(added: Added, index: &Index, app: &str, floor: Floor) -> Result<(), St
         }
         let Some(entry) = lookup(index, &file)? else {
             unmeasured += 1;
+            if json {
+                rows.push((file, None));
+            }
             continue;
         };
         let mut hits = BTreeMap::<u64, bool>::new();
@@ -365,20 +387,28 @@ fn report(added: Added, index: &Index, app: &str, floor: Floor) -> Result<(), St
                 *hits.entry(line).or_default() |= entry.s.0.get(id).copied().unwrap_or(0) > 0;
             }
         }
+        let count = hits.len();
+        let passed = hits.values().filter(|hit| **hit).count();
+        total += count;
+        covered += passed;
+        if json {
+            rows.push((file, Some(hits.into_iter().collect::<Vec<_>>())));
+            continue;
+        }
         if hits.is_empty() {
             continue;
         }
-        let count = hits.len();
         let misses: Vec<_> = hits
             .into_iter()
             .filter_map(|(n, hit)| (!hit).then_some(n))
             .collect();
-        let passed = count - misses.len();
-        total += count;
-        covered += passed;
         measured.push((file, passed, count, misses));
     }
 
+    if json {
+        let report = (&floor.display, covered, total, rows);
+        write_report(&report).map_err(|error| format!("cannot write report: {error}"))?;
+    }
     measured.sort_by_cached_key(|row| sort_key(&row.0));
     for (file, passed, count, misses) in measured {
         if misses.is_empty() {
@@ -390,19 +420,23 @@ fn report(added: Added, index: &Index, app: &str, floor: Floor) -> Result<(), St
             );
         }
     }
-    if unmeasured > 0 {
+    if !json && unmeasured > 0 {
         println!("  not instrumented (excluded from coverage): {unmeasured} file(s)");
     }
     if total == 0 {
-        println!("diff-coverage: no added executable lines to measure, nothing to gate");
+        if !json {
+            println!("diff-coverage: no added executable lines to measure, nothing to gate");
+        }
         return Ok(());
     }
 
     let pct = (covered as f64 / total as f64 * 10000.0).round() / 100.0;
     let minimum = &floor.display;
-    println!(
-        "diff-coverage: {covered}/{total} added executable lines covered ({pct}%), floor {minimum}%"
-    );
+    if !json {
+        println!(
+            "diff-coverage: {covered}/{total} added executable lines covered ({pct}%), floor {minimum}%"
+        );
+    }
     if !floor.accepts(covered, total, pct) {
         let value = if pct >= floor.legacy {
             format!("{covered}/{total} before rounding")
