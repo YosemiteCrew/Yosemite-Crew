@@ -265,3 +265,38 @@ fn resolved_paths_do_not_prove_added_line_hits() {
         "diff-coverage: no added executable lines to measure, nothing to gate\n"
     );
 }
+
+#[test]
+fn downloaded_reports_resolve_only_against_the_receiving_app() {
+    let f = Fixture::new();
+    let reports = [
+        ("apps/frontend", "src/app/error.tsx"),
+        ("apps/mobileAppYC", "src/app/hooks.ts"),
+        ("apps/backend", "src/models/role-permission.ts"),
+        ("apps/desktop", "src/boot/setup.ts"),
+    ];
+    for (app, source) in reports {
+        let path = f.0.join(app).join(source);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "export const example = 1;\n").unwrap();
+    }
+    for (i, (app, source)) in reports.iter().enumerate() {
+        let report = format!("{app}/coverage/lcov.info");
+        let path = f.0.join(&report);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let args = ["lcov-check", "--resolve", app, &report];
+        f.run(&args, 1);
+        fs::write(&path, "").unwrap();
+        f.run(&args, 1);
+        let data = format!("SF:{source}\nDA:1,1\nend_of_record\n");
+        fs::write(&path, &data).unwrap();
+        let (out, _) = f.run(&args, 0);
+        assert!(out.starts_with(&format!("lcov-check: {report}\n")));
+        assert!(out.contains(&format!(
+            "resolved under: {app}\n  resolved:       1 (100.0%)\n"
+        )));
+        assert_eq!(fs::read_to_string(&path).unwrap(), data);
+        let other = reports[(i + 1) % reports.len()].0;
+        f.run(&["lcov-check", "--resolve", other, &report], 1);
+    }
+}
