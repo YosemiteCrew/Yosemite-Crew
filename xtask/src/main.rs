@@ -1,5 +1,6 @@
 mod diff_coverage;
 mod lcov_check;
+mod merge_coverage;
 
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
@@ -235,6 +236,7 @@ fn main() -> ExitCode {
     match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("diff-coverage") => return diff_coverage::run(args),
         Some("lcov-check") => return lcov_check::run(args),
+        Some("merge-coverage") => return merge_coverage::run(args),
         Some("doctor") if args.next().is_none() => {}
         _ => {
             eprintln!("Usage: cargo xtask doctor < receipt.json");

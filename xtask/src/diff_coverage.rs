@@ -23,15 +23,15 @@ pub(super) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
 
 // Compare the exact decimal input with the integer counts. A floating-point
 // conversion here can turn a floor just above a rational boundary into a tie.
-struct Floor {
+pub(super) struct Floor {
     units: u128,
     scale: u128,
-    display: String,
+    pub(super) display: String,
     legacy: f64,
 }
 
 impl Floor {
-    fn parse(text: &str) -> Option<Self> {
+    pub(super) fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         let text = text.strip_prefix('+').unwrap_or(text);
         let (base, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
@@ -69,7 +69,7 @@ impl Floor {
         })
     }
 
-    fn accepts(&self, covered: usize, total: usize, displayed: f64) -> bool {
+    pub(super) fn accepts(&self, covered: usize, total: usize, displayed: f64) -> bool {
         // Keep legacy rejections as well as preventing a rounded-up pass.
         covered as u128 * 100 * self.scale >= total as u128 * self.units && displayed >= self.legacy
     }
@@ -245,7 +245,7 @@ fn parse_diff(text: &str) -> Result<Added, String> {
 // Deserializing straight into a map would silently overwrite duplicate paths,
 // statement IDs or counts, potentially dropping an uncovered line.
 #[derive(Default)]
-struct Unique<T>(BTreeMap<String, T>);
+pub(super) struct Unique<T>(pub(super) BTreeMap<String, T>);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Unique<T> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
