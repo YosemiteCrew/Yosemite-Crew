@@ -64,8 +64,12 @@ pub(super) fn profile(n: u32) -> Auth {
 
 pub(super) type App = Application<Shell, Shell>;
 
-pub(super) fn mounted() -> (App, Mount, TaskWorker, Rc<Tasks>) {
-    let mut app = App::mount(Store::new(Shell), profile(1), Shell, |_| {});
+fn mounted() -> (App, Mount, TaskWorker, Rc<Tasks>) {
+    mounted_as(1)
+}
+
+pub(super) fn mounted_as(id: u32) -> (App, Mount, TaskWorker, Rc<Tasks>) {
+    let mut app = App::mount(Store::new(Shell), profile(id), Shell, |_| {});
     let view = app.render().unwrap();
     let mut worker = TaskWorker::default();
     let tasks = worker.bind(app.task_binding(&view.mount).unwrap()).unwrap();

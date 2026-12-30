@@ -163,7 +163,11 @@ impl Effects for Phone {
             self.store.borrow_mut().reset();
         }
         if refresh {
-            return Ok(json!([row()]));
+            let mut item = row();
+            if fail == "rescheduled series" {
+                item["calendarEventId"] = json!("rescheduled");
+            }
+            return Ok(json!([item]));
         }
         if r.method() == "DELETE" {
             return Ok(Value::Null);
@@ -199,6 +203,7 @@ impl Effects for Phone {
             "wrong item" => saved["id"] = json!("moved"),
             "wrong companion" => saved["patientId"] = json!("other"),
             "missing id" => saved["id"] = Value::Null,
+            "newer response" if link.is_none() => saved["calendarEventId"] = json!("rescheduled"),
             "other link" => saved["calendarEventId"] = json!("different"),
             "missing link" => saved["calendarEventId"] = Value::Null,
             _ => {}
@@ -252,6 +257,12 @@ impl Effects for Phone {
         }
         match self.fault.get() {
             "create" => Err("calendar".into()),
+            "refresh on create" => {
+                let mut newer = row();
+                newer["calendarEventId"] = json!("rescheduled");
+                self.fetch(json!([newer]));
+                Ok(Some("new".into()))
+            }
             "empty" => Ok(None),
             "reset on create" => {
                 self.store.borrow_mut().reset();

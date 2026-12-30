@@ -141,17 +141,22 @@ struct Existing {
     delete: bool,
 }
 
+fn selected<'a>(store: &'a Collection, task: &str, companion: &str) -> Result<&'a Record, Stop> {
+    let mut matches = store.items.iter().filter(|row| row.0["id"] == task);
+    let row = matches.next().ok_or(Stop::Unavailable)?;
+    if matches.next().is_some()
+        || row.0["companionId"] != companion
+        || !task_key(task)
+        || !companion_key(companion)
+    {
+        return Err(Stop::Unavailable);
+    }
+    Ok(row)
+}
+
 impl Existing {
     fn read(store: &Collection, task: &str, companion: &str, delete: bool) -> Result<Self, Stop> {
-        let mut matches = store.items.iter().filter(|row| row.0["id"] == task);
-        let row = matches.next().ok_or(Stop::Unavailable)?;
-        if matches.next().is_some()
-            || row.0["companionId"] != companion
-            || !task_key(task)
-            || !companion_key(companion)
-        {
-            return Err(Stop::Unavailable);
-        }
+        let row = selected(store, task, companion)?;
         let text = |key: &str| row.0.get(key).and_then(Value::as_str).map(String::from);
         Ok(Self {
             task: task.to_owned(),
@@ -456,6 +461,23 @@ impl<E: Effects> Pending<'_, '_, E> {
         self.editor.start(action)
     }
 
+    fn check_link(row: &Record, old: Option<&str>) -> Result<(), Stop> {
+        if let Some(link) = row.0.get("calendarEventId").and_then(Value::as_str)
+            && !link.is_empty()
+            && Some(link) != old
+        {
+            return Err(check_calendar());
+        }
+        Ok(())
+    }
+
+    fn refreshed_occurrence(&self, task: &str, old: Option<&str>) -> Result<Record, Stop> {
+        let store = self.editor.tasks.borrow();
+        let row = selected(&store, task, &self.companion)?;
+        Self::check_link(row, old)?;
+        Ok(Record(row.0.clone()))
+    }
+
     async fn calendar(
         &self,
         record: &Record,
@@ -464,21 +486,37 @@ impl<E: Effects> Pending<'_, '_, E> {
     ) -> Result<Option<(Request, String, Change)>, Stop> {
         change.verify(self.editor)?;
         let id = record.0["id"].as_str().expect("verified task ID");
-        if let Some(old) = self
+        let old = self
             .existing
             .as_ref()
-            .and_then(|task| task.event.as_deref())
-        {
+            .and_then(|task| task.event.as_deref());
+        if old.is_none() && !self.form.sync_with_calendar {
+            change.finish(self.editor)?;
+            return Ok(None);
+        }
+
+        // A series refresh can return a different representation of the saved
+        // occurrence. Compare against what the user saw before the device call.
+        let refreshed;
+        let expected = if scope == Scope::This {
+            record
+        } else {
+            refreshed = self.refreshed_occurrence(id, old)?;
+            &refreshed
+        };
+        self.editor.unchanged(expected)?;
+        if let Some(old) = old {
             let removed = self.editor.effects.remove(old).await;
             change.verify(self.editor)?;
+            self.editor.unchanged(expected)?;
             if !matches!(removed, Ok(true)) {
                 return Err(self.editor.defer_reminders(record, old, &self.form, change));
             }
         }
+        // A successful removal confirms only the reminder from the original form.
+        Self::check_link(record, old)?;
         if !self.form.sync_with_calendar {
-            if self.existing.as_ref().is_some_and(|t| t.event.is_some()) {
-                self.editor.remember(id, None);
-            }
+            self.editor.remember(id, None);
             change.finish(self.editor)?;
             return Ok(None);
         }
@@ -488,6 +526,7 @@ impl<E: Effects> Pending<'_, '_, E> {
             .create(record, self.form.calendar_provider.as_deref())
             .await;
         change.verify(self.editor)?;
+        self.editor.unchanged(expected)?;
         let Some(event) = result
             .map_err(|message| self.alert(scope, message, true))?
             .filter(|e| !e.is_empty())

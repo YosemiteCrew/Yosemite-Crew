@@ -299,6 +299,90 @@ fn a_saved_form_cannot_be_submitted_again_after_calendar_failure_or_navigation()
     }
 }
 
+#[test]
+fn a_newer_series_link_prevents_the_old_calendar_edit() {
+    for (linked, sync) in [(true, false), (true, true), (false, true)] {
+        let phone = Phone::seeded(true, linked);
+        phone.fault.set("rescheduled series");
+        let editor = phone.editor();
+        let pending = editor.prepare(EDIT, form(sync)).unwrap();
+        let result = ready(pending.confirm(Scope::All, None, Back::Tasks));
+        assert!(matches!(result, Err(Stop::Alert { saved: true, .. })));
+        assert_eq!(phone.event(), "rescheduled");
+        assert_eq!(phone.log(), "PATCH refresh");
+        assert_eq!(ready(editor.retry_reminders()), Err(Stop::Unavailable));
+        assert_eq!(phone.profile.bytes(), [0]);
+    }
+}
+
+#[test]
+fn a_new_link_on_the_saved_task_survives_confirmation_of_the_old_removal() {
+    for (linked, sync, steps) in [
+        (true, false, "PATCH remove"),
+        (true, true, "PATCH remove"),
+        (false, true, "PATCH"),
+    ] {
+        let phone = Phone::seeded(false, linked);
+        phone.fault.set("newer response");
+        let editor = phone.editor();
+        let pending = editor.prepare(EDIT, form(sync)).unwrap();
+        let result = ready(pending.confirm(Scope::This, None, Back::Tasks));
+        assert_eq!(phone.event(), "rescheduled");
+        assert!(matches!(result, Err(Stop::Alert { saved: true, .. })));
+        assert_eq!(phone.log(), steps);
+        assert_eq!(ready(editor.retry_reminders()), Err(Stop::Unavailable));
+        assert_eq!(phone.profile.bytes(), [0]);
+    }
+}
+
+#[test]
+fn an_old_removal_cannot_clear_or_replace_the_refreshed_reminder() {
+    for series in [false, true] {
+        for sync in [false, true] {
+            let phone = Phone::seeded(series, true);
+            phone.fault.set("slow");
+            let editor = phone.editor();
+            let pending = editor.prepare(EDIT, form(sync)).unwrap();
+            let scope = if series { Scope::All } else { Scope::This };
+            let mut save = std::pin::pin!(pending.confirm(scope, None, Back::Tasks));
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(save.as_mut().poll(&mut cx).is_pending());
+            let mut newer = super::row();
+            newer["calendarEventId"] = super::json!("rescheduled");
+            phone.fetch(super::json!([newer]));
+            let outcome = save.as_mut().poll(&mut cx);
+            assert_eq!(phone.event(), "rescheduled");
+            assert_eq!(outcome, Poll::Ready(Err(Stop::Unavailable)));
+            let expected = if series {
+                "PATCH refresh remove"
+            } else {
+                "PATCH remove"
+            };
+            assert_eq!(phone.log(), expected);
+            assert_eq!(ready(editor.retry_reminders()), Err(Stop::Unavailable));
+            assert_eq!(phone.profile.bytes(), [0]);
+        }
+    }
+}
+
+#[test]
+fn an_older_calendar_reply_cannot_relink_a_rescheduled_task() {
+    let phone = Phone::seeded(false, false);
+    phone.fault.set("refresh on create");
+    let result = run(&phone, EDIT, form(true), Scope::This);
+    assert_eq!(phone.event(), "rescheduled");
+    assert_eq!(result, Err(Stop::Unavailable));
+    assert_eq!(phone.log(), "PATCH create");
+    let next = phone.profile.relaunch();
+    let editor = next.editor();
+    assert_eq!(
+        editor.reminder_review().unwrap().unwrap().message(),
+        MESSAGE
+    );
+    assert_eq!(ready(editor.retry_reminders()), Err(Stop::Unavailable));
+    assert!(next.log().is_empty());
+}
+
 #[cfg(unix)]
 #[path = "restart/directory.rs"]
 mod directory;

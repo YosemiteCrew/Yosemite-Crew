@@ -421,16 +421,25 @@ fn a_retry_requires_the_same_profile_before_touching_the_calendar() {
 #[test]
 fn relaunch_checks_the_restored_profile() {
     use super::{Back, Context, Waker};
-    use crate::account::{mounted as launch, profile, seed};
+    use crate::account::{mounted_as, profile, seed};
     use std::process::{Command, exit};
 
     const CHILD: &str = "YC_REMINDER_CHILD_PROFILE";
     const INTERRUPTED: i32 = 73;
+
+    // The parent assigned each directory its own sequence number before launch.
+    fn account(path: &std::path::Path) -> u32 {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let (_, number) = name.rsplit_once('-').unwrap();
+        number.parse::<u32>().unwrap() + 1
+    }
+
     if let Some(name) = std::env::var_os(CHILD) {
         let path = std::env::temp_dir().join(&name);
         assert_eq!(path.file_name(), Some(name.as_os_str()));
         assert!(name.as_encoded_bytes().starts_with(b"reminders-"));
-        let (_app, mount, _worker, owner) = launch();
+        let (mut app, mount, _worker, owner) = mounted_as(account(&path));
+        assert_eq!(app.update(profile(account(&path))).unwrap().mount, mount);
         let mut phone = Phone {
             task_mount: Some(mount),
             ..Phone::default()
@@ -462,18 +471,29 @@ fn relaunch_checks_the_restored_profile() {
     assert_eq!(status.code(), Some(INTERRUPTED));
     assert_eq!(fs::read(original.marker()).unwrap(), [0]);
 
-    let (mut app, mount, mut worker, first) = launch();
+    let owner_id = account(&original.0);
+    let other_id = account(&other.0);
+    assert_ne!(other_id, owner_id);
+    let (mut app, mount, mut worker, first) = mounted_as(other_id);
+    assert_eq!(app.update(profile(other_id)).unwrap().mount, mount);
     let mut second_phone = other.mount(Phone::default());
     second_phone.task_mount = Some(mount);
     let unrelated = first.editor(&second_phone).unwrap();
     assert!(unrelated.reminder_review().unwrap().is_none());
+    assert_eq!(fs::read(original.marker()).unwrap(), [0]);
 
-    let restored = app.update(profile(2)).unwrap();
+    let restored = app.update(profile(owner_id)).unwrap();
+    assert_eq!(
+        app.update(profile(account(&original.0))).unwrap().mount,
+        restored.mount
+    );
+    assert!(first.editor(&second_phone).is_none());
     let owner = worker
         .bind(app.task_binding(&restored.mount).unwrap())
         .unwrap();
     let mut phone = original.mount(Phone::default());
     phone.task_mount = Some(restored.mount);
+    assert!(first.editor(&phone).is_none());
     let editor = owner.editor(&phone).unwrap();
     let warning = editor.reminder_review().unwrap().unwrap();
     assert_eq!(warning.message(), MESSAGE);
@@ -484,7 +504,11 @@ fn relaunch_checks_the_restored_profile() {
     assert_eq!(stale.acknowledge(), Err(Stop::Unavailable));
     assert_eq!(fs::read(original.marker()).unwrap(), [0]);
 
-    let returned = app.update(profile(2)).unwrap();
+    let returned = app.update(profile(owner_id)).unwrap();
+    assert_eq!(
+        app.update(profile(account(&original.0))).unwrap().mount,
+        returned.mount
+    );
     let next = worker
         .bind(app.task_binding(&returned.mount).unwrap())
         .unwrap();
