@@ -238,6 +238,7 @@ fn main() -> ExitCode {
         Some("diff-coverage") => return diff_coverage::run(args),
         Some("lcov-check") => return lcov_check::run(args),
         Some("check-shards") => return coverage_shards::run(args),
+        Some("compare-coverage") => return merge_coverage::compare::run(args),
         Some("merge-coverage") => return merge_coverage::run(args),
         Some("doctor") if args.next().is_none() => {}
         _ => {

@@ -254,7 +254,32 @@ jobs:
             echo "No coverage floor configured for '$APP'. Add one to COVERAGE_FLOORS."
             exit 1
           fi
+          paired=$(mktemp -d "$RUNNER_TEMP/merger.XXXXXXXX")
+          trap 'rm -f -- "$paired/inputs" "$paired/coverage-final.json" "$paired/lcov.info" && rmdir -- "$paired"' EXIT
+          snapshot() (
+            shopt -s dotglob nullglob
+            [[ -d shards && ! -L shards ]] || return 1
+            local entry
+            local -a inputs=(shards/*)
+            if [[ ! -f shards/coverage-final.json ]]; then
+              for entry in "${inputs[@]}"; do
+                [[ -d "$entry" && ! -L "$entry" ]] || return 1
+                printf 'directory %s\n' "$entry"
+              done
+              inputs=(shards/*/*)
+            fi
+            (( ${#inputs[@]} > 0 )) || return 1
+            for entry in "${inputs[@]}"; do
+              [[ -f "$entry" && ! -L "$entry" ]] || return 1
+            done
+            shasum -a 256 "${inputs[@]}"
+          )
+          snapshot > "$paired/inputs"
           node scripts/ci/merge-coverage.mjs --shards shards --out merged --floor "$FLOOR"
+          snapshot | cmp "$paired/inputs" -
+          cargo xtask merge-coverage --shards shards --out "$paired" --floor "$FLOOR"
+          snapshot | cmp "$paired/inputs" -
+          cargo xtask compare-coverage merged "$paired"
 
       # The aggregate floor above is a whole-app number, so newly added uncovered
       # code is invisible against it until enough of it accumulates to move the

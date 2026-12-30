@@ -1,4 +1,6 @@
 //! Combine Istanbul shards by source range. Numeric IDs are local to each shard.
+pub(super) mod compare;
+
 use super::Object;
 use super::diff_coverage::{Floor, Unique};
 use serde::ser::{SerializeMap, Serializer};
@@ -36,7 +38,7 @@ impl Span {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 struct Function {
     name: String,
     loc: Span,
@@ -53,7 +55,7 @@ enum Arm {
     Unmapped(serde_json::Value),
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 struct Branch {
     loc: Span,
     locations: Vec<Arm>,
