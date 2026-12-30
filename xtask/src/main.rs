@@ -1,3 +1,6 @@
+mod diff_coverage;
+mod lcov_check;
+
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
@@ -229,9 +232,14 @@ fn doctor(input: &str) -> Result<u8, &'static str> {
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some("doctor".as_ref()) || args.next().is_some() {
-        eprintln!("Usage: cargo xtask doctor < receipt.json");
-        return ExitCode::from(2);
+    match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("diff-coverage") => return diff_coverage::run(args),
+        Some("lcov-check") => return lcov_check::run(args),
+        Some("doctor") if args.next().is_none() => {}
+        _ => {
+            eprintln!("Usage: cargo xtask doctor < receipt.json");
+            return ExitCode::from(2);
+        }
     }
     let mut input = String::new();
     let result = io::stdin()

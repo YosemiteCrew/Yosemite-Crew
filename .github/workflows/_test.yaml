@@ -270,11 +270,20 @@ jobs:
           # the base since it forked. --unified=0 emits no context lines, so every
           # '+' line in the output is genuinely an added line.
           git diff --unified=0 "${BASE_SHA}...${HEAD_SHA}" -- "$APP_DIR" > changed.diff
+          reports="$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$reports/node" "$reports/rust" && rmdir -- "$reports"' EXIT
           node scripts/ci/diff-coverage.mjs \
             --coverage merged/coverage-final.json \
             --diff changed.diff \
             --floor "$FLOOR" \
-            --app-dir "$APP_DIR"
+            --app-dir "$APP_DIR" | tee "$reports/node"
+          cargo xtask diff-coverage \
+            --coverage merged/coverage-final.json \
+            --diff changed.diff \
+            --floor "$FLOOR" \
+            --app-dir "$APP_DIR" > "$reports/rust"
+          test -s "$reports/node"
+          cmp -- "$reports/node" "$reports/rust"
 
       # istanbul writes SF: paths relative to the repo root. Sonar is given
       # projectBaseDir=<app dir>, so the app prefix has to come off or every path
@@ -288,7 +297,12 @@ jobs:
           set -euo pipefail
           sed -i "s#^SF:${GITHUB_WORKSPACE}/${APP_DIR}/#SF:#" merged/lcov.info
           sed -i "s#^SF:${APP_DIR}/#SF:#" merged/lcov.info
-          node scripts/ci/lcov-check.mjs --resolve "$APP_DIR" merged/lcov.info
+          reports="$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$reports/node" "$reports/rust" && rmdir -- "$reports"' EXIT
+          node scripts/ci/lcov-check.mjs --resolve "$APP_DIR" merged/lcov.info | tee "$reports/node"
+          cargo xtask lcov-check --resolve "$APP_DIR" merged/lcov.info > "$reports/rust"
+          test -s "$reports/node"
+          cmp -- "$reports/node" "$reports/rust"
 
       - name: Upload merged coverage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
