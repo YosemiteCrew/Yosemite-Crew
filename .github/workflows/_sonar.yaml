@@ -90,9 +90,10 @@ jobs:
             echo "$LCOV is missing or empty; the test stage did not produce coverage for this app."
             exit 1
           fi
-          # Sonar treats unresolvable coverage paths as 0% and passes its gate
-          # without complaint. Catch that here, before the scan.
-          node scripts/ci/lcov-check.mjs --resolve "$APP_DIR" "$LCOV"
+          report="$(mktemp "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$report"' EXIT
+          cargo xtask lcov-check --resolve "$APP_DIR" "$LCOV" | tee "$report"
+          test -s "$report"
 
       - name: Cache Sonar scanner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

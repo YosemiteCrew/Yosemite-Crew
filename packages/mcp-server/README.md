@@ -51,6 +51,12 @@ YC_API_KEY=yc_test_… node packages/mcp-server/dist/index.js
 
 Without a build step, `pnpm --filter @yosemitecrew/mcp-server run dev`.
 
+### Using the Rust executable
+
+The optional Rust executable uses the same tools and configuration. Before switching, check the address in your MCP client. The Rust executable requires HTTPS for a backend on another computer, including one on a private network. Local development on the same computer can keep the default address.
+
+If you currently use HTTP on a private network, ask the operator for an HTTPS address that your computer trusts. Update the address and confirm that the current client can list your practices. Then run `cargo install --locked --path crates/mcp-server` from the repository root. Set the client command to `yc-mcp`, clear the script arguments, and restart the client. Check the practice list again. You can restore the previous command and arguments while keeping the HTTPS address.
+
 ## Publishing
 
 npm staged publishing requires the package to exist in the registry. A

@@ -5,9 +5,10 @@ questions. Both live in `.github/workflows/_test.yaml`.
 
 ## Aggregate floor (`COVERAGE_FLOORS`)
 
-Enforced by `scripts/ci/merge-coverage.mjs` on every run. It merges the shard
-reports into one istanbul map and checks the whole-app percentage for each of
-statements, branches, functions and lines.
+After the planned shards are verified, `cargo xtask merge-coverage` combines
+their reports into one Istanbul map. It checks the app's percentages for
+statements, branches, functions and lines and verifies the JSON and LCOV
+reports against the merged counts.
 
 This is a regression tripwire for the app as a whole. It cannot detect untested
 code arriving in a single pull request: frontend measures around 98% against a
@@ -101,9 +102,8 @@ that the number only ever moves up.
 
 ### Running it locally
 
-The gate needs a merged coverage map, which `merge-coverage.mjs` writes next to
-`lcov.info` as `coverage-final.json`. A single unsharded run produces one
-directly:
+The added-line check reads `coverage-final.json`. The merger writes this map
+alongside `lcov.info`. A single unsharded run produces the map directly.
 
 ```sh
 pnpm --filter @yosemite-crew/desktop exec jest \

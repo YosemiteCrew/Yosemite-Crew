@@ -1,0 +1,2410 @@
+[
+  [
+    0,
+    {
+      "id": "i",
+      "organisationId": "a",
+      "name": "N",
+      "roomId": "r",
+      "size": "L",
+      "speciesConstraints": [" x ", "", " x "],
+      "capabilities": [" A ", " ", " A "],
+      "isActive": false,
+      "type": "ICU",
+      "availableNow": false,
+      "assignedSpecialiteis": [{ "id": " s ", "name": " S " }, {}],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": [" M ", " ", " M "],
+      "availabilityStartTime": "08",
+      "availabilityEndTime": "18",
+      "description": "D",
+      "code": "C"
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "name": "N",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "i" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": " s " },
+                { "url": "name", "valueString": " S " }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": " M " },
+            { "url": "day", "valueString": " " },
+            { "url": "day", "valueString": " M " }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "08"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "18"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": " A " },
+            { "url": "capability", "valueString": " " },
+            { "url": "capability", "valueString": " A " }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "C"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "D"
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "name": "N",
+      "organisationId": "a",
+      "code": "C",
+      "description": "D",
+      "type": "ICU",
+      "assignedSpecialiteis": [{ "id": "s", "name": "S" }],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["M", "", "M"],
+      "availabilityStartTime": "08",
+      "availabilityEndTime": "18",
+      "capabilities": ["A", "", "A"]
+    }
+  ],
+  [
+    0,
+    {},
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "CONSULTATION" }
+  ],
+  [
+    0,
+    { "id": null, "organisationId": "Organization/a", "name": null, "availableNow": 1 },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "name": null,
+      "identifier": [
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "Organization/a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "a", "code": "", "type": "CONSULTATION" }
+  ],
+  [
+    0,
+    { "type": "EXAM_ROOM" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "exam-room",
+              "display": "Exam Room"
+            }
+          ],
+          "text": "Exam Room"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "EXAM_ROOM" }
+  ],
+  [
+    0,
+    { "type": "TREATMENT" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "treatment",
+              "display": "Treatment"
+            }
+          ],
+          "text": "Treatment"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "TREATMENT" }
+  ],
+  [
+    0,
+    { "type": "SURGERY" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "surgery",
+              "display": "Surgery Room"
+            }
+          ],
+          "text": "Surgery Room"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "SURGERY" }
+  ],
+  [
+    0,
+    { "type": "DENTAL" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "dental",
+              "display": "Dental"
+            }
+          ],
+          "text": "Dental"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "DENTAL" }
+  ],
+  [
+    0,
+    { "type": "IMAGING" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "imaging",
+              "display": "Imaging"
+            }
+          ],
+          "text": "Imaging"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "IMAGING" }
+  ],
+  [
+    0,
+    { "type": "WAITING" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "waiting",
+              "display": "Waiting Area"
+            }
+          ],
+          "text": "Waiting Area"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "WAITING" }
+  ],
+  [
+    0,
+    { "type": "GROOMING" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "grooming",
+              "display": "Grooming"
+            }
+          ],
+          "text": "Grooming"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "GROOMING" }
+  ],
+  [
+    0,
+    { "type": "ICU" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "ICU" }
+  ],
+  [
+    0,
+    { "type": "INPATIENT" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "inpatient",
+              "display": "Inpatient"
+            }
+          ],
+          "text": "Inpatient"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "INPATIENT" }
+  ],
+  [
+    0,
+    { "type": "ISOLATION" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "isolation",
+              "display": "Isolation"
+            }
+          ],
+          "text": "Isolation"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "ISOLATION" }
+  ],
+  [
+    0,
+    { "type": "BOARDING" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "boarding",
+              "display": "Boarding"
+            }
+          ],
+          "text": "Boarding"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "BOARDING" }
+  ],
+  [
+    0,
+    { "type": "RECEPTION" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "reception",
+              "display": "Reception"
+            }
+          ],
+          "text": "Reception"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "RECEPTION" }
+  ],
+  [
+    0,
+    { "type": "CONSULTATION" },
+    {
+      "resourceType": "Location",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "consultation",
+              "display": "Consultation Room"
+            }
+          ],
+          "text": "Consultation Room"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "CONSULTATION" }
+  ],
+  [
+    0,
+    {
+      "id": "i",
+      "name": "N",
+      "organisationId": "a",
+      "code": "C",
+      "description": "D",
+      "type": "ICU",
+      "assignedSpecialiteis": [{ "id": "s", "name": "S" }],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["M", "", "M"],
+      "availabilityStartTime": "08",
+      "availabilityEndTime": "18",
+      "capabilities": ["A", "", "A"]
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "name": "N",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "i" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "s" },
+                { "url": "name", "valueString": "S" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": "M" },
+            { "url": "day", "valueString": "M" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "08"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "18"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": "A" },
+            { "url": "capability", "valueString": "A" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "C"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "D"
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "name": "N",
+      "organisationId": "a",
+      "code": "C",
+      "description": "D",
+      "type": "ICU",
+      "assignedSpecialiteis": [{ "id": "s", "name": "S" }],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["M", "M"],
+      "availabilityStartTime": "08",
+      "availabilityEndTime": "18",
+      "capabilities": ["A", "A"]
+    },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "name": "N",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "i" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": " s " },
+                { "url": "name", "valueString": " S " }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": " M " },
+            { "url": "day", "valueString": " " },
+            { "url": "day", "valueString": " M " }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "08"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "18"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": " A " },
+            { "url": "capability", "valueString": " " },
+            { "url": "capability", "valueString": " A " }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "C"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "D"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": " s " },
+                { "url": "name", "valueString": " S " }
+              ]
+            }
+          ],
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ],
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true,
+          "valueString": "bad",
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": " M " },
+            { "url": "day", "valueString": " " },
+            { "url": "day", "valueString": " M " }
+          ],
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": " A " },
+            { "url": "capability", "valueString": " " },
+            { "url": "capability", "valueString": " A " }
+          ],
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        }
+      ]
+    }
+  ],
+  [
+    0,
+    {
+      "id": "i",
+      "name": 4,
+      "organisationId": "a",
+      "code": 23,
+      "description": 23,
+      "type": "ICU",
+      "assignedSpecialiteis": [{ "id": "s", "name": "S" }],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availableNow": 0,
+      "availabilityMode": 23,
+      "availabilityDays": ["M", "", "M"],
+      "availabilityStartTime": 23,
+      "availabilityEndTime": 23,
+      "capabilities": ["A", "", "A"]
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "name": 4,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "i" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "s" },
+                { "url": "name", "valueString": "S" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": "M" },
+            { "url": "day", "valueString": "M" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": "A" },
+            { "url": "capability", "valueString": "A" }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": 23
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "name": 4,
+      "organisationId": "a",
+      "code": 23,
+      "description": 23,
+      "type": "ICU",
+      "assignedSpecialiteis": [{ "id": "s", "name": "S" }],
+      "assignedStaffs": [{ "id": "t", "name": "T" }],
+      "availabilityMode": 23,
+      "availabilityDays": ["M", "M"],
+      "availabilityStartTime": 23,
+      "availabilityEndTime": 23,
+      "capabilities": ["A", "A"]
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "name": 4,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "i" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": " s " },
+                { "url": "name", "valueString": " S " }
+              ]
+            }
+          ],
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "t" },
+                { "url": "name", "valueString": "T" }
+              ]
+            }
+          ],
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [
+            { "url": "day", "valueString": " M " },
+            { "url": "day", "valueString": " " },
+            { "url": "day", "valueString": " M " }
+          ],
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [
+            { "url": "capability", "valueString": " A " },
+            { "url": "capability", "valueString": " " },
+            { "url": "capability", "valueString": " A " }
+          ],
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        }
+      ]
+    }
+  ],
+  [
+    0,
+    { "id": "", "name": "", "organisationId": "a", "code": "", "type": "CONSULTATION" },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "name": "",
+      "identifier": [
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "consultation",
+              "display": "Consultation Room"
+            }
+          ],
+          "text": "Consultation Room"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "a", "code": "", "type": "CONSULTATION" },
+    {
+      "resourceType": "Location",
+      "extension": null,
+      "type": [{ "coding": [{ "code": "unknown" }] }],
+      "managingOrganization": { "reference": " ﻿https://test/o/a " },
+      "partOf": { "reference": "Location/" }
+    }
+  ],
+  [
+    0,
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "CONSULTATION" },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "name": "",
+      "managingOrganization": { "reference": "", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "consultation",
+              "display": "Consultation Room"
+            }
+          ],
+          "text": "Consultation Room"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      }
+    },
+    { "id": "", "name": "", "organisationId": "", "code": "", "type": "CONSULTATION" },
+    { "resourceType": "Location", "managingOrganization": { "reference": " " } }
+  ],
+  [
+    1,
+    {
+      "id": "i",
+      "organisationId": "a",
+      "name": "N",
+      "roomId": "r",
+      "size": "L",
+      "speciesConstraints": [" x ", "", " x "],
+      "capabilities": [" A ", " ", " A "],
+      "isActive": false,
+      "displayName": "U",
+      "isOccupied": false,
+      "unitGroupId": "g",
+      "code": "Z"
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "i" }
+      ],
+      "name": "U",
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": "Z"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": "g"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-occupied",
+          "valueBoolean": false
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "unitGroupId": "g",
+      "code": "Z",
+      "displayName": "U",
+      "size": "L",
+      "speciesConstraints": ["x", "x"],
+      "isActive": false,
+      "isOccupied": false
+    }
+  ],
+  [
+    1,
+    {},
+    {
+      "resourceType": "Location",
+      "identifier": [{ "system": "http://example.org/fhir/NamingSystem/room-unit-id" }],
+      "managingOrganization": { "reference": "Organization/undefined" },
+      "partOf": { "reference": "Location/undefined" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        { "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code" },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "undefined",
+      "roomId": "undefined",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    }
+  ],
+  [
+    1,
+    { "id": null, "organisationId": "Organization/a", "name": null, "availableNow": 1 },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": null }
+      ],
+      "managingOrganization": { "reference": "Organization/Organization/a" },
+      "partOf": { "reference": "Location/undefined" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        { "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code" },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "a",
+      "roomId": "undefined",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    }
+  ],
+  [
+    1,
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "r",
+      "unitGroupId": "g",
+      "code": "Z",
+      "displayName": "U",
+      "size": "L",
+      "speciesConstraints": ["x", "x", "bad", "bad", "bad"],
+      "isActive": false,
+      "isOccupied": false
+    },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "" }
+      ],
+      "name": "U",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": "Z"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": "g"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "x"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "x"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-occupied",
+          "valueBoolean": false
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "r",
+      "unitGroupId": "g",
+      "code": "Z",
+      "displayName": "U",
+      "size": "L",
+      "speciesConstraints": ["x", "x", "bad", "bad", "bad"],
+      "isActive": false,
+      "isOccupied": false
+    },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "i" }
+      ],
+      "name": "U",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": "Z"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": "g"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-occupied",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": true,
+          "valueString": "bad",
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-occupied",
+          "valueBoolean": true,
+          "valueString": "bad",
+          "valueInteger": 42
+        }
+      ]
+    }
+  ],
+  [
+    1,
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "unitGroupId": 23,
+      "code": 23,
+      "displayName": 4,
+      "size": 23,
+      "isActive": 0,
+      "isOccupied": 0
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "i" }
+      ],
+      "name": 4,
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": 0
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "unitGroupId": 23,
+      "code": 23,
+      "displayName": 4,
+      "size": 23,
+      "isActive": 0
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "i" }
+      ],
+      "name": 4,
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-size",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-occupied",
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        }
+      ]
+    }
+  ],
+  [
+    1,
+    {
+      "id": "",
+      "organisationId": "a",
+      "roomId": "",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "" }
+      ],
+      "name": "",
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "a",
+      "roomId": "",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    },
+    {
+      "resourceType": "Location",
+      "extension": null,
+      "type": [{ "coding": [{ "code": "unknown" }] }],
+      "managingOrganization": { "reference": " ﻿https://test/o/a " },
+      "partOf": { "reference": "Location/" }
+    }
+  ],
+  [
+    1,
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-id", "value": "" }
+      ],
+      "name": "",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit",
+            "display": "Unit"
+          }
+        ],
+        "text": "Unit"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-code",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "",
+      "code": "",
+      "displayName": "",
+      "isActive": true
+    },
+    { "resourceType": "Location", "managingOrganization": { "reference": " " } }
+  ],
+  [
+    2,
+    {
+      "id": "i",
+      "organisationId": "a",
+      "name": "N",
+      "roomId": "r",
+      "size": "L",
+      "speciesConstraints": [" x ", "", " x "],
+      "capabilities": [" A ", " ", " A "],
+      "isActive": false,
+      "unitCount": 3
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "i" }
+      ],
+      "name": "N",
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 3
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " A "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " A "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": false
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "name": "N",
+      "size": "L",
+      "unitCount": 3,
+      "speciesConstraints": ["x", "x"],
+      "capabilities": ["A", "A"],
+      "isActive": false
+    }
+  ],
+  [
+    2,
+    {},
+    {
+      "resourceType": "Location",
+      "identifier": [{ "system": "http://example.org/fhir/NamingSystem/room-unit-group-id" }],
+      "managingOrganization": { "reference": "Organization/undefined" },
+      "partOf": { "reference": "Location/undefined" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        { "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count" },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "undefined",
+      "roomId": "undefined",
+      "name": "",
+      "unitCount": 0,
+      "isActive": true
+    }
+  ],
+  [
+    2,
+    { "id": null, "organisationId": "Organization/a", "name": null, "availableNow": 1 },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": null }
+      ],
+      "name": null,
+      "managingOrganization": { "reference": "Organization/Organization/a" },
+      "partOf": { "reference": "Location/undefined" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        { "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count" },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "a",
+      "roomId": "undefined",
+      "name": "",
+      "unitCount": 0,
+      "isActive": true
+    }
+  ],
+  [
+    2,
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "r",
+      "name": "N",
+      "size": "L",
+      "unitCount": 3,
+      "speciesConstraints": ["x", "x", "bad", "bad", "bad"],
+      "capabilities": ["A", "A", "bad", "bad", "bad"],
+      "isActive": false
+    },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "" }
+      ],
+      "name": "N",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 3
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "x"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "x"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "A"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "A"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": false
+        }
+      ]
+    },
+    {
+      "id": "",
+      "organisationId": "",
+      "roomId": "r",
+      "name": "N",
+      "size": "L",
+      "unitCount": 3,
+      "speciesConstraints": ["x", "x", "bad", "bad", "bad"],
+      "capabilities": ["A", "A", "bad", "bad", "bad"],
+      "isActive": false
+    },
+    {
+      "resourceType": "Location",
+      "id": null,
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "i" }
+      ],
+      "name": "N",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": "L"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 3
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": ""
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": " x "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " A "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": " A "
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 42,
+          "valueString": "bad",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": "bad",
+          "valueBoolean": true,
+          "valueInteger": 42
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": true,
+          "valueString": "bad",
+          "valueInteger": 42
+        }
+      ]
+    }
+  ],
+  [
+    2,
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "name": 4,
+      "size": 23,
+      "unitCount": "3",
+      "isActive": 0
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "i" }
+      ],
+      "name": 4,
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": 0
+        }
+      ]
+    },
+    {
+      "id": "i",
+      "organisationId": "a",
+      "roomId": "r",
+      "name": 4,
+      "size": 23,
+      "unitCount": "3",
+      "isActive": 0
+    },
+    {
+      "resourceType": "Location",
+      "id": "i",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "i" }
+      ],
+      "name": 4,
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/r" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-size",
+          "valueString": 23,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": "3",
+          "valueBoolean": 0,
+          "valueString": 23
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-species",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-capability",
+          "valueString": null,
+          "valueBoolean": 0,
+          "valueInteger": "3"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": 0,
+          "valueInteger": "3",
+          "valueString": 23
+        }
+      ]
+    }
+  ],
+  [
+    2,
+    { "id": "", "organisationId": "a", "roomId": "", "name": "", "unitCount": 0, "isActive": true },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "" }
+      ],
+      "name": "",
+      "managingOrganization": { "reference": "Organization/a" },
+      "partOf": { "reference": "Location/" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 0
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    { "id": "", "organisationId": "a", "roomId": "", "name": "", "unitCount": 0, "isActive": true },
+    {
+      "resourceType": "Location",
+      "extension": null,
+      "type": [{ "coding": [{ "code": "unknown" }] }],
+      "managingOrganization": { "reference": " ﻿https://test/o/a " },
+      "partOf": { "reference": "Location/" }
+    }
+  ],
+  [
+    2,
+    { "id": "", "organisationId": "", "roomId": "", "name": "", "unitCount": 0, "isActive": true },
+    {
+      "resourceType": "Location",
+      "id": "",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/room-unit-group-id", "value": "" }
+      ],
+      "name": "",
+      "managingOrganization": { "reference": "Organization/" },
+      "partOf": { "reference": "Location/" },
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/room-unit",
+            "code": "unit-group",
+            "display": "Unit Group"
+          }
+        ],
+        "text": "Unit Group"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-count",
+          "valueInteger": 0
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/room-unit-group-active",
+          "valueBoolean": true
+        }
+      ]
+    },
+    { "id": "", "organisationId": "", "roomId": "", "name": "", "unitCount": 0, "isActive": true },
+    { "resourceType": "Location", "managingOrganization": { "reference": " " } }
+  ]
+]

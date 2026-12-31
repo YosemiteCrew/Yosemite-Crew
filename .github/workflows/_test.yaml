@@ -174,12 +174,24 @@ jobs:
         if: ${{ !matrix.uses_jest }}
         run: pnpm --filter "${{ matrix.workspace }}" run test
 
+      - name: Record coverage shard identity
+        if: matrix.coverage
+        env:
+          APP_DIR: ${{ matrix.dir }}
+          LEG: ${{ toJSON(matrix) }}
+        run: |
+          set -euo pipefail
+          test -s "$APP_DIR/coverage/coverage-final.json"
+          printf '%s\n' "$LEG" > "$APP_DIR/coverage/shard.json"
+
       - name: Upload shard coverage
         if: matrix.coverage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: coverage-${{ matrix.app_key }}-shard-${{ matrix.shard }}
-          path: ${{ matrix.dir }}/coverage/coverage-final.json
+          path: |
+            ${{ matrix.dir }}/coverage/coverage-final.json
+            ${{ matrix.dir }}/coverage/shard.json
           if-no-files-found: error
           retention-days: 1
 
@@ -221,18 +233,64 @@ jobs:
         with:
           pattern: coverage-${{ matrix.app_key }}-shard-*
           path: shards
+          merge-multiple: false
+
+      - name: Check planned coverage shards
+        env:
+          APP: ${{ matrix.app_key }}
+          APP_DIR: ${{ matrix.dir }}
+          TEST_MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TEST_MATRIX" | cargo xtask check-shards "$APP" "$APP_DIR"
 
       - name: Merge shard reports and enforce the floor
         env:
           APP: ${{ matrix.app_key }}
+          FLOOR: ${{ fromJSON(env.COVERAGE_FLOORS)[matrix.app_key] }}
         run: |
           set -euo pipefail
-          FLOOR=$(printf '%s' "$COVERAGE_FLOORS" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s)[process.env.APP]??""))')
           if [ -z "$FLOOR" ]; then
             echo "No coverage floor configured for '$APP'. Add one to COVERAGE_FLOORS."
             exit 1
           fi
-          node scripts/ci/merge-coverage.mjs --shards shards --out merged --floor "$FLOOR"
+          if [[ -e merged || -L merged ]]; then
+            echo "Expected a fresh coverage output directory." >&2
+            exit 1
+          fi
+          stage=$(mktemp -d ./.coverage-merge.XXXXXXXX)
+          cleanup() {
+            local dir="$stage/report"
+            if [[ -d "$dir" && ! -L "$dir" ]]; then
+              rm -f -- "$dir/coverage-final.json" "$dir/lcov.info"
+              rmdir -- "$dir"
+            fi
+            rm -f -- "$stage/inputs"
+            rmdir -- "$stage"
+          }
+          trap cleanup EXIT
+          snapshot() (
+            shopt -s dotglob nullglob
+            [[ -d shards && ! -L shards ]] || return 1
+            local entry
+            local -a inputs=(shards/*)
+            if [[ ! -f shards/coverage-final.json ]]; then
+              for entry in "${inputs[@]}"; do
+                [[ -d "$entry" && ! -L "$entry" ]] || return 1
+                printf 'directory %s\n' "$entry"
+              done
+              inputs=(shards/*/*)
+            fi
+            (( ${#inputs[@]} > 0 )) || return 1
+            for entry in "${inputs[@]}"; do
+              [[ -f "$entry" && ! -L "$entry" ]] || return 1
+            done
+            shasum -a 256 "${inputs[@]}"
+          )
+          snapshot > "$stage/inputs"
+          cargo xtask merge-coverage --shards shards --out "$stage/report" --floor "$FLOOR"
+          snapshot | cmp "$stage/inputs" -
+          mv -- "$stage/report" merged
 
       # The aggregate floor above is a whole-app number, so newly added uncovered
       # code is invisible against it until enough of it accumulates to move the
@@ -270,17 +328,23 @@ jobs:
           # the base since it forked. --unified=0 emits no context lines, so every
           # '+' line in the output is genuinely an added line.
           git diff --unified=0 "${BASE_SHA}...${HEAD_SHA}" -- "$APP_DIR" > changed.diff
-          node scripts/ci/diff-coverage.mjs \
+          reports="$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$reports/node" "$reports/rust" && rmdir -- "$reports"' EXIT
+          node scripts/ci/diff-coverage.mjs --json \
             --coverage merged/coverage-final.json \
             --diff changed.diff \
             --floor "$FLOOR" \
-            --app-dir "$APP_DIR"
+            --app-dir "$APP_DIR" > "$reports/node"
+          cargo xtask diff-coverage --json \
+            --coverage merged/coverage-final.json \
+            --diff changed.diff \
+            --floor "$FLOOR" \
+            --app-dir "$APP_DIR" > "$reports/rust"
+          test -s "$reports/node"
+          cmp -- "$reports/node" "$reports/rust"
 
-      # istanbul writes SF: paths relative to the repo root. Sonar is given
-      # projectBaseDir=<app dir>, so the app prefix has to come off or every path
-      # fails to resolve and Sonar silently reports 0%. Both substitutions are
-      # anchored and idempotent, so they no-op on a report that is already
-      # app-relative.
+      # Strip the repository and app prefixes so each source resolves from the
+      # app directory. Already relative paths stay unchanged.
       - name: Normalise coverage paths
         env:
           APP_DIR: ${{ matrix.dir }}
@@ -288,7 +352,10 @@ jobs:
           set -euo pipefail
           sed -i "s#^SF:${GITHUB_WORKSPACE}/${APP_DIR}/#SF:#" merged/lcov.info
           sed -i "s#^SF:${APP_DIR}/#SF:#" merged/lcov.info
-          node scripts/ci/lcov-check.mjs --resolve "$APP_DIR" merged/lcov.info
+          report="$(mktemp "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$report"' EXIT
+          cargo xtask lcov-check --resolve "$APP_DIR" merged/lcov.info | tee "$report"
+          test -s "$report"
 
       - name: Upload merged coverage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

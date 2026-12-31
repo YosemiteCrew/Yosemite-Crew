@@ -1,0 +1,332 @@
+{
+  "starting": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "not-ready",
+        "engineReady": false,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 0,
+        "dirtyCounts": {},
+        "lastSyncTimestamps": {},
+        "lastError": null
+      },
+      "lastResults": []
+    },
+    "label": "Starting up"
+  },
+  "unavailable": {
+    "reply": {
+      "ok": false,
+      "error": "sync-not-ready",
+      "status": {
+        "state": "not-ready",
+        "engineReady": false,
+        "endpointConfigured": true,
+        "online": false,
+        "pendingMutations": 2,
+        "dirtyRows": 0,
+        "dirtyCounts": {},
+        "lastSyncTimestamps": {},
+        "lastError": null
+      }
+    },
+    "label": "Starting up · 2 changes waiting to sync"
+  },
+  "blocked": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "blocked",
+        "engineReady": true,
+        "endpointConfigured": false,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {},
+        "lastError": null
+      },
+      "lastResults": []
+    },
+    "label": "Waiting for sync endpoint"
+  },
+  "networkDown": {
+    "reply": {
+      "ok": false,
+      "error": "offline",
+      "status": {
+        "state": "blocked",
+        "engineReady": true,
+        "endpointConfigured": false,
+        "online": true,
+        "pendingMutations": 1,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {},
+        "lastError": null
+      }
+    },
+    "label": "Waiting for sync endpoint · 1 change waiting to sync"
+  },
+  "noEndpoint": {
+    "reply": {
+      "ok": false,
+      "results": [
+        {
+          "table": "mutations",
+          "pushed": 0,
+          "pulled": 0,
+          "errors": ["no sync endpoint configured"]
+        }
+      ],
+      "status": {
+        "state": "error",
+        "engineReady": true,
+        "endpointConfigured": false,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {
+          "mutations": 10
+        },
+        "lastError": "no sync endpoint configured"
+      },
+      "error": "no sync endpoint configured"
+    },
+    "label": "Last sync failed"
+  },
+  "offlineHistory": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "offline",
+        "engineReady": true,
+        "endpointConfigured": false,
+        "online": false,
+        "pendingMutations": 1,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {
+          "mutations": 10
+        },
+        "lastError": "no sync endpoint configured"
+      },
+      "lastResults": [
+        {
+          "table": "mutations",
+          "pushed": 0,
+          "pulled": 0,
+          "errors": ["no sync endpoint configured"]
+        }
+      ]
+    },
+    "label": "Offline · 1 change waiting to sync"
+  },
+  "pending": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "pending",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {},
+        "lastError": null
+      },
+      "lastResults": []
+    },
+    "label": "Pending local changes"
+  },
+  "refused": {
+    "reply": {
+      "ok": false,
+      "results": [
+        {
+          "table": "mutations",
+          "pushed": 0,
+          "pulled": 0,
+          "errors": ["Unknown server error"]
+        }
+      ],
+      "status": {
+        "state": "error",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {
+          "mutations": 10
+        },
+        "lastError": "Unknown server error"
+      },
+      "error": "Unknown server error"
+    },
+    "label": "Last sync failed"
+  },
+  "previousAttempt": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "error",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 1,
+        "dirtyCounts": {
+          "mutations": 1
+        },
+        "lastSyncTimestamps": {
+          "mutations": 15
+        },
+        "lastError": "Unknown server error"
+      },
+      "lastResults": [
+        {
+          "table": "mutations",
+          "pushed": 0,
+          "pulled": 0,
+          "errors": ["Unknown server error"]
+        }
+      ]
+    },
+    "label": "Last sync failed"
+  },
+  "confirmed": {
+    "reply": {
+      "ok": true,
+      "results": [
+        {
+          "table": "mutations",
+          "pushed": 1,
+          "pulled": 0,
+          "errors": []
+        }
+      ],
+      "status": {
+        "state": "idle",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 0,
+        "dirtyCounts": {
+          "mutations": 0
+        },
+        "lastSyncTimestamps": {
+          "mutations": 20
+        },
+        "lastError": null
+      }
+    },
+    "label": "Up to date"
+  },
+  "background": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "idle",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 0,
+        "dirtyRows": 0,
+        "dirtyCounts": {
+          "mutations": 0
+        },
+        "lastSyncTimestamps": {
+          "mutations": 30
+        },
+        "lastError": null
+      },
+      "lastResults": [
+        {
+          "table": "mutations",
+          "pushed": 1,
+          "pulled": 0,
+          "errors": []
+        }
+      ]
+    },
+    "label": "Up to date"
+  },
+  "queued": {
+    "reply": {
+      "ok": true,
+      "status": {
+        "state": "pending",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": true,
+        "pendingMutations": 2,
+        "dirtyRows": 0,
+        "dirtyCounts": {
+          "mutations": 0
+        },
+        "lastSyncTimestamps": {
+          "mutations": 30
+        },
+        "lastError": null
+      },
+      "lastResults": [
+        {
+          "table": "mutations",
+          "pushed": 1,
+          "pulled": 0,
+          "errors": []
+        }
+      ]
+    },
+    "label": "2 changes waiting to sync"
+  },
+  "daemonOffline": {
+    "reply": {
+      "ok": true,
+      "results": [
+        {
+          "table": "mutations",
+          "pushed": 0,
+          "pulled": 0,
+          "errors": []
+        }
+      ],
+      "status": {
+        "state": "offline",
+        "engineReady": true,
+        "endpointConfigured": true,
+        "online": false,
+        "pendingMutations": 0,
+        "dirtyRows": 0,
+        "dirtyCounts": {
+          "mutations": 0
+        },
+        "lastSyncTimestamps": {
+          "mutations": 30
+        },
+        "lastError": null
+      }
+    },
+    "label": "Offline"
+  }
+}

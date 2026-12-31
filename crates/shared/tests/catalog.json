@@ -1,0 +1,299 @@
+{
+  "product": {
+    "id": "set1",
+    "version": 7,
+    "organisationId": "practice",
+    "name": "Sample package",
+    "description": "",
+    "code": "PK-0001",
+    "kind": "PACKAGE",
+    "specialityId": "general",
+    "legacyServiceId": "service1",
+    "isActive": false,
+    "defaultPrice": {
+      "unitPrice": 0,
+      "defaultDiscountPercent": 0,
+      "maxDiscountPercent": 12.5
+    },
+    "bookable": {
+      "durationMinutes": 30,
+      "supportsOutpatient": false,
+      "supportsInpatient": true
+    },
+    "package": {
+      "leadCount": 1,
+      "supportCount": 0,
+      "additionalDiscountPercent": 5,
+      "grossAmount": 25,
+      "itemDiscountAmount": 2.5,
+      "additionalDiscountAmount": 1.125,
+      "breakdownItemCount": 2
+    },
+    "packageItems": [
+      {
+        "id": "first",
+        "childProductItemId": "sample1",
+        "quantity": 2,
+        "pricingMode": "OVERRIDE_PRICE",
+        "overridePrice": 12.5,
+        "discountPercent": 10,
+        "sortOrder": 7,
+        "isOptional": true,
+        "childProductCode": "CS-0001",
+        "childProductName": "Sample",
+        "childProductKind": "CONSULTATION",
+        "currency": "USD",
+        "grossAmount": 25,
+        "discountAmount": 2.5,
+        "finalAmount": 22.5
+      },
+      {
+        "id": "second",
+        "childProductItemId": "sample2",
+        "quantity": 1,
+        "pricingMode": "INCLUDED",
+        "overridePrice": null,
+        "discountPercent": null,
+        "sortOrder": 0,
+        "isOptional": false
+      }
+    ]
+  },
+  "service": {
+    "resourceType": "HealthcareService",
+    "id": "set1",
+    "active": false,
+    "meta": {
+      "versionId": "7",
+      "profile": ["https://yosemitecrew.com/fhir/StructureDefinition/catalog-healthcare-service"]
+    },
+    "identifier": [
+      {
+        "system": "https://yosemitecrew.com/fhir/NamingSystem/catalog-code",
+        "value": "PK-0001"
+      }
+    ],
+    "providedBy": {
+      "reference": "Organization/practice"
+    },
+    "name": "Sample package",
+    "comment": "",
+    "specialty": [
+      {
+        "coding": [
+          {
+            "system": "https://yosemite.health/fhir/CodeSystem/specialities",
+            "code": "general"
+          }
+        ]
+      }
+    ],
+    "extension": [
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-product-kind",
+        "valueString": "PACKAGE"
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-code",
+        "valueString": "PK-0001"
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-legacy-service-id",
+        "valueString": "service1"
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-unit-price",
+        "valueDecimal": 0
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-default-discount-percent",
+        "valueDecimal": 0
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-max-discount-percent",
+        "valueDecimal": 12.5
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-lead-count",
+        "valueInteger": 1
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-support-count",
+        "valueInteger": 0
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-additional-discount-percent",
+        "valueDecimal": 5
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-gross-amount",
+        "valueDecimal": 25
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item-discount-amount",
+        "valueDecimal": 2.5
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-additional-discount-amount",
+        "valueDecimal": 1.125
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-breakdown-item-count",
+        "valueInteger": 2
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-duration-minutes",
+        "valueInteger": 30
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-supports-outpatient",
+        "valueBoolean": false
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-supports-inpatient",
+        "valueBoolean": true
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item",
+        "extension": [
+          {
+            "url": "childProductItemId",
+            "valueString": "sample1"
+          },
+          {
+            "url": "childProductCode",
+            "valueString": "CS-0001"
+          },
+          {
+            "url": "childProductName",
+            "valueString": "Sample"
+          },
+          {
+            "url": "childProductKind",
+            "valueString": "CONSULTATION"
+          },
+          {
+            "url": "quantity",
+            "valueInteger": 2
+          },
+          {
+            "url": "pricingMode",
+            "valueString": "OVERRIDE_PRICE"
+          },
+          {
+            "url": "overridePrice",
+            "valueDecimal": 12.5
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item-discount-percent",
+            "valueDecimal": 10
+          },
+          {
+            "url": "currency",
+            "valueString": "USD"
+          },
+          {
+            "url": "grossAmount",
+            "valueDecimal": 25
+          },
+          {
+            "url": "discountAmount",
+            "valueDecimal": 2.5
+          },
+          {
+            "url": "finalAmount",
+            "valueDecimal": 22.5
+          },
+          {
+            "url": "sortOrder",
+            "valueInteger": 7
+          },
+          {
+            "url": "isOptional",
+            "valueBoolean": true
+          }
+        ]
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/catalog-package-item",
+        "extension": [
+          {
+            "url": "childProductItemId",
+            "valueString": "sample2"
+          },
+          {
+            "url": "quantity",
+            "valueInteger": 1
+          },
+          {
+            "url": "pricingMode",
+            "valueString": "INCLUDED"
+          },
+          {
+            "url": "sortOrder",
+            "valueInteger": 0
+          },
+          {
+            "url": "isOptional",
+            "valueBoolean": false
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "organisationId": "practice",
+    "name": "Sample package",
+    "description": "",
+    "code": "PK-0001",
+    "kind": "PACKAGE",
+    "specialityId": "general",
+    "legacyServiceId": "service1",
+    "isActive": false,
+    "price": {
+      "unitPrice": 0,
+      "defaultDiscountPercent": 0,
+      "maxDiscountPercent": 12.5
+    },
+    "bookable": {
+      "id": "",
+      "productItemId": "set1",
+      "durationMinutes": 30,
+      "supportsOutpatient": false,
+      "supportsInpatient": true
+    },
+    "package": {
+      "leadCount": 1,
+      "supportCount": 0,
+      "additionalDiscountPercent": 5,
+      "grossAmount": 25,
+      "itemDiscountAmount": 2.5,
+      "additionalDiscountAmount": 1.125,
+      "breakdownItemCount": 2
+    },
+    "packageItems": [
+      {
+        "id": "package-item-1",
+        "packageId": "",
+        "childProductItemId": "sample1",
+        "quantity": 2,
+        "pricingMode": "OVERRIDE_PRICE",
+        "overridePrice": 12.5,
+        "discountPercent": 10,
+        "sortOrder": 7,
+        "isOptional": true
+      },
+      {
+        "id": "package-item-2",
+        "packageId": "",
+        "childProductItemId": "sample2",
+        "quantity": 1,
+        "pricingMode": "INCLUDED",
+        "overridePrice": null,
+        "discountPercent": null,
+        "sortOrder": 0,
+        "isOptional": false
+      }
+    ]
+  }
+}

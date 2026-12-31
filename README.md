@@ -361,6 +361,7 @@ Contribution requirements: [engineering standards](./docs/engineering-standards.
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [Developer documentation](./apps/frontend/content/docs)                           | Platform and API documentation, served by the web app at `/docs` |
 | [Current capabilities](./docs/current-capabilities.md)                            | Shipped product surfaces and links to their source and guides    |
+| [Product map](./docs/product-map.md)                                              | Product pillars, available features, proposals and Rust adoption |
 | [User skills](#skills-for-users)                                                  | Standalone workflows for buyers, practice teams, and pet owners  |
 | [Database guide](./packages/database/README.md)                                   | Prisma setup, migrations, and existing-database precautions      |
 | [MCP server guide](./packages/mcp-server/README.md)                               | Optional read-only developer API tools                           |

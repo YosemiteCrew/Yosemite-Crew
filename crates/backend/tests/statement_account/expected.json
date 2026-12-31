@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "client": {
+    "id": "p",
+    "firstName": "Pat",
+    "lastName": null,
+    "email": "p@example.invalid"
+  },
+  "period": {
+    "start": "2024-02-01T00:00:00.000Z",
+    "end": "2024-03-01T00:00:00.000Z"
+  },
+  "generatedAt": "2024-04-01T00:00:00.000Z",
+  "currencies": [
+    {
+      "currency": "usd",
+      "openingBalance": 0,
+      "closingBalance": 34.88,
+      "entries": [
+        {
+          "id": "invoice:i:revision:9007199254740995",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-02T00:00:00.000Z",
+          "kind": "INVOICE",
+          "direction": "DEBIT",
+          "amount": 50
+        },
+        {
+          "id": "payment:p1",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-03T00:00:00.000Z",
+          "kind": "PAYMENT",
+          "direction": "CREDIT",
+          "amount": 10.12
+        },
+        {
+          "id": "invoice:i:refund:r1",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-05T00:00:00.000Z",
+          "kind": "INVOICE",
+          "direction": "CREDIT",
+          "amount": 3
+        },
+        {
+          "id": "refund:r1",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-05T00:00:00.000Z",
+          "kind": "REFUND",
+          "direction": "DEBIT",
+          "amount": 3
+        },
+        {
+          "id": "credit-note:v",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-09T00:00:00.000Z",
+          "kind": "CREDIT_NOTE",
+          "direction": "CREDIT",
+          "amount": 2
+        },
+        {
+          "id": "credit-note-void:v",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-10T00:00:00.000Z",
+          "kind": "CREDIT_NOTE_VOID",
+          "direction": "DEBIT",
+          "amount": 2
+        },
+        {
+          "id": "credit-note:n",
+          "invoiceId": "i",
+          "occurredAt": "2024-02-11T00:00:00.000Z",
+          "kind": "CREDIT_NOTE",
+          "direction": "CREDIT",
+          "amount": 5
+        }
+      ],
+      "aging": {
+        "current": 0,
+        "days1To30": 34.88,
+        "days31To60": 0,
+        "days61To90": 0,
+        "days91Plus": 0,
+        "totalOutstanding": 34.88
+      }
+    }
+  ]
+}

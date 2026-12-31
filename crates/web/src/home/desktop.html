@@ -1,0 +1,111 @@
+<div class="OperationsWrapper">
+  <div class="TitleContainer dev-home-head">
+    <div class="dev-portal-intro">
+      <h1 class="dev-greet-name text-text-primary font-newsreader">
+        <span class="block italic-newsreader dev-greet-eyebrow">Welcome back,</span>{name}
+      </h1>
+      <p class="dev-hero-subtext">
+        Build, customise, and launch apps for the animal health ecosystem
+      </p>
+    </div>
+    <a
+      href="/developers/documentation"
+      aria-disabled="false"
+      class="min-h-10 px-[18px] yc-primary-button gap-[7px] flex items-center justify-center rounded-full! transition-[background-color] duration-200 ease-out text-center"
+      style="background-color: var(--cta); max-width: 180px"
+      ><span
+        class="inline-flex size-4 shrink-0 items-center justify-center text-current [&>svg]:h-4 [&>svg]:w-4"
+        >{book}</span
+      ><span>View docs</span></a
+    >
+  </div>
+  <section class="DevPortalHome">
+    <div class="dev-portal-hero">
+      <div class="dev-hero-copy yc-card-surface">
+        <span class="dev-badge text-caption-3">FHIR-NATIVE API</span>
+        <p class="dev-hero-headline text-text-primary">
+          One API for appointments, patients, and records. The same one the PIMS runs on.
+        </p>
+        <p class="dev-hero-subtext">
+          Access APIs, SDKs, and starter templates. Ship a plugin to every clinic on the platform,
+          or build your own surface on top.
+        </p>
+        <div class="dev-hero-actions">
+          <a
+            href="/developers/connect"
+            aria-disabled="false"
+            class="min-h-10 px-[18px] text-[13.5px] gap-[7px] flex items-center justify-center rounded-full! transition-all duration-200 ease-out font-semibold text-center font-satoshi border border-[var(--divider)]! text-[var(--ink-body)]! hover:text-[var(--blue-text)]! hover:border-[var(--blue)]!"
+            ><span>Connect a coding tool</span></a
+          >
+          <a
+            href="/developers/api-keys"
+            aria-disabled="false"
+            class="min-h-10 px-[18px] text-[13.5px] gap-[7px] flex items-center justify-center rounded-full! transition-all duration-200 ease-out font-semibold text-center font-satoshi border border-[var(--divider)]! text-[var(--ink-body)]! hover:text-[var(--blue-text)]! hover:border-[var(--blue)]!"
+            ><span>Create an API key</span></a
+          >
+          <a
+            href="/contact-us"
+            aria-disabled="false"
+            class="min-h-10 px-[18px] text-[13.5px] gap-[7px] flex items-center justify-center rounded-full! transition-all duration-200 ease-out font-semibold text-center font-satoshi border border-[var(--divider)]! text-[var(--ink-body)]! hover:text-[var(--blue-text)]! hover:border-[var(--blue)]!"
+            ><span>Contact support</span></a
+          >
+        </div>
+      </div>
+      <div class="dev-hero-card">
+        <h2 class="dev-status-title">Quick status</h2>
+        <ul>
+          <li>
+            <span class="dev-status-label">Portal access</span
+            ><strong class="dev-status-active"
+              ><span class="dev-dot" aria-hidden="true"></span>Active</strong
+            >
+          </li>
+          <li>
+            <span class="dev-status-label">Active API keys</span
+            ><strong class="dev-status-value dev-tabular">{keys}</strong>
+          </li>
+          <li>
+            <span class="dev-status-label">API calls this period</span
+            ><strong class="dev-status-value dev-tabular">{calls}</strong>
+          </li>
+          <li>
+            <span class="dev-status-label">Next step</span
+            ><strong class="dev-status-next">Browse documentation →</strong>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <div class="dev-portal-grid">
+      <div class="dev-portal-card yc-card-surface">
+        <div class="dev-card-head">
+          <h2 class="dev-card-title">Quick links</h2>
+          <span class="dev-card-pill secondary text-caption-3">Resources</span>
+        </div>
+        <div class="dev-links">
+          <a href="/developers/documentation" class="dev-link"
+            >{rocket}<span>Quickstart · first request in 5 minutes</span></a
+          >
+          <a href="/contact-us" class="dev-link">{people}<span>Partner with Yosemite Crew</span></a>
+          <a href="/privacy-policy" class="dev-link"
+            >{shield}<span>Security &amp; compliance</span></a
+          >
+          <a
+            href="https://github.com/YosemiteCrew"
+            target="_blank"
+            rel="noreferrer"
+            class="dev-link"
+            >{github}<span>github.com/YosemiteCrew</span></a
+          >
+        </div>
+      </div>
+      <div class="dev-portal-card yc-card-surface">
+        <div class="dev-card-head">
+          <h2 class="dev-card-title">Your API keys</h2>
+          <span class="dev-card-pill secondary text-caption-3">Access</span>
+        </div>
+        <p class="dev-plugin-desc">{description}</p>
+        <a href="/developers/api-keys" class="dev-card-action">{action}{arrow}</a>
+      </div>
+    </div>
+  </section>
+</div>

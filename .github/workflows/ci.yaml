@@ -113,6 +113,37 @@ jobs:
     if: needs.core.outputs.frontend == 'true'
     uses: ./.github/workflows/frontend-quality.yml
 
+  rust:
+    name: Rust compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+      RUST_TEST_THREADS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy llvm-tools-preview
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo install cargo-llvm-cov --locked --version '=0.9.4'
+      - name: Prepare PostgreSQL 17 for compatibility tests
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=postgresql-17.12.tar.bz2
+          curl --fail --silent --show-error --output "$archive" "https://ftp.postgresql.org/pub/source/v17.12/$archive"
+          echo "9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55  $archive" | sha256sum -c -
+          tar -xjf "$archive"
+          cd postgresql-17.12
+          ./configure --quiet --prefix="$RUNNER_TEMP/pg17" --without-readline --with-ssl=openssl
+          make --silent --jobs=2
+          make --silent install
+          "$RUNNER_TEMP/pg17/bin/pg_config" --version
+          echo "$RUNNER_TEMP/pg17/bin" >> "$GITHUB_PATH"
+      - run: cargo llvm-cov --locked --workspace --fail-under-lines 95 --fail-under-functions 95 --fail-under-regions 95
+
   mobile-version:
     name: Mobile version preflight
     # mobile-release.yml runs this same check, but only once a release tag has
@@ -195,7 +226,7 @@ jobs:
     # required on either ruleset" for some time after the switchover, which
     # points a reader at the opposite action.
     if: always()
-    needs: [core, test, migration, sonar, frontend-quality, mobile-version, story-coverage]
+    needs: [core, test, migration, sonar, frontend-quality, mobile-version, story-coverage, rust]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,0 +1,41 @@
+<div class="OperationsWrapper">
+  <div class="dev-ph">
+    <h1 class="dev-ph-greet">
+      <span class="dev-ph-greet-eyebrow">Welcome back,</span
+      ><span class="dev-ph-greet-name">{name}</span>
+    </h1>
+    <section class="dev-ph-status" aria-label="Platform status">
+      <div class="dev-ph-status-head">
+        <h2 class="dev-ph-status-title">Platform status</h2>
+        <span class="dev-ph-status-live dev-ph-status-live-{tone}"
+          ><span class="dev-ph-status-live-dot" aria-hidden="true"></span>{label}</span
+        >
+      </div>
+    </section>
+    <div class="dev-ph-tiles">
+      <a href="/developers/integrations" class="dev-ph-tile"
+        ><span class="dev-ph-tile-icon" aria-hidden="true">{cube}</span
+        ><span class="dev-ph-tile-title">Integrations</span
+        ><span class="dev-ph-tile-meta">Build and release</span></a
+      >
+      <a href="/developers/connect" class="dev-ph-tile"
+        ><span class="dev-ph-tile-icon" aria-hidden="true">{code}</span
+        ><span class="dev-ph-tile-title">Connect</span
+        ><span class="dev-ph-tile-meta">Guided tool setup</span></a
+      >
+      <a href="/developers/api-keys" class="dev-ph-tile"
+        ><span class="dev-ph-tile-icon" aria-hidden="true">{key}</span
+        ><span class="dev-ph-tile-title">API keys</span
+        ><span class="dev-ph-tile-meta">Create and revoke keys</span></a
+      >
+      <a href="/developers/billing" class="dev-ph-tile"
+        ><span class="dev-ph-tile-icon" aria-hidden="true">{card}</span
+        ><span class="dev-ph-tile-title">Billing</span
+        ><span class="dev-ph-tile-meta">Plan and API usage</span></a
+      >
+    </div>
+    <p class="dev-ph-note">
+      {monitor}The website builder is desktop-only. Docs read great here though.
+    </p>
+  </div>
+</div>

@@ -1,0 +1,480 @@
+{
+  "closed": {
+    "tabs": [
+      {
+        "id": "tab_3_102",
+        "title": "Loading...",
+        "url": "https://clinic.example/c",
+        "favicon": "",
+        "loading": true,
+        "pinned": true,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 102
+      },
+      {
+        "id": "tab_2_101",
+        "title": "Loading...",
+        "url": "https://clinic.example/b",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 101
+      },
+      {
+        "id": "tab_4_103",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 103
+      }
+    ],
+    "activeId": "tab_4_103",
+    "closedStack": [
+      {
+        "id": "tab_1_100",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "icon",
+        "loading": false,
+        "pinned": false,
+        "zoom": 1.25,
+        "error": null,
+        "offline": false,
+        "audible": true,
+        "muted": true,
+        "created": 100
+      }
+    ]
+  },
+  "reopened": {
+    "tabs": [
+      {
+        "id": "tab_3_102",
+        "title": "Loading...",
+        "url": "https://clinic.example/c",
+        "favicon": "",
+        "loading": true,
+        "pinned": true,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 102
+      },
+      {
+        "id": "tab_2_101",
+        "title": "Loading...",
+        "url": "https://clinic.example/b",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 101
+      },
+      {
+        "id": "tab_4_103",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 103
+      },
+      {
+        "id": "tab_5_104",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "icon",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1.25,
+        "error": null,
+        "offline": false,
+        "audible": true,
+        "muted": true,
+        "created": 104
+      }
+    ],
+    "activeId": "tab_5_104",
+    "closedStack": []
+  },
+  "saved": "{\"tabs\":[{\"title\":\"Loading...\",\"url\":\"https://clinic.example/c\",\"favicon\":\"\",\"pinned\":true,\"zoom\":1},{\"title\":\"Loading...\",\"url\":\"https://clinic.example/b\",\"favicon\":\"\",\"pinned\":false,\"zoom\":1},{\"title\":\"Café\",\"url\":\"https://clinic.example/visits\",\"favicon\":\"\",\"pinned\":false,\"zoom\":1},{\"title\":\"Café\",\"url\":\"https://clinic.example/visits\",\"favicon\":\"icon\",\"pinned\":false,\"zoom\":1.25}],\"activeId\":\"tab_5_104\"}",
+  "restored": {
+    "tabs": [
+      {
+        "id": "tab_restored_0",
+        "title": "Loading...",
+        "url": "https://clinic.example/c",
+        "favicon": "",
+        "loading": true,
+        "pinned": true,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 105
+      },
+      {
+        "id": "tab_restored_1",
+        "title": "Loading...",
+        "url": "https://clinic.example/b",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 105
+      },
+      {
+        "id": "tab_restored_2",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 105
+      },
+      {
+        "id": "tab_restored_3",
+        "title": "Café",
+        "url": "https://clinic.example/visits",
+        "favicon": "icon",
+        "loading": true,
+        "pinned": false,
+        "zoom": 1.25,
+        "error": null,
+        "offline": false,
+        "audible": false,
+        "muted": false,
+        "created": 105
+      }
+    ],
+    "activeId": "tab_restored_0",
+    "closedStack": []
+  },
+  "panes": [
+    {
+      "width": 1001,
+      "height": 801,
+      "isVertical": false,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 499,
+            "height": 761
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 500,
+            "y": 40,
+            "width": 501,
+            "height": 761
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 0,
+        "y": 40,
+        "width": 1001,
+        "height": 761
+      }
+    },
+    {
+      "width": 1000,
+      "height": 800,
+      "isVertical": true,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 379,
+            "height": 800
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 620,
+            "y": 0,
+            "width": 380,
+            "height": 800
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 240,
+        "y": 0,
+        "width": 760,
+        "height": 800
+      }
+    },
+    {
+      "width": 1,
+      "height": 39,
+      "isVertical": false,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 0,
+            "height": 0
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 1,
+            "height": 0
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 0,
+        "y": 40,
+        "width": 1,
+        "height": 0
+      }
+    },
+    {
+      "width": 239,
+      "height": 12,
+      "isVertical": true,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 0,
+            "height": 12
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 0,
+            "height": 12
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 240,
+        "y": 0,
+        "width": 0,
+        "height": 12
+      }
+    },
+    {
+      "width": 241,
+      "height": 1,
+      "isVertical": true,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 0,
+            "height": 1
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 1,
+            "height": 1
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 240,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "width": 0,
+      "height": 0,
+      "isVertical": false,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 0,
+            "height": 0
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 0,
+            "height": 0
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 0,
+        "y": 40,
+        "width": 0,
+        "height": 0
+      }
+    },
+    {
+      "width": 100,
+      "height": 40,
+      "isVertical": false,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 0,
+            "y": 40,
+            "width": 49,
+            "height": 0
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 50,
+            "y": 40,
+            "width": 50,
+            "height": 0
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 0,
+        "y": 40,
+        "width": 100,
+        "height": 0
+      }
+    },
+    {
+      "width": 1241,
+      "height": 900,
+      "isVertical": true,
+      "log": [
+        ["detach", "c"],
+        [
+          "bounds",
+          "a",
+          {
+            "x": 240,
+            "y": 0,
+            "width": 499,
+            "height": 900
+          }
+        ],
+        [
+          "bounds",
+          "b",
+          {
+            "x": 740,
+            "y": 0,
+            "width": 501,
+            "height": 900
+          }
+        ],
+        ["attach", "a"],
+        ["attach", "b"]
+      ],
+      "full": {
+        "x": 240,
+        "y": 0,
+        "width": 1001,
+        "height": 900
+      }
+    }
+  ]
+}

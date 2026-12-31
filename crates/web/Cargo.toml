@@ -1,0 +1,51 @@
+[package]
+name = "yc-web"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+url = "2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+yc-docs-search = { path = "../docs-search" }
+js-sys = "=0.3.108"
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-futures = "=0.4.81"
+web-sys = { version = "=0.3.108", features = [
+    "AbortController",
+    "AbortSignal",
+    "Document",
+    "DocumentFragment",
+    "DomTokenList",
+    "Element",
+    "Event",
+    "EventTarget",
+    "Headers",
+    "HtmlElement",
+    "HtmlInputElement",
+    "HtmlSelectElement",
+    "HtmlTemplateElement",
+    "KeyboardEvent",
+    "Location",
+    "MediaQueryList",
+    "MediaQueryListEvent",
+    "Navigator",
+    "Node",
+    "Performance",
+    "ReferrerPolicy",
+    "RequestCache",
+    "RequestCredentials",
+    "RequestInit",
+    "RequestRedirect",
+    "Response",
+    "Window",
+] }

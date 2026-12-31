@@ -1,0 +1,101 @@
+[
+  {
+    "name": "list_organizations",
+    "description": "List the veterinary practices this API key may read, with the role the key owner holds at each. Call this before any other tool: the organisation id it returns is the required input for them, and only practices with a currently active membership appear.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "get_usage",
+    "description": "Report this API key owner's call count and monthly quota for the current billing period. Needs no organisation and consumes no scope. Test-environment keys are never metered, so they report a count of zero.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "list_appointments",
+    "description": "List appointments for one practice, oldest first, with optional date-window and status filters. Results are paginated: when the response carries pagination.nextCursor there are more, and that value is the cursor for the next call.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "organisationId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The organisation (practice) to read. Call list_organizations first to discover the ids this key may use; it is not configured on the server and cannot be guessed."
+        },
+        "from": {
+          "description": "Only appointments on or after this ISO 8601 date-time.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Only appointments on or before this ISO 8601 date-time.",
+          "type": "string"
+        },
+        "status": {
+          "description": "Only appointments in this status.",
+          "type": "string",
+          "enum": [
+            "REQUESTED",
+            "UPCOMING",
+            "CHECKED_IN",
+            "IN_PROGRESS",
+            "COMPLETED",
+            "CANCELLED",
+            "NO_SHOW"
+          ]
+        },
+        "limit": {
+          "description": "Results per page, 1-100. Defaults to 50. Larger values are clamped, not rejected.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "description": "Opaque pagination cursor from the previous response's pagination.nextCursor. Omit for the first page; never construct one by hand.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["organisationId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "get_appointment",
+    "description": "Fetch one appointment by id, including the patient snapshot, lead clinician, room, timing and status. Returns not-found if the appointment belongs to a practice this key cannot read.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "organisationId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The organisation (practice) to read. Call list_organizations first to discover the ids this key may use; it is not configured on the server and cannot be guessed."
+        },
+        "appointmentId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The appointment id, as returned by list_appointments."
+        }
+      },
+      "required": ["organisationId", "appointmentId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

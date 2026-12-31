@@ -12,7 +12,12 @@
 // `pnpm run test:scripts` (which is what the _core CI stage runs).
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { evaluate, indexCoverage, lineHits, parseDiff } from './diff-coverage.mjs';
 
@@ -270,5 +275,160 @@ describe('evaluate', () => {
 
     assert.equal(result.total, 0);
     assert.equal(result.covered, 0);
+  });
+});
+
+describe('structured added-line report', () => {
+  it('retains the exact UTF-8 bytes and line outcomes regardless of diff order', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'diff-names-'));
+    const map = join(dir, 'map.json');
+    t.after(() => {
+      rmSync(map);
+      rmdirSync(dir);
+    });
+    writeFileSync(
+      map,
+      JSON.stringify({
+        'app/é.ts': entry({ 1: 0, 2: 1 }),
+        'app/e\u0301.ts': entry({ 1: 1 }),
+        'app/z.ts': entry({ 1: 0 }),
+        'app/a"b\\c ': entry({ 4: 1 }),
+        outside: entry({ 1: 0 }),
+      })
+    );
+    const quoted = '+++ "b/app/\\303\\251.ts"\tstamp\r\n@@ -0,0 +1,2 @@\r\n+++ source\r\n+yes\r\n';
+    const tail = [
+      'b/app/z.ts',
+      'b/app/e\u0301.ts',
+      '"b/app/a\\"b\\\\c "',
+      'b/app/未.ts',
+      'b/outside',
+    ].map((name) => '+++ ' + name + '\n@@ -0,0 +1 @@\n+x\n');
+    const run = (input, floor = '50') =>
+      spawnSync(
+        process.execPath,
+        [
+          fileURLToPath(new URL('./diff-coverage.mjs', import.meta.url)),
+          '--json',
+          '--coverage',
+          map,
+          '--diff',
+          '-',
+          '--app-dir',
+          'app',
+          '--floor',
+          floor,
+        ],
+        { input, encoding: 'utf8' }
+      );
+    const result = run(quoted + tail.join(''));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [
+      '50',
+      2,
+      4,
+      [
+        ['app/a"b\\c ', []],
+        ['app/e\u0301.ts', [[1, true]]],
+        ['app/z.ts', [[1, false]]],
+        [
+          'app/é.ts',
+          [
+            [1, false],
+            [2, true],
+          ],
+        ],
+        ['app/未.ts', null],
+      ],
+    ]);
+    const plain = quoted.replace('"b/app/\\303\\251.ts"', 'b/app/é.ts');
+    assert.equal(run(tail.reverse().join('') + plain).stdout, result.stdout);
+    const failed = run(quoted + tail.join(''), '50.01');
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /below the 50\.01% floor/);
+    assert.deepEqual(JSON.parse(run('').stdout), ['50', 0, 0, []]);
+    const malformed = run('+++ "b/app/\\400.ts"\n');
+    assert.equal(malformed.status, 1);
+    assert.match(malformed.stderr, /invalid post-image path/);
+  });
+
+  it('keeps the plain report readable and rejects incomplete command inputs', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'diff-text-'));
+    const map = join(dir, 'map.json');
+    const diff = join(dir, 'patch');
+    t.after(() => {
+      rmSync(map);
+      rmSync(diff);
+      rmdirSync(dir);
+    });
+    const cli = fileURLToPath(new URL('./diff-coverage.mjs', import.meta.url));
+    const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+    writeFileSync(map, JSON.stringify({ 'app/é.ts': entry({ 1: 0, 2: 0, 3: 1, 4: 0 }) }));
+    writeFileSync(diff, '+++ "b/app/\\303\\251.ts"\n@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d\n');
+    const args = ['--coverage', map, '--diff', diff, '--floor', '25'];
+    const plain = run(...args);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.equal(plain.stderr, '');
+    assert.equal(
+      plain.stdout,
+      '  MISS app/é.ts  (1/4)  uncovered: 1-2, 4\ndiff-coverage: 1/4 added executable lines covered (25%), floor 25%\n'
+    );
+    const absent = join(dir, 'missing');
+    for (const [parameters, reason] of [
+      [[], 'usage:'],
+      [['--missing', 'x'], 'unknown argument'],
+      [['--diff'], '--diff requires a value'],
+      [[...args, '--floor', '101'], 'bad floor value'],
+      [[...args, '--diff', absent], 'cannot read diff'],
+      [[...args, '--coverage', absent], 'cannot read coverage'],
+    ]) {
+      const error = run('--json', ...parameters);
+      assert.equal(error.status, 1);
+      assert.equal(error.stdout, '');
+      assert.ok(error.stderr.startsWith('diff-coverage: ' + reason), error.stderr);
+    }
+    writeFileSync(map, '{}');
+    const empty = run('--json', ...args);
+    assert.equal(empty.status, 1);
+    assert.match(empty.stderr, /contains no files/);
+  });
+
+  it('rejects malformed, colliding and ambiguous paths instead of excluding them', () => {
+    for (const name of [
+      '"b/a"b"',
+      '"b/\\303"',
+      '"b/\\400"',
+      'b/../app/a',
+      'b/app/./a',
+      'b/app//a',
+      'b//a',
+      '"b/\\000"',
+      '"b/unclosed',
+      '"b/\\x"',
+    ]) {
+      assert.throws(() => parseDiff('+++ ' + name + '\n@@ -0,0 +1 @@\n+x\n'));
+    }
+    for (const patch of [
+      '+++ b/x\n@@ bad',
+      '+++ b/x\n@@ -0,0 +1,2 @@\n+x\n',
+      '@@ -0,0 +1 @@\n+x\n',
+      '+++ b/a\n+outside',
+    ]) {
+      assert.throws(() => parseDiff(patch), /hunk|post-image/);
+    }
+    const hit = entry({ 1: 1 });
+    assert.throws(
+      () => indexCoverage({ '/here/a': hit, a: hit }, '/here'),
+      /duplicate coverage path/
+    );
+    const ambiguous = indexCoverage(
+      { '/one/app/é.ts': hit, '/two/app/é.ts': entry({ 1: 0 }) },
+      '/here'
+    );
+    assert.throws(() => ambiguous.get('app/é.ts'), /ambiguous coverage path/);
+    assert.equal(
+      indexCoverage({ 'app/é.ts': hit, '/two/app/é.ts': entry({ 1: 0 }) }, '/here').get('app/é.ts'),
+      hit
+    );
   });
 });

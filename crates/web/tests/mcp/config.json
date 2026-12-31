@@ -1,0 +1,182 @@
+[
+  [
+    "",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY npx -y @yosemitecrew/mcp-server"
+  ],
+  [
+    "/",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "/",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "/",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "/",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "/",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY npx -y @yosemitecrew/mcp-server"
+  ],
+  [
+    "https://practice.invalid/",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://practice.invalid\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://practice.invalid/",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\",\n          \"YC_API_BASE_URL\": \"https://practice.invalid\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://practice.invalid/",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://practice.invalid\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://practice.invalid/",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"-e\",\n        \"YC_API_BASE_URL\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "https://practice.invalid/",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY YC_API_BASE_URL=https://practice.invalid npx -y @yosemitecrew/mcp-server"
+  ],
+  [
+    "http://localhost:3000/api///",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"http://localhost:3000/api\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "http://localhost:3000/api///",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\",\n          \"YC_API_BASE_URL\": \"http://localhost:3000/api\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "http://localhost:3000/api///",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"http://localhost:3000/api\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "http://localhost:3000/api///",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"-e\",\n        \"YC_API_BASE_URL\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "http://localhost:3000/api///",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY YC_API_BASE_URL=http://localhost:3000/api npx -y @yosemitecrew/mcp-server"
+  ],
+  [
+    "https://example.invalid/ä",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://example.invalid/ä\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/ä",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\",\n          \"YC_API_BASE_URL\": \"https://example.invalid/ä\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/ä",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://example.invalid/ä\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/ä",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"-e\",\n        \"YC_API_BASE_URL\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/ä",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY YC_API_BASE_URL=https://example.invalid/ä npx -y @yosemitecrew/mcp-server"
+  ],
+  [
+    "https://example.invalid/a?b=1&c=2",
+    0,
+    "Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://example.invalid/a?b=1&c=2\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/a?b=1&c=2",
+    1,
+    "VS Code settings (settings.json)",
+    "{\n  \"mcp\": {\n    \"servers\": {\n      \"yosemite-crew\": {\n        \"command\": \"npx\",\n        \"args\": [\n          \"-y\",\n          \"@yosemitecrew/mcp-server\"\n        ],\n        \"env\": {\n          \"YC_API_KEY\": \"YOUR_API_KEY\",\n          \"YC_API_BASE_URL\": \"https://example.invalid/a?b=1&c=2\"\n        }\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/a?b=1&c=2",
+    2,
+    "Cursor settings (settings.json)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@yosemitecrew/mcp-server\"\n      ],\n      \"env\": {\n        \"YC_API_KEY\": \"YOUR_API_KEY\",\n        \"YC_API_BASE_URL\": \"https://example.invalid/a?b=1&c=2\"\n      }\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/a?b=1&c=2",
+    3,
+    "Docker-based config (for isolated environments)",
+    "{\n  \"mcpServers\": {\n    \"yosemite-crew\": {\n      \"command\": \"docker\",\n      \"args\": [\n        \"run\",\n        \"-i\",\n        \"--rm\",\n        \"-e\",\n        \"YC_API_KEY\",\n        \"-e\",\n        \"YC_API_BASE_URL\",\n        \"ghcr.io/yosemitecrew/mcp-server:latest\"\n      ]\n    }\n  }\n}"
+  ],
+  [
+    "https://example.invalid/a?b=1&c=2",
+    4,
+    "Direct npx command (for testing)",
+    "YC_API_KEY=YOUR_API_KEY YC_API_BASE_URL=https://example.invalid/a?b=1&c=2 npx -y @yosemitecrew/mcp-server"
+  ]
+]

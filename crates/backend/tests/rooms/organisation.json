@@ -1,0 +1,1546 @@
+[
+  [
+    2,
+    "",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    [
+      {
+        "resourceType": "Location",
+        "id": "s",
+        "name": "Beds",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "s" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "boarding",
+                "display": "Boarding"
+              }
+            ],
+            "text": "Boarding"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "beds"
+          }
+        ]
+      },
+      {
+        "resourceType": "Location",
+        "id": "z",
+        "name": "Clinic",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "z" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "dental",
+                "display": "Dental"
+              }
+            ],
+            "text": "Dental"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "clinic"
+          }
+        ]
+      },
+      {
+        "resourceType": "Location",
+        "id": "r",
+        "name": "Ward",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "icu",
+                "display": "ICU"
+              }
+            ],
+            "text": "ICU"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "ward"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "id": "s",
+        "organisationId": "a",
+        "name": "Beds",
+        "code": "beds",
+        "type": "BOARDING",
+        "occupancyStatus": "VACANT",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": true,
+        "totalUnits": 3,
+        "occupiedUnits": 0,
+        "vacantUnits": 3,
+        "occupancyDisplay": "Vacant (3)",
+        "unitGroups": [
+          {
+            "id": "h",
+            "name": "Other",
+            "size": null,
+            "unitCount": 3,
+            "occupiedCount": 0,
+            "vacantCount": 3,
+            "speciesConstraints": [],
+            "capabilities": [],
+            "isActive": true
+          }
+        ],
+        "units": []
+      },
+      {
+        "id": "z",
+        "organisationId": "a",
+        "name": "Clinic",
+        "code": "clinic",
+        "type": "DENTAL",
+        "occupancyStatus": "OCCUPIED",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": false,
+        "totalUnits": 0,
+        "occupiedUnits": 0,
+        "vacantUnits": 0,
+        "occupancyDisplay": "OCCUPIED",
+        "unitGroups": [],
+        "units": []
+      },
+      {
+        "id": "r",
+        "organisationId": "a",
+        "name": "Ward",
+        "code": "ward",
+        "type": "ICU",
+        "occupancyStatus": "VACANT",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": true,
+        "totalUnits": 2,
+        "occupiedUnits": 1,
+        "vacantUnits": 1,
+        "occupancyDisplay": "Vacant (1)",
+        "unitGroups": [
+          {
+            "id": "g",
+            "name": "Group",
+            "size": null,
+            "unitCount": 2,
+            "occupiedCount": 1,
+            "vacantCount": 1,
+            "speciesConstraints": [],
+            "capabilities": [],
+            "isActive": true
+          }
+        ],
+        "units": [
+          {
+            "id": "v",
+            "code": "D",
+            "displayName": "Alpha",
+            "size": null,
+            "speciesConstraints": [],
+            "isActive": true,
+            "isOccupied": false
+          },
+          {
+            "id": "u",
+            "code": "C",
+            "displayName": "Zulu",
+            "size": null,
+            "speciesConstraints": ["dog", "cat"],
+            "isActive": true,
+            "isOccupied": true
+          }
+        ]
+      }
+    ]
+  ],
+  [
+    3,
+    "r",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "ALL_DAY"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "ward"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "organisationId": "a",
+      "name": "Ward",
+      "code": "ward",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "assignedSpecialiteis": [],
+      "assignedStaffs": [],
+      "availableNow": true,
+      "availabilityMode": "ALL_DAY",
+      "availabilityDays": [],
+      "capabilities": [],
+      "isActive": true,
+      "totalUnits": 2,
+      "occupiedUnits": 1,
+      "vacantUnits": 1,
+      "occupancyDisplay": "Vacant (1)",
+      "unitGroups": [
+        {
+          "id": "g",
+          "name": "Group",
+          "size": null,
+          "unitCount": 2,
+          "occupiedCount": 1,
+          "vacantCount": 1,
+          "speciesConstraints": [],
+          "capabilities": [],
+          "isActive": true
+        }
+      ],
+      "units": [
+        {
+          "id": "v",
+          "code": "D",
+          "displayName": "Alpha",
+          "size": null,
+          "speciesConstraints": [],
+          "isActive": true,
+          "isOccupied": false
+        },
+        {
+          "id": "u",
+          "code": "C",
+          "displayName": "Zulu",
+          "size": null,
+          "speciesConstraints": ["dog", "cat"],
+          "isActive": true,
+          "isOccupied": true
+        }
+      ],
+      "occupancySource": "UNITS"
+    }
+  ],
+  [
+    4,
+    "",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "true" },
+    200,
+    [
+      {
+        "resourceType": "Location",
+        "id": "s",
+        "name": "Beds",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "s" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "boarding",
+                "display": "Boarding"
+              }
+            ],
+            "text": "Boarding"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "beds"
+          }
+        ]
+      },
+      {
+        "resourceType": "Location",
+        "id": "z",
+        "name": "Clinic",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "z" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "dental",
+                "display": "Dental"
+              }
+            ],
+            "text": "Dental"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "clinic"
+          }
+        ]
+      },
+      {
+        "resourceType": "Location",
+        "id": "r",
+        "name": "Ward",
+        "identifier": [
+          { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+          {
+            "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+            "value": "a"
+          }
+        ],
+        "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+                "code": "icu",
+                "display": "ICU"
+              }
+            ],
+            "text": "ICU"
+          }
+        ],
+        "physicalType": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+              "code": "ro",
+              "display": "Room"
+            }
+          ],
+          "text": "Room"
+        },
+        "extension": [
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+            "valueBoolean": true
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+            "valueString": "ALL_DAY"
+          },
+          {
+            "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+            "valueString": "ward"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "id": "s",
+        "organisationId": "a",
+        "name": "Beds",
+        "code": "beds",
+        "type": "BOARDING",
+        "occupancyStatus": "VACANT",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": true,
+        "totalUnits": 3,
+        "occupiedUnits": 0,
+        "vacantUnits": 3,
+        "occupancyDisplay": "Vacant (3)",
+        "unitGroups": [
+          {
+            "id": "h",
+            "name": "Other",
+            "size": null,
+            "unitCount": 3,
+            "occupiedCount": 0,
+            "vacantCount": 3,
+            "speciesConstraints": [],
+            "capabilities": [],
+            "isActive": true
+          }
+        ],
+        "units": []
+      },
+      {
+        "id": "z",
+        "organisationId": "a",
+        "name": "Clinic",
+        "code": "clinic",
+        "type": "DENTAL",
+        "occupancyStatus": "OCCUPIED",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": false,
+        "totalUnits": 0,
+        "occupiedUnits": 0,
+        "vacantUnits": 0,
+        "occupancyDisplay": "OCCUPIED",
+        "unitGroups": [],
+        "units": []
+      },
+      {
+        "id": "r",
+        "organisationId": "a",
+        "name": "Ward",
+        "code": "ward",
+        "type": "ICU",
+        "occupancyStatus": "VACANT",
+        "assignedSpecialiteis": [],
+        "assignedStaffs": [],
+        "availableNow": true,
+        "availabilityMode": "ALL_DAY",
+        "availabilityDays": [],
+        "capabilities": [],
+        "isActive": true,
+        "totalUnits": 2,
+        "occupiedUnits": 1,
+        "vacantUnits": 1,
+        "occupancyDisplay": "Vacant (1)",
+        "unitGroups": [
+          {
+            "id": "g",
+            "name": "Group",
+            "size": null,
+            "unitCount": 2,
+            "occupiedCount": 1,
+            "vacantCount": 1,
+            "speciesConstraints": [],
+            "capabilities": [],
+            "isActive": true
+          }
+        ],
+        "units": [
+          {
+            "id": "v",
+            "code": "D",
+            "displayName": "Alpha",
+            "size": null,
+            "speciesConstraints": [],
+            "isActive": true,
+            "isOccupied": false
+          }
+        ]
+      }
+    ]
+  ],
+  [
+    3,
+    "z",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "z",
+      "name": "Clinic",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "z" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "dental",
+              "display": "Dental"
+            }
+          ],
+          "text": "Dental"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "ALL_DAY"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "clinic"
+        }
+      ]
+    },
+    {
+      "id": "z",
+      "organisationId": "a",
+      "name": "Clinic",
+      "code": "clinic",
+      "type": "DENTAL",
+      "occupancyStatus": "OCCUPIED",
+      "assignedSpecialiteis": [],
+      "assignedStaffs": [],
+      "availableNow": true,
+      "availabilityMode": "ALL_DAY",
+      "availabilityDays": [],
+      "capabilities": [],
+      "isActive": false,
+      "totalUnits": 0,
+      "occupiedUnits": 0,
+      "vacantUnits": 0,
+      "occupancyDisplay": "OCCUPIED",
+      "unitGroups": [],
+      "units": [],
+      "occupancySource": "ROOM"
+    }
+  ],
+  [
+    0,
+    "",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU", "code": "ward" },
+    { "vacantOnly": "false" },
+    409,
+    { "message": "Room code must be unique within the organisation." },
+    null
+  ],
+  [
+    0,
+    "",
+    { "name": "$", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    400,
+    { "message": "Invalid character in name." },
+    null
+  ],
+  [
+    1,
+    "r",
+    {
+      "name": " Ward ",
+      "organisationId": "other",
+      "type": "ICU",
+      "description": " ICU ",
+      "assignedSpecialiteis": [{ "id": "sp", "name": "ignored" }],
+      "assignedStaffs": [{ "id": "staff", "name": "ignored" }],
+      "capabilities": [" Heat ", "Heat"],
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon", "Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30"
+    },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "sp" },
+                { "url": "name", "valueString": "Medicine" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "staff" },
+                { "url": "name", "valueString": "Alex Smith" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "organisationId": "a",
+      "name": "Ward",
+      "code": "ward",
+      "description": "ICU",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "availableNow": true,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30",
+      "capabilities": ["Heat"],
+      "isActive": true
+    }
+  ],
+  [
+    5,
+    "r",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "sp" },
+                { "url": "name", "valueString": "Medicine" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "staff" },
+                { "url": "name", "valueString": "Alex Smith" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "organisationId": "a",
+      "name": "Ward",
+      "code": "ward",
+      "description": "ICU",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30",
+      "capabilities": ["Heat"],
+      "isActive": true
+    }
+  ],
+  [
+    1,
+    "r",
+    { "name": "New Ward", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "New Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "sp" },
+                { "url": "name", "valueString": "Medicine" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "staff" },
+                { "url": "name", "valueString": "Alex Smith" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "new-ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "organisationId": "a",
+      "name": "New Ward",
+      "code": "new-ward",
+      "description": "ICU",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30",
+      "capabilities": ["Heat"],
+      "isActive": true
+    }
+  ],
+  [
+    3,
+    "r",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "New Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "sp" },
+                { "url": "name", "valueString": "Medicine" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "staff" },
+                { "url": "name", "valueString": "Alex Smith" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "new-ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "organisationId": "a",
+      "name": "New Ward",
+      "code": "new-ward",
+      "description": "ICU",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "assignedSpecialiteis": [{ "id": "sp", "name": "Medicine" }],
+      "assignedStaffs": [{ "id": "staff", "name": "Alex Smith" }],
+      "availableNow": false,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30",
+      "capabilities": ["Heat"],
+      "isActive": true,
+      "totalUnits": 2,
+      "occupiedUnits": 1,
+      "vacantUnits": 1,
+      "occupancyDisplay": "Vacant (1)",
+      "unitGroups": [
+        {
+          "id": "g",
+          "name": "Group",
+          "size": null,
+          "unitCount": 2,
+          "occupiedCount": 1,
+          "vacantCount": 1,
+          "speciesConstraints": [],
+          "capabilities": [],
+          "isActive": true
+        }
+      ],
+      "units": [
+        {
+          "id": "v",
+          "code": "D",
+          "displayName": "Alpha",
+          "size": null,
+          "speciesConstraints": [],
+          "isActive": true,
+          "isOccupied": false
+        },
+        {
+          "id": "u",
+          "code": "C",
+          "displayName": "Zulu",
+          "size": null,
+          "speciesConstraints": ["dog", "cat"],
+          "isActive": true,
+          "isOccupied": true
+        }
+      ],
+      "occupancySource": "UNITS"
+    }
+  ],
+  [
+    6,
+    "r",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    200,
+    {
+      "resourceType": "Location",
+      "id": "r",
+      "name": "New Ward",
+      "identifier": [
+        { "system": "http://example.org/fhir/NamingSystem/organisation-room-id", "value": "r" },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": false
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "new-ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    null
+  ],
+  [
+    0,
+    "",
+    {
+      "name": " Ward ",
+      "organisationId": "other",
+      "type": "ICU",
+      "description": " ICU ",
+      "assignedSpecialiteis": [{ "id": "sp", "name": "ignored" }],
+      "assignedStaffs": [{ "id": "staff", "name": "ignored" }],
+      "capabilities": [" Heat ", "Heat"],
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon", "Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30"
+    },
+    { "vacantOnly": "false" },
+    201,
+    {
+      "resourceType": "Location",
+      "id": "generated",
+      "name": "Ward",
+      "identifier": [
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-id",
+          "value": "generated"
+        },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-specialities",
+          "extension": [
+            {
+              "url": "speciality",
+              "extension": [
+                { "url": "id", "valueString": "sp" },
+                { "url": "name", "valueString": "Medicine" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-staffs",
+          "extension": [
+            {
+              "url": "staff",
+              "extension": [
+                { "url": "id", "valueString": "staff" },
+                { "url": "name", "valueString": "Alex Smith" }
+              ]
+            }
+          ]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "CUSTOM"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-days",
+          "extension": [{ "url": "day", "valueString": "Mon" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-start-time",
+          "valueString": "12:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-end-time",
+          "valueString": "15:30"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-capabilities",
+          "extension": [{ "url": "capability", "valueString": "Heat" }]
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "ward"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-description",
+          "valueString": "ICU"
+        }
+      ]
+    },
+    {
+      "id": "generated",
+      "organisationId": "a",
+      "name": "Ward",
+      "code": "ward",
+      "description": "ICU",
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "availableNow": true,
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30",
+      "capabilities": ["Heat"],
+      "isActive": true
+    }
+  ],
+  [
+    0,
+    "",
+    { "name": " Ward ", "organisationId": "other", "type": "ICU" },
+    { "vacantOnly": "false" },
+    201,
+    {
+      "resourceType": "Location",
+      "id": "generated",
+      "name": "Ward",
+      "identifier": [
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-id",
+          "value": "generated"
+        },
+        {
+          "system": "http://example.org/fhir/NamingSystem/organisation-room-organisation-id",
+          "value": "a"
+        }
+      ],
+      "managingOrganization": { "reference": "Organization/a", "type": "Organization" },
+      "type": [
+        {
+          "coding": [
+            {
+              "system": "http://example.org/fhir/CodeSystem/organisation-room-type",
+              "code": "icu",
+              "display": "ICU"
+            }
+          ],
+          "text": "ICU"
+        }
+      ],
+      "physicalType": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/location-physical-type",
+            "code": "ro",
+            "display": "Room"
+          }
+        ],
+        "text": "Room"
+      },
+      "extension": [
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-available-now",
+          "valueBoolean": true
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-availability-mode",
+          "valueString": "ALL_DAY"
+        },
+        {
+          "url": "https://yosemitecrew.com/fhir/StructureDefinition/organisation-room-code",
+          "valueString": "ward-2"
+        }
+      ]
+    },
+    {
+      "id": "generated",
+      "organisationId": "a",
+      "name": "Ward",
+      "code": "ward-2",
+      "description": null,
+      "type": "ICU",
+      "occupancyStatus": "VACANT",
+      "availableNow": true,
+      "availabilityMode": "ALL_DAY",
+      "availabilityDays": [],
+      "availabilityStartTime": null,
+      "availabilityEndTime": null,
+      "capabilities": [],
+      "isActive": true
+    }
+  ],
+  [
+    0,
+    "",
+    {
+      "name": " Ward ",
+      "organisationId": "other",
+      "type": "ICU",
+      "description": " ICU ",
+      "assignedSpecialiteis": [{ "id": "sp", "name": "ignored" }],
+      "assignedStaffs": [{ "id": "off", "name": "gone" }],
+      "capabilities": [" Heat ", "Heat"],
+      "availabilityMode": "CUSTOM",
+      "availabilityDays": ["Mon", "Mon"],
+      "availabilityStartTime": "12:30",
+      "availabilityEndTime": "15:30"
+    },
+    { "vacantOnly": "false" },
+    400,
+    { "message": "Staff must belong to the organisation: off" },
+    null
+  ]
+]

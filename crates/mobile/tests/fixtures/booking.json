@@ -1,0 +1,150 @@
+{
+  "data": {
+    "organisationId": "practice",
+    "patient": {
+      "id": "pet",
+      "name": "Milo",
+      "species": "Dog",
+      "breed": "Mixed",
+      "parent": {
+        "id": "owner",
+        "name": "Parent"
+      }
+    },
+    "lead": {
+      "id": "  doctor ",
+      "name": "Vet"
+    },
+    "appointmentType": {
+      "id": "consult",
+      "name": "Checkup",
+      "speciality": {
+        "id": "general-care",
+        "name": "General care"
+      }
+    },
+    "startTime": "2026-03-29T03:45:00+02:00",
+    "endTime": "2026-03-29T04:00:00+02:00",
+    "timeSlot": "03:45",
+    "durationMinutes": 15,
+    "status": "REQUESTED",
+    "isEmergency": false,
+    "concern": "Routine visit",
+    "appointmentKind": "OUTPATIENT",
+    "attachments": [
+      {
+        "key": "form",
+        "name": "Intake",
+        "contentType": "application/pdf"
+      }
+    ]
+  },
+  "resource": {
+    "resourceType": "Appointment",
+    "status": "REQUESTED",
+    "participant": [
+      {
+        "actor": {
+          "reference": "Patient/pet",
+          "display": "Milo"
+        },
+        "status": "accepted"
+      },
+      {
+        "actor": {
+          "reference": "RelatedPerson/owner",
+          "display": "Parent"
+        },
+        "status": "accepted"
+      },
+      {
+        "actor": {
+          "reference": "Organization/practice"
+        },
+        "status": "accepted"
+      },
+      {
+        "actor": {
+          "reference": "Practitioner/doctor",
+          "display": "Vet"
+        },
+        "status": "accepted",
+        "type": [
+          {
+            "coding": [
+              {
+                "code": "PPRF",
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                "display": "appointment lead"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "serviceType": [
+      {
+        "coding": [
+          {
+            "code": "consult",
+            "display": "Checkup",
+            "system": "http://example.org/appointment-types"
+          }
+        ],
+        "text": "Checkup"
+      }
+    ],
+    "specialty": [
+      {
+        "coding": [
+          {
+            "system": "http://yosemitecrew.com/fhir/specialty",
+            "code": "general-care",
+            "display": "General care"
+          }
+        ]
+      }
+    ],
+    "start": "2026-03-29T01:45:00.000Z",
+    "end": "2026-03-29T02:00:00.000Z",
+    "minutesDuration": 15,
+    "description": "Routine visit",
+    "extension": [
+      {
+        "id": "species",
+        "url": "http://hl7.org/fhir/animal-species",
+        "valueString": "Dog"
+      },
+      {
+        "id": "breed",
+        "url": "http://hl7.org/fhir/animal-breed",
+        "valueString": "Mixed"
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/appointment-is-emergency",
+        "valueBoolean": false
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/appointment-attachments",
+        "extension": [
+          {
+            "url": "key",
+            "valueString": "form"
+          },
+          {
+            "url": "name",
+            "valueString": "Intake"
+          },
+          {
+            "url": "contentType",
+            "valueString": "application/pdf"
+          }
+        ]
+      },
+      {
+        "url": "https://yosemitecrew.com/fhir/StructureDefinition/appointment-kind",
+        "valueString": "OUTPATIENT"
+      }
+    ]
+  }
+}
