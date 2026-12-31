@@ -5,7 +5,8 @@ const collectingCoverage = process.argv.includes("--coverage");
 module.exports = {
   preset: "ts-jest",
   testEnvironment: "node",
-  roots: ["<rootDir>/test"],
+  // Jest discovers untested files only inside these roots.
+  roots: ["<rootDir>/test", "<rootDir>/src"],
   testMatch: ["**/?(*.)+(spec|test).ts"],
   moduleFileExtensions: ["ts", "js", "json"],
   collectCoverageFrom: [
