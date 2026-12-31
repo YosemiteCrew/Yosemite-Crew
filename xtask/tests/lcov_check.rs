@@ -300,3 +300,32 @@ fn downloaded_reports_resolve_only_against_the_receiving_app() {
         f.run(&["lcov-check", "--resolve", other, &report], 1);
     }
 }
+
+#[test]
+fn an_unchanged_report_is_rechecked_against_the_current_sources() {
+    let f = Fixture::new();
+    let dir = f.0.join("app/coverage");
+    fs::create_dir(&dir).unwrap();
+    let second = f.0.join("app/src/b.ts");
+    fs::write(&second, "export const b = 2;\n").unwrap();
+    let data = concat!(
+        "SF:src/a.ts\nDA:1,1\nend_of_record\n",
+        "SF:src/b.ts\nDA:1,0\nend_of_record\n",
+        "SF:src/gone.ts\nDA:1,1\nend_of_record\n",
+    );
+    let original = f.0.join("merged.info");
+    fs::write(&original, data).unwrap();
+    let (out, _) = f.run(&["lcov-check", "--resolve", "app", "merged.info"], 0);
+    assert!(out.contains("resolved:       2 (66.7%)"));
+
+    let report = dir.join("lcov.info");
+    fs::copy(&original, &report).unwrap();
+    fs::remove_file(second).unwrap();
+    let (out, err) = f.run(
+        &["lcov-check", "--resolve", "app", "app/coverage/lcov.info"],
+        1,
+    );
+    assert!(out.contains("resolved:       1 (33.3%)"));
+    assert!(err.contains("First unresolved: src/b.ts, src/gone.ts"));
+    assert_eq!(fs::read_to_string(report).unwrap(), data);
+}

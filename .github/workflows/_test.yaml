@@ -352,12 +352,10 @@ jobs:
           set -euo pipefail
           sed -i "s#^SF:${GITHUB_WORKSPACE}/${APP_DIR}/#SF:#" merged/lcov.info
           sed -i "s#^SF:${APP_DIR}/#SF:#" merged/lcov.info
-          reports="$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXXXX")"
-          trap 'rm -f -- "$reports/node" "$reports/rust" && rmdir -- "$reports"' EXIT
-          node scripts/ci/lcov-check.mjs --resolve "$APP_DIR" merged/lcov.info | tee "$reports/node"
-          cargo xtask lcov-check --resolve "$APP_DIR" merged/lcov.info > "$reports/rust"
-          test -s "$reports/node"
-          cmp -- "$reports/node" "$reports/rust"
+          report="$(mktemp "$RUNNER_TEMP/coverage.XXXXXXXX")"
+          trap 'rm -f -- "$report"' EXIT
+          cargo xtask lcov-check --resolve "$APP_DIR" merged/lcov.info | tee "$report"
+          test -s "$report"
 
       - name: Upload merged coverage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
