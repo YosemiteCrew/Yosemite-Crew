@@ -82,3 +82,22 @@ fn a_disappearing_shard_cannot_be_treated_as_an_empty_directory_or_report() {
     assert!(read_shard(&absent, Path::new("."), &mut data).is_err());
     assert_eq!(data["a.ts"].statements[0].hits, 1);
 }
+
+#[test]
+fn matching_reports_must_also_match_the_merged_hits() {
+    let dir = std::env::temp_dir().join(format!("coverage-readback-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut expected = coverage();
+    let cwd = std::env::current_dir().unwrap();
+    write_reports(&dir, &expected).unwrap();
+    compare::verify_output(&expected, &dir, &cwd).unwrap();
+
+    // A second hit changes neither the covered lines nor the percentage.
+    expected.get_mut("a.ts").unwrap().statements[0].hits = 2;
+    let error = compare::verify_output(&expected, &dir, &cwd).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "coverage counters or locations differ: a.ts"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

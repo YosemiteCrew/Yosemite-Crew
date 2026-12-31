@@ -641,6 +641,7 @@ fn check(args: impl Iterator<Item = OsString>) -> Result<()> {
     let out = Path::new(&out);
     directory(out, true)?;
     let totals = write_reports(out, &map)?;
+    compare::verify_output(&map, out, &cwd).map_err(|e| e.to_string())?;
     println!(
         "merge-coverage: merged {} shard report(s), {} files",
         files.len(),

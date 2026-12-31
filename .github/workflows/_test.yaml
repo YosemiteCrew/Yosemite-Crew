@@ -247,9 +247,9 @@ jobs:
       - name: Merge shard reports and enforce the floor
         env:
           APP: ${{ matrix.app_key }}
+          FLOOR: ${{ fromJSON(env.COVERAGE_FLOORS)[matrix.app_key] }}
         run: |
           set -euo pipefail
-          FLOOR=$(printf '%s' "$COVERAGE_FLOORS" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s)[process.env.APP]??""))')
           if [ -z "$FLOOR" ]; then
             echo "No coverage floor configured for '$APP'. Add one to COVERAGE_FLOORS."
             exit 1
@@ -258,17 +258,15 @@ jobs:
             echo "Expected a fresh coverage output directory." >&2
             exit 1
           fi
-          paired=$(mktemp -d ./.coverage-merge.XXXXXXXX)
+          stage=$(mktemp -d ./.coverage-merge.XXXXXXXX)
           cleanup() {
-            local dir
-            for dir in "$paired/rust" "$paired/node"; do
-              if [[ -d "$dir" && ! -L "$dir" ]]; then
-                rm -f -- "$dir/coverage-final.json" "$dir/lcov.info"
-                rmdir -- "$dir"
-              fi
-            done
-            rm -f -- "$paired/inputs"
-            rmdir -- "$paired"
+            local dir="$stage/report"
+            if [[ -d "$dir" && ! -L "$dir" ]]; then
+              rm -f -- "$dir/coverage-final.json" "$dir/lcov.info"
+              rmdir -- "$dir"
+            fi
+            rm -f -- "$stage/inputs"
+            rmdir -- "$stage"
           }
           trap cleanup EXIT
           snapshot() (
@@ -289,13 +287,10 @@ jobs:
             done
             shasum -a 256 "${inputs[@]}"
           )
-          snapshot > "$paired/inputs"
-          cargo xtask merge-coverage --shards shards --out "$paired/rust" --floor "$FLOOR"
-          snapshot | cmp "$paired/inputs" -
-          node scripts/ci/merge-coverage.mjs --shards shards --out "$paired/node" --floor "$FLOOR"
-          snapshot | cmp "$paired/inputs" -
-          cargo xtask compare-coverage "$paired/rust" "$paired/node"
-          mv -- "$paired/rust" merged
+          snapshot > "$stage/inputs"
+          cargo xtask merge-coverage --shards shards --out "$stage/report" --floor "$FLOOR"
+          snapshot | cmp "$stage/inputs" -
+          mv -- "$stage/report" merged
 
       # The aggregate floor above is a whole-app number, so newly added uncovered
       # code is invisible against it until enough of it accumulates to move the

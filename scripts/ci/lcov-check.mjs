@@ -9,8 +9,7 @@
 // failure is invisible in the scanner's exit code and in the gate result, so it
 // is caught here instead, before the scan runs.
 //
-// Coverage floors are not enforced here; merge-coverage.mjs applies them to the
-// merged istanbul map, where a true statements count is available.
+// The aggregate floor uses the merged Istanbul map for exact statement counts.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolveWithin } from './safe-path.mjs';

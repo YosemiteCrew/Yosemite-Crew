@@ -5,13 +5,12 @@
 //   node scripts/ci/diff-coverage.mjs [--json] --coverage <coverage-final.json> \
 //                                     --diff <unified diff> --floor <pct> [--app-dir <dir>]
 //
-//   --coverage  merged istanbul coverage map (merge-coverage.mjs --out writes one)
+//   --coverage  merged Istanbul map produced by cargo xtask merge-coverage
 //   --diff      unified diff produced with --unified=0, or '-' to read stdin
 //   --floor     minimum share of added executable lines that must be covered
 //   --app-dir   restrict the gate to files under this directory
 //
-// Why this exists alongside the aggregate floor in merge-coverage.mjs: the
-// aggregate is a whole-repository number, so a new file lands as a rounding
+// The aggregate floor measures the whole app, so a new file lands as a rounding
 // error against tens of thousands of already-covered lines. frontend measures
 // ~98% against a floor of 80, which leaves eighteen points of slack for
 // uncovered code to accumulate in before anything fails; backend and mobile
@@ -266,7 +265,7 @@ function main() {
 
   // A diff that adds no executable lines - documentation, configuration, a pure
   // rename - has nothing to prove. Passing here is not a hole: the aggregate
-  // floor in merge-coverage.mjs still applies to the app as a whole.
+  // floor still applies to the app as a whole.
   if (result.total === 0) {
     log('diff-coverage: no added executable lines to measure, nothing to gate');
     return;

@@ -138,18 +138,23 @@ fn compare(args: impl Iterator<Item = OsString>) -> Result<usize> {
         return Err(Error::other("expected distinct report directories"));
     }
     let left = read(Path::new(left), &cwd)?;
-    let right = read(Path::new(right), &cwd)?;
+    verify_output(&left, Path::new(right), &cwd)?;
+    Ok(left.len())
+}
+
+pub(super) fn verify_output(left: &Coverage, dir: &Path, cwd: &Path) -> Result<()> {
+    let right = read(dir, cwd)?;
     if left.keys().ne(right.keys()) {
         return Err(Error::other("coverage sources differ"));
     }
-    for (path, file) in &left {
+    for (path, file) in left {
         if !equivalent(file, &right[path]) {
             return Err(Error::other(format!(
                 "coverage counters or locations differ: {path}"
             )));
         }
     }
-    Ok(left.len())
+    Ok(())
 }
 
 pub(crate) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
