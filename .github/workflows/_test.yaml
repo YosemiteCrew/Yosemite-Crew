@@ -254,8 +254,23 @@ jobs:
             echo "No coverage floor configured for '$APP'. Add one to COVERAGE_FLOORS."
             exit 1
           fi
-          paired=$(mktemp -d "$RUNNER_TEMP/merger.XXXXXXXX")
-          trap 'rm -f -- "$paired/inputs" "$paired/coverage-final.json" "$paired/lcov.info" && rmdir -- "$paired"' EXIT
+          if [[ -e merged || -L merged ]]; then
+            echo "Expected a fresh coverage output directory." >&2
+            exit 1
+          fi
+          paired=$(mktemp -d ./.coverage-merge.XXXXXXXX)
+          cleanup() {
+            local dir
+            for dir in "$paired/rust" "$paired/node"; do
+              if [[ -d "$dir" && ! -L "$dir" ]]; then
+                rm -f -- "$dir/coverage-final.json" "$dir/lcov.info"
+                rmdir -- "$dir"
+              fi
+            done
+            rm -f -- "$paired/inputs"
+            rmdir -- "$paired"
+          }
+          trap cleanup EXIT
           snapshot() (
             shopt -s dotglob nullglob
             [[ -d shards && ! -L shards ]] || return 1
@@ -275,11 +290,12 @@ jobs:
             shasum -a 256 "${inputs[@]}"
           )
           snapshot > "$paired/inputs"
-          node scripts/ci/merge-coverage.mjs --shards shards --out merged --floor "$FLOOR"
+          cargo xtask merge-coverage --shards shards --out "$paired/rust" --floor "$FLOOR"
           snapshot | cmp "$paired/inputs" -
-          cargo xtask merge-coverage --shards shards --out "$paired" --floor "$FLOOR"
+          node scripts/ci/merge-coverage.mjs --shards shards --out "$paired/node" --floor "$FLOOR"
           snapshot | cmp "$paired/inputs" -
-          cargo xtask compare-coverage merged "$paired"
+          cargo xtask compare-coverage "$paired/rust" "$paired/node"
+          mv -- "$paired/rust" merged
 
       # The aggregate floor above is a whole-app number, so newly added uncovered
       # code is invisible against it until enough of it accumulates to move the
@@ -332,11 +348,8 @@ jobs:
           test -s "$reports/node"
           cmp -- "$reports/node" "$reports/rust"
 
-      # istanbul writes SF: paths relative to the repo root. Sonar is given
-      # projectBaseDir=<app dir>, so the app prefix has to come off or every path
-      # fails to resolve and Sonar silently reports 0%. Both substitutions are
-      # anchored and idempotent, so they no-op on a report that is already
-      # app-relative.
+      # Strip the repository and app prefixes so each source resolves from the
+      # app directory. Already relative paths stay unchanged.
       - name: Normalise coverage paths
         env:
           APP_DIR: ${{ matrix.dir }}

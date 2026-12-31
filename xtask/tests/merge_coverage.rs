@@ -635,3 +635,49 @@ fn column_ties_only_refine_a_container_on_the_inner_boundary_line() {
         json!({"0":[2],"1":[7],"2":[9],"3":[3],"4":[8],"5":[10]})
     );
 }
+
+#[test]
+fn merged_reports_feed_the_added_line_and_source_checks() {
+    let f = Fixture::new();
+    f.put(SOURCE, "first();\nsecond();\n");
+    let path = f.0.join(SOURCE);
+    let mut file = single(path.to_str().unwrap(), 0);
+    file["statementMap"]["17"] = range(2, 0, 8);
+    file["s"]["17"] = json!(0);
+    f.shard("one", &file);
+    file["s"]["12"] = json!(3);
+    f.shard("two", &file);
+    f.merge(true);
+    f.put(
+        "changed.diff",
+        "+++ \"b/src/\\303\\251 demo.ts\"\n@@ -0,0 +1,2 @@\n+first();\n+second();\n",
+    );
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yc-xtask"))
+            .args(args)
+            .current_dir(&f.0)
+            .output()
+            .unwrap()
+    };
+    let diff = run(&[
+        "diff-coverage",
+        "--json",
+        "--coverage",
+        "out/coverage-final.json",
+        "--diff",
+        "changed.diff",
+        "--app-dir",
+        "src",
+        "--floor",
+        "95",
+    ]);
+    assert_eq!(diff.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&diff.stdout).unwrap(),
+        json!(["95", 1, 2, [[SOURCE, [[1, true], [2, false]]]]])
+    );
+    let check = ["lcov-check", "--resolve", ".", "out/lcov.info"];
+    assert!(run(&check).status.success());
+    fs::rename(path, f.0.join("moved.ts")).unwrap();
+    assert_eq!(run(&check).status.code(), Some(1));
+}
