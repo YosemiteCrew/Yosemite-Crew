@@ -35,6 +35,17 @@ configurations.all {
             details.useVersion pinnedProtobufVersion
             details.because "CVE-2024-7254 affects protobuf-java and protobuf-kotlin below 3.25.5"
         }
+        // AIKIDO-2026-550292: kotlin-stdlib* up to 2.0.21 is affected. android-maps-utils (via
+        // react-native-maps), okhttp, facebook and the AGP test platform request 1.x/2.0.x
+        // stdlib artifacts, so anything below 2.1.0 is raised to the patched 2.1.0. Versions
+        // already at or above 2.1.0 (e.g. the 2.3.10 stdlib) are left alone.
+        if (details.requested.group == "org.jetbrains.kotlin" &&
+                details.requested.name in ["kotlin-stdlib", "kotlin-stdlib-common", "kotlin-stdlib-jdk7", "kotlin-stdlib-jdk8"] &&
+                details.requested.version != null &&
+                (details.requested.version.startsWith("1.") || details.requested.version.startsWith("2.0."))) {
+            details.useVersion "2.1.0"
+            details.because "AIKIDO-2026-550292 affects kotlin-stdlib artifacts up to 2.0.21"
+        }
     }
 }
 
